@@ -1,0 +1,54 @@
+{
+  "name": "rush_hour",
+  "description": "Pico direcional de oeste para este sobre tráfego transversal leve.",
+  "duration_s": 2100,
+  "warmup_s": 300,
+  "snapshot_every_s": 10,
+  "grid": {
+    "rows": 4,
+    "cols": 4,
+    "free_flow_s": 25,
+    "capacity": 40,
+    "saturation_veh_s": 0.5
+  },
+  "signals": {
+    "min_green_s": 10,
+    "clearance_s": 3
+  },
+  "fixed_plans": {
+    "equal": {"ns_green_s": 27, "ew_green_s": 27},
+    "tuned": {"ns_green_s": 18, "ew_green_s": 36}
+  },
+  "demand": [
+    {
+      "start_s": 0,
+      "end_s": 300,
+      "flows": [
+        {"origin": "west", "destination": "east", "veh_per_hour": 300},
+        {"origin": "east", "destination": "west", "veh_per_hour": 150},
+        {"origin": "north", "destination": "south", "veh_per_hour": 150},
+        {"origin": "south", "destination": "north", "veh_per_hour": 150}
+      ]
+    },
+    {
+      "start_s": 300,
+      "end_s": 1200,
+      "flows": [
+        {"origin": "west", "destination": "east", "veh_per_hour": 700},
+        {"origin": "east", "destination": "west", "veh_per_hour": 150},
+        {"origin": "north", "destination": "south", "veh_per_hour": 150},
+        {"origin": "south", "destination": "north", "veh_per_hour": 150}
+      ]
+    },
+    {
+      "start_s": 1200,
+      "end_s": 1500,
+      "flows": [
+        {"origin": "west", "destination": "east", "veh_per_hour": 300},
+        {"origin": "east", "destination": "west", "veh_per_hour": 150},
+        {"origin": "north", "destination": "south", "veh_per_hour": 150},
+        {"origin": "south", "destination": "north", "veh_per_hour": 150}
+      ]
+    }
+  ]
+}

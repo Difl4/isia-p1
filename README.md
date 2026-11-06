@@ -1,93 +1,117 @@
-# isia-p1
+# Gestão descentralizada de tráfego urbano
 
+Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
+- **Estado:** simulador, planos fixos de referência, métricas e esquemas de mensagens prontos; os agentes ainda não existem.
+- **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
+- **Autores:** `[nomes dos três elementos do grupo]`
 
-## Getting started
+## Instalação
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+É preciso Python 3.10–3.14. O ambiente foi testado com Python 3.13 no macOS.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.up.pt/isia-p1/isia-p1.git
-git branch -M main
-git push -uf origin main
+```bash
+python3 -m venv .venv
 ```
 
-## Integrate with your tools
+```bash
+source .venv/bin/activate
+```
 
-* [Set up project integrations](https://gitlab.up.pt/isia-p1/isia-p1/-/settings/integrations)
+```bash
+python -m pip install -r requirements-dev.txt
+```
 
-## Collaborate with your team
+No Windows, ativa o ambiente com `.venv\Scripts\Activate` e, depois de instalar, corre `python -m pip uninstall winloop`, como pede o guia do SPADE-BDI. Esta variante não foi testada.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Instala sempre a partir de `requirements.txt`. Um simples `pip install spade` deixa de fora o `greenlet`, e `import spade` falha com `ImportError`.
 
-## Test and Deploy
+## Verificar a instalação
 
-Use the built-in continuous integration in GitLab.
+```bash
+python -m traffic.smoke
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+```bash
+pytest
+```
 
-***
+O primeiro comando põe dois agentes a trocar uma mensagem FIPA-ACL e só termina com código 0 se ela chegar intacta. Nenhum dos dois precisa de `spade run`.
 
-# Editing this README
+## Correr as referências
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```bash
+python -m traffic.run_baseline scenarios/rush_hour.json
+```
 
-## Suggestions for a good README
+Corre o cenário com cada plano fixo, cinco vezes por plano, e escreve os eventos e as métricas em `results/`. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+python -m traffic.tune_fixed_plan scenarios/rush_hour.json
+```
 
-## Name
-Choose a self-explaining name for your project.
+Experimenta as divisões do verde com o mesmo ciclo. O plano `tuned` do cenário saiu daqui.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## Correr agentes
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Usa `run_checked` em vez de `spade.run`:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```python
+from traffic.runtime import run_checked
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+async def main():
+    ...  # criar e arrancar os agentes, esperar que terminem
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+if __name__ == "__main__":
+    run_checked(main, timeout=300)
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+O `spade.run` termina com código 0 mesmo quando `main` lança uma exceção, o que esconderia falhas nos scripts de cenários. Sem servidor XMPP, os agentes ficam à espera sem qualquer mensagem. O `run_checked` propaga a exceção, aceita um limite de tempo e escolhe o servidor: usa o que estiver à escuta na porta 5222 (por exemplo, `spade run` noutro terminal) e, se não houver nenhum, arranca o embebido.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+## Notas sobre o SPADE
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+- Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP. Os atrasos e as perdas de mensagens pedidos no enunciado têm de ser simulados por nós.
+- Cria as mensagens com `encode` de `traffic/messages.py`, lê-as com `decode` e filtra-as com `template_for`. Dentro de um protocolo FIPA, quem inicia gera a conversa com `new_conversation_id` e todas as mensagens têm de a levar em `thread`; `encode` recusa-as sem ela. O módulo `spade.fipa_message` não serve na versão 4.1.4: `FIPAMessageBuilder` perde os metadados ao construir a mensagem e `FIPAMessageParser` lança `AttributeError` com uma mensagem normal.
+- Define os metadados de um template com `Template(metadata={...})` ou `set_metadata`. A atribuição `template.metadata = {...}`, que aparece na secção 3.1 de `Spade.pdf`, é ignorada sem erro e o template passa a aceitar qualquer mensagem.
+- Os protocolos de interação FIPA não vêm feitos: escrevemo-los nós, por exemplo com `FSMBehaviour`.
+- Os estados de um `FSMBehaviour` partilham o mesmo template e a mesma fila de mensagens.
+- O `spade.run`, e portanto o `run_checked`, só pode ser chamado uma vez por processo.
+- Os scripts precisam de `if __name__ == "__main__":`. O servidor embebido arranca subprocessos e, sem esta guarda, o script volta a correr em cada um deles e a execução falha.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## Estrutura
 
-## License
-For open source projects, say how it is licensed.
+```text
+traffic/      código do sistema
+  network.py  rede viária em grelha
+  demand.py   procura: viagens reproduzíveis por semente
+  world.py    simulador de tráfego (o ambiente, não é um agente)
+  baseline.py plano fixo de semáforos
+  metrics.py  registo de eventos e métricas
+  scenario.py leitura e validação de cenários
+  messages.py esquemas das mensagens FIPA-ACL
+  run_baseline.py     corre os planos fixos num cenário
+  tune_fixed_plan.py  procura a melhor divisão do verde
+  runtime.py  arranque com deteção de falhas
+  smoke.py    verificação do ambiente
+tests/        testes automáticos
+scenarios/    definição dos cenários de teste
+docs/         documentação de desenho (desenho.md)
+results/      resultados das simulações (gerado, fora do git)
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Convenções
+
+- Código, nomes e docstrings em inglês, com docstrings no estilo Google.
+- A documentação da API gera-se com `pdoc ./traffic -o docs/api`.
+- Os PDF da cadeira ficam fora do repositório, porque incluem material com direitos de autor.
+
+## Entregáveis
+
+- [ ] Código SPADE com instruções para correr as simulações
+- [ ] Documentação do desenho: justificação, agentes, esquemas de mensagens e protocolos, incluída na apresentação final
+- [ ] Documentação do código
+- [ ] Relatório de desempenho: pelo menos três cenários contrastantes, análise de métricas e discussão de compromissos
+- [ ] Demonstração visual (interativa ou gravada) e slides
+- [ ] Opcional: testes ou scripts automáticos que reproduzam as experiências

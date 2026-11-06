@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Ambientes virtuais
+.venv/
+venv/
+spade_venv/
+
+# Base de dados criada por `spade run`
+server.db*
+
+# Ficheiros gerados
+docs/api/
+results/
+
+# Sistema e editores
+.DS_Store
+.idea/
+.vscode/

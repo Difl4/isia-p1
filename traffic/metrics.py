@@ -1,0 +1,157 @@
+"""Performance metrics, computed only from the event log of a run.
+
+Agents never see these values. Keeping the log as the single source means the
+metrics and the visualisation cannot disagree about what happened.
+"""
+
+import json
+import statistics
+from collections import defaultdict
+from collections.abc import Iterable
+from pathlib import Path
+from typing import TextIO
+
+
+class EventLog:
+    """Writes events to a JSON Lines file. Use it as a context manager."""
+
+    def __init__(self, path: Path) -> None:
+        """Remember where to write.
+
+        Args:
+            path: File to create; missing parent directories are created too.
+        """
+        self._path = path
+        self._file: TextIO | None = None
+
+    def __enter__(self) -> "EventLog":
+        """Open the file for writing."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._file = self._path.open("w", encoding="utf-8")
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        """Close the file."""
+        self._file.close()
+
+    def __call__(self, event: dict) -> None:
+        """Write one event.
+
+        Args:
+            event: Event to write.
+        """
+        self._file.write(json.dumps(event, separators=(",", ":")) + "\n")
+
+
+def read_events(path: Path) -> list[dict]:
+    """Read the events from a JSON Lines file.
+
+    Args:
+        path: File to read.
+
+    Returns:
+        The events, in the order they were written.
+    """
+    with path.open(encoding="utf-8") as file:
+        return [json.loads(line) for line in file]
+
+
+def _percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    return ordered[round(fraction * (len(ordered) - 1))]
+
+
+def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
+    """Summarise a run, ignoring the warm-up, when the network is still filling.
+
+    Travel times cover only vehicles that finished. ``unfinished`` must be read
+    alongside them, because a heavily congested run can look fast if the slowest
+    vehicles never arrive. ``longest_stall_s`` is the longest time with vehicles in
+    the system and none finishing. A value far above the longest trip means
+    gridlock, which the traffic model does not resolve by itself.
+
+    Args:
+        events: Events of the run, ending with a ``run_ended`` event.
+        warmup_s: Vehicles departing before this second are not measured.
+
+    Returns:
+        Metric values by name.
+    """
+    measured: dict[int, str] = {}
+    travel: list[float] = []
+    delay: list[float] = []
+    delay_by_side: dict[str, list[float]] = defaultdict(list)
+    finished_after_warmup = 0
+    total_queues: list[int] = []
+    longest_link_queue = 0
+    peak_backlog = 0
+    end_s = None
+    last_finish_s = 0
+    longest_stall_s = 0
+
+    for event in events:
+        kind = event["type"]
+        if kind == "vehicle_spawned" and event["depart_s"] >= warmup_s:
+            measured[event["vehicle"]] = event["origin"].split("_")[1]
+        elif kind == "vehicle_finished":
+            longest_stall_s = max(longest_stall_s, event["t"] - last_finish_s)
+            last_finish_s = event["t"]
+            if event["t"] >= warmup_s:
+                finished_after_warmup += 1
+            side = measured.pop(event["vehicle"], None)
+            if side is not None:
+                travel.append(event["travel_s"])
+                delay.append(event["delay_s"])
+                delay_by_side[side].append(event["delay_s"])
+        elif kind == "snapshot" and event["t"] >= warmup_s:
+            queues = event["queues"].values()
+            total_queues.append(sum(queues))
+            longest_link_queue = max(longest_link_queue, *queues, 0)
+            peak_backlog = max(peak_backlog, event["backlog"])
+        elif kind == "run_ended":
+            end_s = event["t"]
+            if event.get("active", 0) > 0:
+                longest_stall_s = max(longest_stall_s, end_s - last_finish_s)
+
+    if end_s is None:
+        raise ValueError("The event log has no run_ended event")
+    if not travel:
+        raise ValueError("No measured vehicle finished its trip")
+
+    metrics = {
+        "finished": len(travel),
+        "unfinished": len(measured),
+        "mean_travel_s": statistics.mean(travel),
+        "p95_travel_s": _percentile(travel, 0.95),
+        "mean_delay_s": statistics.mean(delay),
+        "throughput_veh_h": finished_after_warmup * 3600 / (end_s - warmup_s),
+        "mean_total_queue": statistics.mean(total_queues),
+        "max_total_queue": max(total_queues),
+        "longest_link_queue": longest_link_queue,
+        "peak_backlog": peak_backlog,
+        "longest_stall_s": longest_stall_s,
+    }
+    for side, values in sorted(delay_by_side.items()):
+        metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
+    return metrics
+
+
+def summarise(runs: list[dict[str, float]]) -> dict[str, dict[str, float]]:
+    """Combine the metrics of several runs of the same configuration.
+
+    Args:
+        runs: Metrics of each run.
+
+    Returns:
+        Mean and standard deviation of each metric present in every run.
+    """
+    names = set(runs[0]).intersection(*runs)
+    return {
+        name: {
+            "mean": statistics.mean(run[name] for run in runs),
+            "stdev": statistics.stdev(run[name] for run in runs)
+            if len(runs) > 1
+            else 0.0,
+        }
+        for name in sorted(names)
+    }

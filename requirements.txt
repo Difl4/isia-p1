@@ -1,0 +1,9 @@
+# Versões exigidas pelos guias da cadeira.
+spade==4.1.4
+spade_bdi==0.3.3
+
+# Dependências indiretas fixadas: o pyjabber usa o modo assíncrono do SQLAlchemy,
+# mas não pede o greenlet. Sem ele, `import spade` falha numa instalação nova.
+pyjabber==0.4.5
+SQLAlchemy==2.1.8
+greenlet==3.5.6
