@@ -38,6 +38,35 @@ class SignalConfig:
 
 
 @dataclass(frozen=True)
+class Incident:
+    """Something that blocks a link, such as a crash or a broken-down vehicle.
+
+    The blockage sits at the end of the link, so vehicles still enter and queue
+    behind it, and the queue spills back upstream as the link fills. It stays
+    until a response unit on the spot has worked on it for ``work_s`` seconds.
+
+    Attributes:
+        link: The link blocked.
+        start_s: Second at which it happens.
+        severity: Share of the link's discharge it removes: 1 blocks the link
+            completely, 0.5 halves its flow on green.
+        work_s: Seconds a unit on the spot needs to clear it.
+    """
+
+    link: str
+    start_s: int
+    severity: float = 1.0
+    work_s: int = 180
+
+    def __post_init__(self) -> None:
+        """Reject severities and times that have no meaning."""
+        if not 0 < self.severity <= 1:
+            raise ValueError("Severity must be above 0 and at most 1")
+        if self.start_s < 0 or self.work_s < 1:
+            raise ValueError("Incidents need a start time and a positive work time")
+
+
+@dataclass(frozen=True)
 class SignalView:
     """Read-only state of a signal.
 
@@ -56,6 +85,8 @@ class _Vehicle:
     depart_s: int
     route: tuple[str, ...]
     position: int = 0
+    entered: bool = False
+    queued: bool = False
 
 
 @dataclass
@@ -95,6 +126,7 @@ class World:
         sink: EventSink | None = None,
         initial_phase: Axis = "NS",
         snapshot_every_s: int = 10,
+        incidents: tuple[Incident, ...] = (),
     ) -> None:
         """Create the world with every link empty.
 
@@ -105,6 +137,11 @@ class World:
             sink: Receives every event as a dictionary, if given.
             initial_phase: Phase on green at all intersections at the start.
             snapshot_every_s: Seconds between snapshots of queue lengths.
+            incidents: Incidents that will happen during the run.
+
+        Raises:
+            KeyError: If an incident is on a link that does not exist.
+            ValueError: If two incidents are on the same link at the same time.
         """
         self.network = network
         self.time = 0
@@ -121,6 +158,14 @@ class World:
         }
         self._backlogs: dict[str, deque[_Vehicle]] = {}
         self._entry_credit: dict[str, float] = {}
+        for incident in incidents:
+            network.links[incident.link]
+        if len({incident.link for incident in incidents}) < len(incidents):
+            raise ValueError("Only one incident per link is supported")
+        self._pending_incidents = sorted(incidents, key=lambda i: i.start_s)
+        self._blocked: dict[str, Incident] = {}
+        self._departures = {link_id: 0 for link_id in network.links}
+        self._vehicles: dict[int, _Vehicle] = {}
 
     @property
     def active(self) -> int:
@@ -138,6 +183,57 @@ class World:
     def backlog(self) -> int:
         """Return the vehicles waiting outside the network for room to enter."""
         return sum(len(waiting) for waiting in self._backlogs.values())
+
+    @property
+    def trips(self) -> tuple[Trip, ...]:
+        """Every trip of the run, sorted by departure time."""
+        return tuple(self._trips)
+
+    def departures(self, link_id: str) -> int:
+        """Return how many vehicles have left a link at its stop line so far."""
+        return self._departures[link_id]
+
+    def vehicle_link(self, vehicle_id: int) -> str | None:
+        """Return the link a vehicle is on, or None outside the network.
+
+        A vehicle is outside the network before it enters and after it finishes.
+        """
+        vehicle = self._vehicles.get(vehicle_id)
+        if vehicle is None or not vehicle.entered:
+            return None
+        return vehicle.route[vehicle.position]
+
+    def vehicle_queued(self, vehicle_id: int) -> bool:
+        """Return whether a vehicle is waiting at a stop line."""
+        vehicle = self._vehicles.get(vehicle_id)
+        return vehicle is not None and vehicle.queued
+
+    def vehicle_finished(self, vehicle_id: int) -> bool:
+        """Return whether a vehicle has been released and has finished its trip."""
+        return vehicle_id < self._next_trip and vehicle_id not in self._vehicles
+
+    def blockage(self, link_id: str) -> Incident | None:
+        """Return the incident blocking a link, or None if it is clear.
+
+        This is ground truth. Agents never call it: a sensor sees an incident
+        only through its effect on the queue, and a unit only once on the spot.
+        """
+        return self._blocked.get(link_id)
+
+    def clear_incident(self, link_id: str) -> bool:
+        """Remove the blockage of a link, once a unit has worked on it.
+
+        Args:
+            link_id: The link.
+
+        Returns:
+            True if the link was blocked and is now clear.
+        """
+        incident = self._blocked.pop(link_id, None)
+        if incident is None:
+            return False
+        self._emit("incident_cleared", link=link_id, start_s=incident.start_s)
+        return True
 
     def signal(self, node: str) -> SignalView:
         """Return the state of the signal at an intersection."""
@@ -174,6 +270,7 @@ class World:
     def step(self) -> None:
         """Advance the simulation by one second."""
         self._finish_clearances()
+        self._start_incidents()
         self._release_trips()
         self._enter_network()
         self._move_to_stop_lines()
@@ -194,6 +291,17 @@ class World:
                         self._links[link.id].credit = 0.0
                 self._emit("phase_changed", node=node, phase=signal.phase)
 
+    def _start_incidents(self) -> None:
+        while self._pending_incidents and self._pending_incidents[0].start_s <= self.time:
+            incident = self._pending_incidents.pop(0)
+            self._blocked[incident.link] = incident
+            self._emit(
+                "incident_started",
+                link=incident.link,
+                severity=incident.severity,
+                work_s=incident.work_s,
+            )
+
     def _release_trips(self) -> None:
         while (
             self._next_trip < len(self._trips)
@@ -204,9 +312,9 @@ class World:
             self.spawned += 1
             origin = self.network.links[trip.route[0]].source
             destination = self.network.links[trip.route[-1]].target
-            self._backlogs.setdefault(origin, deque()).append(
-                _Vehicle(id=trip.vehicle_id, depart_s=trip.depart_s, route=trip.route)
-            )
+            vehicle = _Vehicle(id=trip.vehicle_id, depart_s=trip.depart_s, route=trip.route)
+            self._vehicles[vehicle.id] = vehicle
+            self._backlogs.setdefault(origin, deque()).append(vehicle)
             self._emit(
                 "vehicle_spawned",
                 vehicle=trip.vehicle_id,
@@ -242,6 +350,7 @@ class World:
                 if at_terminal:
                     self._finish(vehicle)
                 else:
+                    vehicle.queued = True
                     state.queue.append(vehicle)
 
     def _discharge(self, node: str) -> None:
@@ -256,9 +365,11 @@ class World:
 
     def _discharge_link(self, link: Link) -> None:
         state = self._links[link.id]
-        state.credit = min(
-            state.credit + link.saturation_veh_s, max(1.0, link.saturation_veh_s)
-        )
+        saturation = link.saturation_veh_s
+        incident = self._blocked.get(link.id)
+        if incident is not None:
+            saturation *= 1 - incident.severity
+        state.credit = min(state.credit + saturation, max(1.0, link.saturation_veh_s))
         while state.credit >= 1 and state.queue:
             vehicle = state.queue[0]
             next_link = self.network.links[vehicle.route[vehicle.position + 1]]
@@ -266,13 +377,17 @@ class World:
                 return
             state.queue.popleft()
             state.credit -= 1
+            self._departures[link.id] += 1
+            vehicle.queued = False
             vehicle.position += 1
             self._put_on_link(vehicle, next_link)
 
     def _put_on_link(self, vehicle: _Vehicle, link: Link) -> None:
+        vehicle.entered = True
         self._links[link.id].running.append((self.time + link.free_flow_s, vehicle))
 
     def _finish(self, vehicle: _Vehicle) -> None:
+        del self._vehicles[vehicle.id]
         self.finished += 1
         travel_s = self.time - vehicle.depart_s
         self._emit(

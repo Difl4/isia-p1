@@ -70,6 +70,7 @@ class Simulation:
         self.network = SimulatedNetwork(
             network or NetworkConfig(), self.rng_for("network"), sink
         )
+        self._sink = sink
         self._step_timeout_s = step_timeout_s
         self._behaviours: list[SteppedBehaviour] = []
         self._registered: dict[str, int] = {}
@@ -81,6 +82,18 @@ class Simulation:
     def now(self) -> int:
         """Current simulated second."""
         return self.world.time
+
+    def log(self, kind: str, **fields) -> None:
+        """Record a decision of an agent in the event log, for the metrics.
+
+        Logging is observation, not communication: no agent reads the log.
+
+        Args:
+            kind: Type of the event, such as ``incident_confirmed``.
+            **fields: What the event records.
+        """
+        if self._sink is not None:
+            self._sink({"t": self.world.time, "type": kind, **fields})
 
     def rng_for(self, name: str) -> random.Random:
         """Return a random generator of its own for one part of the system.

@@ -1,0 +1,103 @@
+{
+  "name": "incident_stress",
+  "description": "O cenário de incidente com um só reboque e quatro sensores avariados, onde os falsos alarmes pesam mais.",
+  "duration_s": 3300,
+  "warmup_s": 300,
+  "snapshot_every_s": 10,
+  "grid": {
+    "rows": 5,
+    "cols": 5,
+    "free_flow_s": 25,
+    "capacity": 40,
+    "saturation_veh_s": 0.5
+  },
+  "signals": {
+    "min_green_s": 10,
+    "clearance_s": 3
+  },
+  "network": {
+    "latency_s": 1,
+    "jitter_s": 0,
+    "loss": 0.0
+  },
+  "sensors": {
+    "noise_sd": 1.0,
+    "faulty": [
+      {
+        "link": "I_1_3>I_1_2",
+        "false_report_every_s": 240
+      },
+      {
+        "link": "I_3_1>I_3_2",
+        "false_report_every_s": 240
+      },
+      {
+        "link": "I_0_2>I_1_2",
+        "false_report_every_s": 240
+      },
+      {
+        "link": "I_4_3>I_3_3",
+        "false_report_every_s": 240
+      }
+    ]
+  },
+  "connected_vehicles": {
+    "share": 0.1,
+    "observe_s": 10
+  },
+  "fixed_plans": {
+    "equal": {
+      "ns_green_s": 27,
+      "ew_green_s": 27
+    },
+    "tuned": {
+      "ns_green_s": 20,
+      "ew_green_s": 34
+    }
+  },
+  "demand": [
+    {
+      "start_s": 0,
+      "end_s": 1800,
+      "flows": [
+        {
+          "origin": "west",
+          "destination": "east",
+          "veh_per_hour": 450
+        },
+        {
+          "origin": "east",
+          "destination": "west",
+          "veh_per_hour": 200
+        },
+        {
+          "origin": "north",
+          "destination": "south",
+          "veh_per_hour": 200
+        },
+        {
+          "origin": "south",
+          "destination": "north",
+          "veh_per_hour": 200
+        }
+      ]
+    }
+  ],
+  "incidents": [
+    {
+      "link": "I_2_1>I_2_2",
+      "start_s": 600,
+      "severity": 1.0,
+      "work_s": 180
+    }
+  ],
+  "units": [
+    {
+      "name": "tow_1",
+      "depot": "I_0_0"
+    }
+  ],
+  "conventional_response": {
+    "report_after_s": 600
+  }
+}

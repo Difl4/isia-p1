@@ -17,19 +17,44 @@ simply left out of the pressure. A subscription with no answer, or whose
 readings stop, is sent again in the same conversation and with the same
 ``msg_id``, a limited number of times. The sensor recognises the repetition, so
 it never starts a second stream of readings.
+
+A controller given response units also takes the roles VERIFICAÇÃO_INCIDENTES and
+GESTÃO_CONTRATOS for the links entering its intersection. It pools the incident
+reports of sensors, connected vehicles and phone calls
+(``traffic.agents.verification``). It tells the verifier when a stall is explained
+by a blocked or full exit, so that a single persistent sensor does not confirm
+an incident that is only congestion spilling back. Once an incident is
+confirmed:
+
+* stops counting the blocked link in the pressure, since its vehicles cannot
+  leave whatever the signal does;
+* tells its neighbours, which treat the link into the blockage as full, so they
+  stop sending vehicles into it;
+* calls the units for a Contract Net (``traffic.agents.contracts``), and only
+  then, as rule R5 requires.
+
+When the unit reports back, the controller updates the reputation of the sources
+and tells the neighbours that the link is clear.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from traffic.agents.base import ConversationIds, Outgoing
+from traffic.agents.contracts import ContractConfig, ContractManager, Outcome
+from traffic.agents.verification import Confirmation, VerificationConfig, Verifier
 from traffic.baseline import FixedPlan
 from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.max_pressure import MaxPressureConfig, choose_phase, phase_pressure
+from traffic.max_pressure import MaxPressureConfig, choose_phase, exits, phase_pressure
 from traffic.messages import (
+    IncidentCleared,
+    IncidentConfirmed,
+    IncidentReport,
     NeighbourState,
     NotUnderstood,
     Payload,
+    Proposal,
+    ProposalDeclined,
     ReadingSubscription,
     SensorReading,
     SubscriptionAgreed,
@@ -37,6 +62,9 @@ from traffic.messages import (
     SubscriptionCancelled,
     SubscriptionFailed,
     SubscriptionRefused,
+    TaskCancelled,
+    TaskDone,
+    TaskFailed,
     decode,
     not_understood,
 )
@@ -47,6 +75,17 @@ from traffic.world import SignalView
 ADAPTIVE = "adaptive"
 FALLBACK = "fallback"
 STALE_AFTER_PERIODS = 3
+INCIDENT_TTL_S = 600
+# Share of its capacity at which a queue downstream counts as a full link, which
+# explains a stall upstream without any incident.
+FULL_SHARE = 0.9
+
+Log = Callable[..., None]
+CONTRACT_SCHEMAS = (Proposal, ProposalDeclined, TaskDone, TaskFailed, TaskCancelled)
+
+
+def _no_log(kind: str, **fields) -> None:
+    """Discard an event, for logic used outside a simulation."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +100,8 @@ class ControllerConfig:
             before trying again.
         max_retries: Times it repeats a subscription that gets no answer, or
             whose readings stop, before giving up on that sensor.
+        verification: When incident reports are enough to confirm one.
+        contracts: Deadlines of the Contract Net.
     """
 
     rule: MaxPressureConfig = field(default_factory=MaxPressureConfig)
@@ -68,6 +109,8 @@ class ControllerConfig:
     state_period_s: int = 1
     reply_timeout_s: int = 3
     max_retries: int = 3
+    verification: VerificationConfig = field(default_factory=VerificationConfig)
+    contracts: ContractConfig = field(default_factory=ContractConfig)
 
     def __post_init__(self) -> None:
         """Reject periods and limits that make no sense."""
@@ -107,6 +150,8 @@ class ControllerLogic:
         neighbours: Mapping[str, str],
         fallback: FixedPlan,
         config: ControllerConfig | None = None,
+        units: Mapping[str, str] | None = None,
+        log: Log = _no_log,
     ) -> None:
         """Set up a controller that has not yet heard from anyone.
 
@@ -118,6 +163,9 @@ class ControllerLogic:
             neighbours: JID of the controller of each adjacent intersection.
             fallback: Plan to follow while max-pressure lacks information.
             config: How it gathers information and decides.
+            units: JID of each response unit, by name. Without units the
+                controller ignores incident reports and only sets its signal.
+            log: Records the controller's decisions about incidents.
 
         Raises:
             ValueError: If some entering link has no sensor.
@@ -138,6 +186,22 @@ class ControllerLogic:
         self._readings: dict[str, SensorReading] = {}
         self._neighbour_states: dict[str, NeighbourState] = {}
         self._next_state_at = 0
+        self._log = log
+        self._verifier = Verifier(jid, self.config.verification) if units else None
+        self._contracts = (
+            ContractManager(self._ids, units, self.config.contracts) if units else None
+        )
+        self._blocked_entering: dict[str, str] = {}
+        self._blocked_exits: dict[str, IncidentConfirmed] = {}
+
+    @property
+    def verifier(self) -> Verifier | None:
+        """The incident verifier, if the controller handles incidents."""
+        return self._verifier
+
+    def blocked_entering(self) -> tuple[str, ...]:
+        """Entering links with a confirmed incident still open."""
+        return tuple(sorted(self._blocked_entering))
 
     def subscription_status(self, link: str) -> str | None:
         """Return the state of the subscription for a link, for tests and logs."""
@@ -204,6 +268,21 @@ class ControllerLogic:
         Raises:
             ValueError: If the message is not one the controller understands.
         """
+        if isinstance(payload, IncidentReport):
+            return self._on_report(payload, sender, now)
+        if isinstance(payload, IncidentConfirmed):
+            if self._is_my_exit(payload.link, sender):
+                self._blocked_exits[payload.link] = payload
+            return []
+        if isinstance(payload, IncidentCleared):
+            if self._is_my_exit(payload.link, sender):
+                self._blocked_exits.pop(payload.link, None)
+            return []
+        if isinstance(payload, CONTRACT_SCHEMAS) and self._contracts is not None:
+            messages, outcome = self._contracts.handle(payload, sender, thread, now)
+            if outcome is not None:
+                messages += self._on_outcome(outcome, now)
+            return messages
         if isinstance(payload, NeighbourState):
             node = self._nodes_by_jid.get(sender)
             previous = self._neighbour_states.get(node)
@@ -224,6 +303,86 @@ class ControllerLogic:
                 self._on_subscription_message(subscription, payload, now)
             return []
         raise ValueError(f"A controller does not handle {type(payload).__name__}")
+
+    def _is_my_exit(self, link_id: str, sender: str) -> bool:
+        link = self._network.links.get(link_id)
+        return (
+            link is not None
+            and link.source == self.node
+            and self._nodes_by_jid.get(sender) == link.target
+        )
+
+    def _on_report(self, report: IncidentReport, sender: str, now: int) -> list[Outgoing]:
+        if self._verifier is None or report.link not in self._sensors:
+            return []
+        confirmation = self._verifier.report(
+            report.link,
+            sender,
+            report.confidence,
+            now,
+            explained=self._stall_explained(report.link, now),
+        )
+        if confirmation is None:
+            return []
+        return self._on_confirmation(confirmation, now)
+
+    def _stall_explained(self, link_id: str, now: int) -> bool:
+        """Whether traffic on an entering link is stopped by something downstream.
+
+        Vehicles on the link leave through the exits of this intersection. If
+        one of them is blocked by a confirmed incident, or its queue is close to
+        the capacity of the link, the head of the queue cannot move, and a stall
+        on the link is no sign of an incident there.
+
+        Args:
+            link_id: The entering link.
+            now: Current simulated second.
+        """
+        for out in exits(self._network, self._network.links[link_id]):
+            if out.id in self._blocked_exits:
+                return True
+            queue = None if self._network.is_terminal(out.target) else self._downstream_queue(out.id, now)
+            if queue is not None and queue >= FULL_SHARE * out.capacity:
+                return True
+        return False
+
+    def _on_confirmation(self, confirmation: Confirmation, now: int) -> list[Outgoing]:
+        self._blocked_entering[confirmation.link] = confirmation.incident_id
+        self._log(
+            "incident_confirmed",
+            node=self.node,
+            link=confirmation.link,
+            incident_id=confirmation.incident_id,
+            sources=list(confirmation.sources),
+            persistent=confirmation.persistent,
+        )
+        announcement = IncidentConfirmed(
+            sim_time=now,
+            ttl_s=INCIDENT_TTL_S,
+            incident_id=confirmation.incident_id,
+            link=confirmation.link,
+            kind="blockage",
+            sources=confirmation.sources,
+        )
+        messages = [Outgoing(jid, announcement) for jid in self._neighbours.values()]
+        return messages + self._contracts.open(
+            confirmation.incident_id, confirmation.link, now
+        )
+
+    def _on_outcome(self, outcome: Outcome, now: int) -> list[Outgoing]:
+        self._verifier.resolve(outcome.link, outcome.real)
+        self._blocked_entering.pop(outcome.link, None)
+        self._log(
+            "incident_resolved",
+            node=self.node,
+            link=outcome.link,
+            incident_id=outcome.incident_id,
+            real=outcome.real,
+        )
+        cleared = IncidentCleared(
+            sim_time=now, incident_id=outcome.incident_id, link=outcome.link
+        )
+        return [Outgoing(jid, cleared) for jid in self._neighbours.values()]
 
     def _on_subscription_message(
         self, subscription: _Subscription, payload: Payload, now: int
@@ -274,6 +433,12 @@ class ControllerLogic:
             else:
                 subscription.retries += 1
                 messages.append(self._request(subscription, now))
+        if self._verifier is not None:
+            self._verifier.expire(now)
+            messages += self._contracts.maintain(now)
+        for link, announcement in list(self._blocked_exits.items()):
+            if announcement.is_expired(now):
+                del self._blocked_exits[link]
         return messages
 
     def _fresh_readings(self, now: int) -> dict[str, int]:
@@ -330,8 +495,12 @@ class ControllerLogic:
         self.mode = ADAPTIVE
 
         def queue(link_id: str) -> float | None:
+            if link_id in self._blocked_entering:
+                return 0
             if link_id in entering:
                 return entering[link_id]
+            if link_id in self._blocked_exits:
+                return self._network.links[link_id].capacity
             return self._downstream_queue(link_id, now)
 
         phases: tuple[Axis, Axis] = ("NS", "EW")
@@ -343,7 +512,7 @@ class ControllerLogic:
             phase: any(
                 entering[link.id] > 0
                 for link in self._network.in_links[self.node]
-                if link.axis == phase
+                if link.axis == phase and link.id not in self._blocked_entering
             )
             for phase in phases
         }
@@ -368,6 +537,7 @@ class MaxPressureController(SimAgent):
         neighbours: Mapping[str, str],
         fallback: FixedPlan,
         config: ControllerConfig | None = None,
+        units: Mapping[str, str] | None = None,
     ) -> None:
         """Create the controller of one intersection.
 
@@ -380,11 +550,14 @@ class MaxPressureController(SimAgent):
             neighbours: JID of the controller of each adjacent intersection.
             fallback: Plan to follow while max-pressure lacks information.
             config: How it gathers information and decides.
+            units: JID of each response unit, by name, for a controller that
+                also handles incidents.
         """
         super().__init__(jid, password, sim)
         self.signal = SignalControl(sim.world, node)
         self.logic = ControllerLogic(
-            jid, sim.world.network, node, sensors, neighbours, fallback, config
+            jid, sim.world.network, node, sensors, neighbours, fallback, config,
+            units=units, log=sim.log,
         )
 
     class Control(SteppedBehaviour):

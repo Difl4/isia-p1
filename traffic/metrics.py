@@ -74,6 +74,12 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     coordinate all the time. ``messages_per_vehicle`` divides them by every
     vehicle that took part, which gives the cost of the coordination.
 
+    Runs with incidents also get ``mean_incident_s``, the mean time from each
+    incident to the moment its link is clear, and ``uncleared_incidents``. Runs
+    where agents confirm incidents also get ``mean_detection_s``, from each
+    incident to its first confirmation, ``undetected_incidents`` and
+    ``false_alarms``, the confirmations on a link with no incident.
+
     Args:
         events: Events of the run, ending with a ``run_ended`` event.
         warmup_s: Vehicles departing before this second are not measured.
@@ -95,10 +101,30 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     vehicles = 0
     messages_sent = 0
     messages_lost = 0
+    incident_started: dict[str, int] = {}
+    incident_durations: list[int] = []
+    awaiting_detection: dict[str, int] = {}
+    undetected = 0
+    detections: list[int] = []
+    confirmations = 0
+    false_alarms = 0
 
     for event in events:
         kind = event["type"]
-        if kind == "message_sent":
+        if kind == "incident_started":
+            incident_started[event["link"]] = event["t"]
+            awaiting_detection[event["link"]] = event["t"]
+        elif kind == "incident_cleared":
+            incident_durations.append(event["t"] - incident_started.pop(event["link"]))
+            if awaiting_detection.pop(event["link"], None) is not None:
+                undetected += 1
+        elif kind == "incident_confirmed":
+            confirmations += 1
+            if event["link"] not in incident_started:
+                false_alarms += 1
+            elif event["link"] in awaiting_detection:
+                detections.append(event["t"] - awaiting_detection.pop(event["link"]))
+        elif kind == "message_sent":
             messages_sent += 1
             messages_lost += bool(event.get("lost"))
         elif kind == "vehicle_spawned":
@@ -146,6 +172,15 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
         "messages_lost": messages_lost,
         "messages_per_vehicle": messages_sent / vehicles if vehicles else 0.0,
     }
+    if incident_durations or incident_started:
+        metrics["uncleared_incidents"] = len(incident_started)
+        if incident_durations:
+            metrics["mean_incident_s"] = statistics.mean(incident_durations)
+    if confirmations:
+        metrics["false_alarms"] = false_alarms
+        metrics["undetected_incidents"] = undetected + len(awaiting_detection)
+        if detections:
+            metrics["mean_detection_s"] = statistics.mean(detections)
     for side, values in sorted(delay_by_side.items()):
         metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
     return metrics

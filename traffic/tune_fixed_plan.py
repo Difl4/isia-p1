@@ -3,10 +3,13 @@
 Run with ``python -m traffic.tune_fixed_plan scenarios/rush_hour.json``. The tuned
 plan is the strongest reference available: it stands for a traffic engineer who
 knows the demand in advance. The sweep uses seeds that the experiments do not, so
-the plan is not fitted to the runs it is later evaluated on.
+the plan is not fitted to the runs it is later evaluated on. It also leaves out
+the scenario's incidents: an engineer tunes a plan for a normal day, not for an
+accident nobody can predict.
 """
 
 import argparse
+import dataclasses
 import statistics
 from pathlib import Path
 
@@ -35,6 +38,7 @@ def sweep_green_split(
     Returns:
         Each plan with its mean delay in seconds, best first.
     """
+    scenario = dataclasses.replace(scenario, incidents=())
     reference = scenario.fixed_plans[reference_plan]
     total_green = reference.ns_green_s + reference.ew_green_s
     minimum = scenario.signals.min_green_s

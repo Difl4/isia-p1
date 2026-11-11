@@ -52,21 +52,54 @@ class SignalControl:
 
 
 @dataclass(frozen=True)
+class FaultySensor:
+    """A sensor that raises false alarms, such as one with a stuck detector.
+
+    Attributes:
+        link: Link of the faulty sensor.
+        false_report_every_s: Mean seconds between two false suspicions.
+    """
+
+    link: str
+    false_report_every_s: int = 300
+
+    def __post_init__(self) -> None:
+        """Reject a period that is not positive."""
+        if self.false_report_every_s < 1:
+            raise ValueError("False reports need a positive mean period")
+
+
+@dataclass(frozen=True)
 class SensorConfig:
-    """How exactly the roadside sensors measure their link.
+    """How the roadside sensors measure their link and when they suspect.
 
     Attributes:
         noise_sd: Standard deviation, in vehicles, of the error added to each
             measurement of the queue and of the occupancy. The result is
-            rounded and kept within what the link can physically hold.
+            rounded and kept within what the link can physically hold. The
+            count of vehicles leaving the link has no error.
+        stall_s: Seconds with vehicles queued and none leaving after which a
+            sensor suspects that its link is blocked. It must be longer than a
+            red light, or every red would raise a suspicion; the longest red is
+            the maximum red of max-pressure plus the clearance.
+        min_queue: Vehicles that must be queued for a stall to count.
+        repeat_s: Seconds between two reports of the same stall while it lasts,
+            so that the report is still valid when other sources arrive.
+        faulty: Sensors that raise false alarms.
     """
 
     noise_sd: float = 0.0
+    stall_s: int = 90
+    min_queue: int = 3
+    repeat_s: int = 240
+    faulty: tuple[FaultySensor, ...] = ()
 
     def __post_init__(self) -> None:
-        """Reject a negative standard deviation."""
+        """Reject values that have no meaning."""
         if self.noise_sd < 0:
             raise ValueError("Sensor noise cannot be negative")
+        if min(self.stall_s, self.min_queue, self.repeat_s) < 1:
+            raise ValueError("Stall time, minimum queue and repeat time must be positive")
 
     @property
     def confidence(self) -> float:
@@ -81,10 +114,13 @@ class Measurement:
     Attributes:
         queue: Vehicles waiting at the stop line.
         occupancy: Vehicles on the link, moving or queued.
+        departures: Vehicles that have left the link at the stop line since the
+            start, as a loop detector counts them.
     """
 
     queue: int
     occupancy: int
+    departures: int
 
 
 class LinkSensing:
@@ -127,8 +163,111 @@ class LinkSensing:
         if self.config.noise_sd > 0:
             queue = self._noisy(queue, 0)
             occupancy = self._noisy(occupancy, queue)
-        return Measurement(queue=queue, occupancy=occupancy)
+        return Measurement(
+            queue=queue,
+            occupancy=occupancy,
+            departures=self._world.departures(self.link),
+        )
 
     def _noisy(self, value: int, floor: int) -> int:
         noisy = round(value + self._rng.gauss(0, self.config.noise_sd))
         return min(max(noisy, floor), self._capacity)
+
+
+@dataclass(frozen=True)
+class ConnectedVehicles:
+    """Which vehicles carry the connected-vehicle app, and how they report.
+
+    Attributes:
+        share: Probability that a trip is made by a connected vehicle.
+        observe_s: Seconds a connected vehicle waits behind an obstacle before
+            reporting it, so that it does not report every brief stop.
+    """
+
+    share: float = 0.0
+    observe_s: int = 10
+
+    def __post_init__(self) -> None:
+        """Reject a share outside 0 to 1 and a non-positive wait."""
+        if not 0 <= self.share <= 1:
+            raise ValueError("The share of connected vehicles must be from 0 to 1")
+        if self.observe_s < 1:
+            raise ValueError("The observation time must be positive")
+
+
+class VehicleView:
+    """What a connected vehicle knows: its own link, and what is just ahead.
+
+    A driver queued on a blocked link sees the obstacle at the end of it. A
+    driver on any other link only sees that traffic is not moving.
+
+    Attributes:
+        vehicle: Identifier of the vehicle.
+    """
+
+    def __init__(self, world: World, vehicle: int) -> None:
+        """Give a vehicle access to its own situation.
+
+        Args:
+            world: The simulated city.
+            vehicle: Identifier of the vehicle.
+        """
+        self._world = world
+        self.vehicle = vehicle
+
+    @property
+    def link(self) -> str | None:
+        """Link the vehicle is on, or None outside the network."""
+        return self._world.vehicle_link(self.vehicle)
+
+    @property
+    def queued(self) -> bool:
+        """Whether the vehicle is waiting at a stop line."""
+        return self._world.vehicle_queued(self.vehicle)
+
+    @property
+    def obstacle_ahead(self) -> bool:
+        """Whether the vehicle is queued behind a blockage on its link."""
+        link = self.link
+        return self.queued and link is not None and self._world.blockage(link) is not None
+
+    @property
+    def finished(self) -> bool:
+        """Whether the vehicle has completed its trip."""
+        return self._world.vehicle_finished(self.vehicle)
+
+
+class OnSiteAccess:
+    """What a response unit can do once it is at an incident.
+
+    The unit only learns whether there is a blockage, and how long it will take
+    to clear, when it gets there; before that it knows only what it was told.
+    """
+
+    def __init__(self, world: World) -> None:
+        """Give a unit access to the links it visits.
+
+        Args:
+            world: The simulated city.
+        """
+        self._world = world
+
+    def work_needed_s(self, link: str) -> int | None:
+        """Seconds of work the blockage on a link needs, or None if it is clear.
+
+        Args:
+            link: The link the unit has reached.
+        """
+        incident = self._world.blockage(link)
+        return incident.work_s if incident is not None else None
+
+    def clear(self, link: str) -> bool:
+        """Remove the blockage of the link the unit is working on.
+
+        Args:
+            link: The link.
+
+        Returns:
+            True if there was a blockage.
+        """
+        return self._world.clear_incident(link)

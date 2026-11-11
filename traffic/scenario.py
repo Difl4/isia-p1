@@ -6,10 +6,11 @@ from pathlib import Path
 
 from traffic.baseline import FixedPlan
 from traffic.demand import DemandWindow, Flow
+from traffic.incidents import ConventionalResponse, UnitConfig
 from traffic.netsim import NetworkConfig
 from traffic.network import GridConfig
-from traffic.views import SensorConfig
-from traffic.world import SignalConfig
+from traffic.views import ConnectedVehicles, FaultySensor, SensorConfig
+from traffic.world import Incident, SignalConfig
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,12 @@ class Scenario:
         fixed_plans: Reference signal plans, by name.
         demand: Travel demand over time.
         network: Latency, jitter and loss of the messages between agents.
-        sensors: How exactly the roadside sensors measure.
+        sensors: How the roadside sensors measure and when they suspect.
+        connected: Which vehicles carry the connected-vehicle app.
+        incidents: Incidents that happen during the run.
+        units: Response units that can clear incidents.
+        conventional_response: How incidents are handled by the references,
+            which have no agents to detect them.
     """
 
     name: str
@@ -41,6 +47,12 @@ class Scenario:
     demand: tuple[DemandWindow, ...]
     network: NetworkConfig = field(default_factory=NetworkConfig)
     sensors: SensorConfig = field(default_factory=SensorConfig)
+    connected: ConnectedVehicles = field(default_factory=ConnectedVehicles)
+    incidents: tuple[Incident, ...] = ()
+    units: tuple[UnitConfig, ...] = ()
+    conventional_response: ConventionalResponse = field(
+        default_factory=ConventionalResponse
+    )
 
     def __post_init__(self) -> None:
         """Reject inconsistent times and plans the signals could not follow."""
@@ -48,9 +60,20 @@ class Scenario:
             raise ValueError("The warm-up must end before the run does")
         if any(window.end_s > self.duration_s for window in self.demand):
             raise ValueError("Demand windows must fit within the run")
+        if any(incident.start_s >= self.duration_s for incident in self.incidents):
+            raise ValueError("Incidents must start within the run")
+        if self.incidents and not self.units:
+            raise ValueError("A scenario with incidents needs response units")
+        if len({unit.name for unit in self.units}) < len(self.units):
+            raise ValueError("Unit names must be unique")
         for name, plan in self.fixed_plans.items():
             if min(plan.ns_green_s, plan.ew_green_s) < self.signals.min_green_s:
                 raise ValueError(f"Fixed plan {name!r} breaks the minimum green")
+
+
+def _sensor_config(data: dict) -> SensorConfig:
+    faulty = tuple(FaultySensor(**item) for item in data.get("faulty", []))
+    return SensorConfig(**{**data, "faulty": faulty})
 
 
 def load_scenario(path: Path) -> Scenario:
@@ -87,7 +110,13 @@ def load_scenario(path: Path) -> Scenario:
                 for window in data["demand"]
             ),
             network=NetworkConfig(**data.get("network", {})),
-            sensors=SensorConfig(**data.get("sensors", {})),
+            sensors=_sensor_config(data.get("sensors", {})),
+            connected=ConnectedVehicles(**data.get("connected_vehicles", {})),
+            incidents=tuple(Incident(**item) for item in data.get("incidents", [])),
+            units=tuple(UnitConfig(**item) for item in data.get("units", [])),
+            conventional_response=ConventionalResponse(
+                **data.get("conventional_response", {})
+            ),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc

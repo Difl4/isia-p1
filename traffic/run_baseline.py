@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from traffic.demand import generate_trips
+from traffic.incidents import CentralDispatch
 from traffic.max_pressure import PerfectInformationMaxPressure
 from traffic.metrics import EventLog, compute_metrics, read_events, summarise
 from traffic.network import RoadNetwork
@@ -30,6 +31,11 @@ REPORTED_METRICS = (
     "unfinished",
     "longest_stall_s",
     "messages_per_vehicle",
+    "mean_incident_s",
+    "uncleared_incidents",
+    "mean_detection_s",
+    "undetected_incidents",
+    "false_alarms",
 )
 
 
@@ -56,8 +62,48 @@ def reference_policies(scenario: Scenario) -> dict[str, Policy]:
     return policies
 
 
+def new_world(scenario: Scenario, seed: int, sink: EventSink) -> World:
+    """Create the world of one run, with its demand and incidents.
+
+    Args:
+        scenario: Scenario to run.
+        seed: Seed for the travel demand.
+        sink: Receives the events of the run.
+
+    Returns:
+        The world, at second 0.
+    """
+    network = RoadNetwork(scenario.grid)
+    return World(
+        network,
+        generate_trips(network, scenario.demand, seed),
+        scenario.signals,
+        sink=sink,
+        snapshot_every_s=scenario.snapshot_every_s,
+        incidents=scenario.incidents,
+    )
+
+
+def conventional_dispatch(scenario: Scenario, world: World) -> CentralDispatch:
+    """Create the phone-and-dispatcher response for one run.
+
+    Args:
+        scenario: Scenario being run.
+        world: The world of the run.
+
+    Returns:
+        The dispatcher, with every unit free at its depot.
+    """
+    return CentralDispatch(
+        world.network, scenario.incidents, scenario.units, scenario.conventional_response
+    )
+
+
 def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> World:
     """Run the whole scenario under a policy that needs no agents.
+
+    Incidents are handled by the conventional response: phone reports and a
+    central dispatcher (see ``traffic.incidents``).
 
     Args:
         scenario: Scenario to run.
@@ -68,15 +114,10 @@ def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> 
     Returns:
         The world in its final state.
     """
-    network = RoadNetwork(scenario.grid)
-    world = World(
-        network,
-        generate_trips(network, scenario.demand, seed),
-        scenario.signals,
-        sink=sink,
-        snapshot_every_s=scenario.snapshot_every_s,
-    )
+    world = new_world(scenario, seed, sink)
+    dispatch = conventional_dispatch(scenario, world)
     for _ in range(scenario.duration_s):
+        dispatch.act(world)
         policy.act(world)
         world.step()
     log_run_end(world, sink)
@@ -164,7 +205,7 @@ def save_summary(folder: Path, runs: list[dict], title: str) -> None:
         json.dumps(summary, indent=2), encoding="utf-8"
     )
     print(f"{title} / {len(runs)} runs")
-    for name in REPORTED_METRICS:
+    for name in (name for name in REPORTED_METRICS if name in summary):
         print(
             f"  {name:25} {summary[name]['mean']:9.1f}"
             f" ± {summary[name]['stdev']:.1f}"
