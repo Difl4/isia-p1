@@ -4,9 +4,15 @@ Run with ``python -m traffic.run_agents scenarios/rush_hour.json --policy fixed:
 The results go to the same place and in the same format as those of
 ``run_baseline``, so the two can be compared directly.
 
-For now the only policy is ``fixed:<plan>``: one agent per intersection follows
-a fixed plan of the scenario. Its results must match ``run_baseline`` exactly,
-which checks the lockstep execution.
+Policies:
+
+* ``maxpressure`` or ``maxpressure:<period>``: one max-pressure controller per
+  intersection and one sensor per link entering an intersection. The sensors
+  report every ``period`` seconds, 1 if omitted. A controller without fresh
+  readings follows the scenario's ``tuned`` plan.
+* ``fixed:<plan>``: one agent per intersection follows a fixed plan of the
+  scenario. Its results must match ``run_baseline`` exactly, which checks the
+  lockstep execution.
 """
 
 import argparse
@@ -16,7 +22,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from traffic.agents.controller import ControllerConfig, MaxPressureController
 from traffic.agents.fixed_controller import FixedPlanController
+from traffic.agents.sensor import LinkSensor
 from traffic.demand import generate_trips
 from traffic.lockstep import SimAgent, Simulation
 from traffic.metrics import EventLog, compute_metrics, read_events
@@ -24,10 +32,12 @@ from traffic.network import RoadNetwork
 from traffic.run_baseline import log_run_end, save_summary
 from traffic.runtime import run_checked
 from traffic.scenario import Scenario, load_scenario
+from traffic.views import LinkSensing
 from traffic.world import EventSink, World
 
 XMPP_DOMAIN = "localhost"
 PASSWORD = "traffic"
+FALLBACK_PLAN = "tuned"
 
 AgentFactory = Callable[[Scenario, Simulation, str, str], list[SimAgent]]
 
@@ -71,7 +81,68 @@ def fixed_plan_agents(
     ]
 
 
-POLICIES: dict[str, AgentFactory] = {"fixed": fixed_plan_agents}
+def max_pressure_agents(
+    scenario: Scenario, sim: Simulation, prefix: str, period: str
+) -> list[SimAgent]:
+    """Create the sensors and the max-pressure controllers.
+
+    Args:
+        scenario: Scenario being run.
+        sim: The simulation the agents live in.
+        prefix: Prefix of the JIDs of this run.
+        period: Seconds between readings, as text; 1 if empty.
+
+    Returns:
+        The agents, not yet started: the sensors first, then the controllers.
+
+    Raises:
+        KeyError: If the scenario has no ``tuned`` plan to fall back on.
+        ValueError: If the period is not a positive whole number.
+    """
+    config = ControllerConfig(reading_period_s=int(period) if period else 1)
+    fallback = scenario.fixed_plans[FALLBACK_PLAN]
+    network = sim.world.network
+
+    def sensor_jid(link_id: str) -> str:
+        link = network.links[link_id]
+        return agent_jid(prefix, f"sens_{link.source}_{link.target}")
+
+    def controller_jid(node: str) -> str:
+        return agent_jid(prefix, f"ctrl_{node}")
+
+    sensors: list[SimAgent] = []
+    controllers: list[SimAgent] = []
+    for node in network.intersections:
+        entering = [link.id for link in network.in_links[node]]
+        for link_id in entering:
+            sensing = LinkSensing(
+                sim.world, link_id, scenario.sensors, sim.rng_for(sensor_jid(link_id))
+            )
+            sensors.append(LinkSensor(sensor_jid(link_id), PASSWORD, sim, sensing))
+        neighbours = {
+            link.target: controller_jid(link.target)
+            for link in network.out_links[node]
+            if not network.is_terminal(link.target)
+        }
+        controllers.append(
+            MaxPressureController(
+                controller_jid(node),
+                PASSWORD,
+                sim,
+                node,
+                sensors={link_id: sensor_jid(link_id) for link_id in entering},
+                neighbours=neighbours,
+                fallback=fallback,
+                config=config,
+            )
+        )
+    return sensors + controllers
+
+
+POLICIES: dict[str, AgentFactory] = {
+    "fixed": fixed_plan_agents,
+    "maxpressure": max_pressure_agents,
+}
 
 
 def parse_policy(policy: str) -> tuple[AgentFactory, str]:
@@ -163,7 +234,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("scenario", type=Path, help="scenario JSON file")
     parser.add_argument(
-        "--policy", default="fixed:tuned", help="agents to run, such as fixed:tuned"
+        "--policy",
+        default="fixed:tuned",
+        help="agents to run, such as fixed:tuned or maxpressure:2",
     )
     parser.add_argument("--seeds", type=int, default=5, help="number of runs")
     parser.add_argument(

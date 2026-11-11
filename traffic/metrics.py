@@ -70,6 +70,10 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     the system and none finishing. A value far above the longest trip means
     gridlock, which the traffic model does not resolve by itself.
 
+    The message counts cover the whole run, warm-up included, because the agents
+    coordinate all the time. ``messages_per_vehicle`` divides them by every
+    vehicle that took part, which gives the cost of the coordination.
+
     Args:
         events: Events of the run, ending with a ``run_ended`` event.
         warmup_s: Vehicles departing before this second are not measured.
@@ -88,11 +92,19 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     end_s = None
     last_finish_s = 0
     longest_stall_s = 0
+    vehicles = 0
+    messages_sent = 0
+    messages_lost = 0
 
     for event in events:
         kind = event["type"]
-        if kind == "vehicle_spawned" and event["depart_s"] >= warmup_s:
-            measured[event["vehicle"]] = event["origin"].split("_")[1]
+        if kind == "message_sent":
+            messages_sent += 1
+            messages_lost += bool(event.get("lost"))
+        elif kind == "vehicle_spawned":
+            vehicles += 1
+            if event["depart_s"] >= warmup_s:
+                measured[event["vehicle"]] = event["origin"].split("_")[1]
         elif kind == "vehicle_finished":
             longest_stall_s = max(longest_stall_s, event["t"] - last_finish_s)
             last_finish_s = event["t"]
@@ -130,6 +142,9 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
         "longest_link_queue": longest_link_queue,
         "peak_backlog": peak_backlog,
         "longest_stall_s": longest_stall_s,
+        "messages_sent": messages_sent,
+        "messages_lost": messages_lost,
+        "messages_per_vehicle": messages_sent / vehicles if vehicles else 0.0,
     }
     for side, values in sorted(delay_by_side.items()):
         metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
