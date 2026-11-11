@@ -9,7 +9,7 @@ import random
 from dataclasses import dataclass
 
 from traffic.network import Axis
-from traffic.world import SignalView, World
+from traffic.world import EmergencyCrossing, SignalView, World
 
 
 class SignalControl:
@@ -49,6 +49,50 @@ class SignalControl:
             True if the signal is on that phase or moving to it.
         """
         return self._world.request_phase(self.node, phase)
+
+    def emergency_crossings(self, since_s: int) -> tuple[EmergencyCrossing, ...]:
+        """Emergency vehicles that crossed the intersection from ``since_s`` on.
+
+        This is ``crossing[n]`` of the environment model: the controller sees
+        who crosses its own intersection, for example by a transponder.
+
+        Args:
+            since_s: First second of interest.
+        """
+        return self._world.emergency_crossings(self.node, since_s)
+
+
+class EmergencyView:
+    """What an emergency vehicle knows: its own link and when it reaches the end.
+
+    Attributes:
+        vehicle: Name of the vehicle.
+    """
+
+    def __init__(self, world: World, vehicle: str) -> None:
+        """Give an emergency vehicle access to its own situation.
+
+        Args:
+            world: The simulated city.
+            vehicle: Name of the vehicle.
+        """
+        self._world = world
+        self.vehicle = vehicle
+
+    @property
+    def link(self) -> str | None:
+        """Link the vehicle is on, or None outside the network."""
+        return self._world.emergency_link(self.vehicle)
+
+    @property
+    def stop_line_at(self) -> int | None:
+        """Second at which it reaches, or reached, the end of its link."""
+        return self._world.emergency_stop_line_at(self.vehicle)
+
+    @property
+    def finished(self) -> bool:
+        """Whether the vehicle has completed its trip."""
+        return self._world.emergency_finished(self.vehicle)
 
 
 @dataclass(frozen=True)

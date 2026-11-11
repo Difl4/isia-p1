@@ -70,6 +70,96 @@ class Trip:
     route: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class EmergencyTrip:
+    """A trip of an emergency vehicle, such as an ambulance on call.
+
+    Attributes:
+        name: Unique name, which the controllers recognise as it crosses.
+        depart_s: Second at which it enters the network.
+        route: Identifiers of the links it will traverse.
+    """
+
+    name: str
+    depart_s: int
+    route: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        """Reject a trip with no route or a negative departure."""
+        if not self.route or self.depart_s < 0:
+            raise ValueError("An emergency trip needs a route and a departure time")
+
+
+@dataclass(frozen=True)
+class EmergencyVehicle:
+    """An emergency call of a scenario: who drives, from where, to where and when.
+
+    Attributes:
+        name: Unique name of the vehicle.
+        origin: Terminal where it enters.
+        destination: Terminal where it leaves.
+        depart_s: Second at which it enters.
+    """
+
+    name: str
+    origin: str
+    destination: str
+    depart_s: int
+
+
+@dataclass(frozen=True)
+class EmergencyConfig:
+    """The emergency vehicles of a scenario, and how they treat a red light.
+
+    Attributes:
+        red_crossing_s: Seconds an emergency vehicle waits at a red light before
+            crossing against it, with care. It stands for slowing down, making
+            sure cross traffic has stopped, and going. Without a corridor every
+            red costs up to this much.
+        vehicles: The emergency calls of the run.
+    """
+
+    red_crossing_s: int = 15
+    vehicles: tuple[EmergencyVehicle, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Reject a negative wait and repeated names."""
+        if self.red_crossing_s < 0:
+            raise ValueError("The wait before crossing a red light cannot be negative")
+        if len({vehicle.name for vehicle in self.vehicles}) < len(self.vehicles):
+            raise ValueError("Emergency vehicles need unique names")
+
+
+def emergency_trips(
+    network: RoadNetwork, config: EmergencyConfig
+) -> tuple[EmergencyTrip, ...]:
+    """Route the emergency vehicles along a shortest path.
+
+    The route of each vehicle depends only on its name, never on the seed or on
+    the policy, so every run of a scenario sends it the same way.
+
+    Args:
+        network: Network the trips run on.
+        config: The emergency calls.
+
+    Returns:
+        One trip per vehicle, sorted by departure time.
+
+    Raises:
+        ValueError: If an origin or a destination is not a terminal.
+    """
+    trips = []
+    for vehicle in config.vehicles:
+        for node in (vehicle.origin, vehicle.destination):
+            if not network.is_terminal(node) or node not in network.out_links:
+                raise ValueError(f"{vehicle.name}: {node!r} is not a terminal")
+        route = network.route(
+            vehicle.origin, vehicle.destination, random.Random(vehicle.name)
+        )
+        trips.append(EmergencyTrip(vehicle.name, vehicle.depart_s, route))
+    return tuple(sorted(trips, key=lambda trip: trip.depart_s))
+
+
 def generate_trips(
     network: RoadNetwork, windows: tuple[DemandWindow, ...], seed: int
 ) -> list[Trip]:

@@ -2,7 +2,7 @@
 
 Documento de trabalho do grupo, organizado pelas fases da metodologia Gaia (Zambonelli, Jennings e Wooldridge, 2003). O enunciado pede que estas escolhas sejam justificadas e entrem na apresentação final.
 
-**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados, o controlo de sinais por agentes (sensores de via e controladores com max-pressure) e a resposta a incidentes (suspeitas dos sensores, relatos dos veículos ligados, verificação com reputação e Contract Net com as unidades). Os corredores de emergência, as sugestões de rota e o terceiro cenário ficam para a fase seguinte.
+**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados, o controlo de sinais por agentes (sensores de via e controladores com max-pressure) a resposta a incidentes (suspeitas dos sensores, relatos dos veículos ligados, verificação com reputação e Contract Net com as unidades) e os corredores verdes dos veículos de emergência (FIPA-Request). As sugestões de rota e o terceiro cenário ficam para a fase seguinte.
 
 ## Decisões
 
@@ -20,7 +20,9 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Controlo dos sinais | Max-pressure com informação dos vizinhos: verde para a fase com maior diferença entre filas de entrada e de saída (Varaiya, 2013), com margem de 2 veículos para mudar e vermelho máximo de 60 s. Ver "Regra de controlo dos sinais". | Só precisa de dados locais e dos vizinhos diretos, o que encaixa na regra R1. A alternativa, negociar o verde entre cruzamentos, gasta mais mensagens; não a experimentámos. |
 | Modelo de tráfego e rede viária | Modelo de filas próprio, numa grelha, sem SUMO | Em 13 dias, integrar o SUMO custaria mais do que o que traria. O modelo reproduz o que o tema pede: filas, bloqueio dos cruzamentos a montante e propagação pelos corredores vizinhos. |
 | Tempo simulado | Passos sincronizados: em cada segundo simulado, entregar as mensagens, deixar decidir cada agente e só depois avançar o simulador. Ver "Execução em passos sincronizados". | A alternativa era um relógio acelerado, com os agentes a reagir quando pudessem. Seria mais natural no SPADE, mas os resultados mudariam com a carga do computador, e precisamos de os comparar com o plano fixo, que é exatamente reprodutível. Cada corrida também levaria minutos reais, e os atrasos e as perdas de mensagens só se simulariam por aproximação. |
-| Veículos de emergência | Agentes próprios | Negoceiam o corredor cruzamento a cruzamento, o que um fluxo do simulador não consegue fazer. |
+| Veículos de emergência | Um agente por veículo, que ao entrar em cada via pede o corredor só ao cruzamento do fim dela | Negoceiam o corredor cruzamento a cruzamento, o que um fluxo do simulador não consegue fazer. Pedir só o cruzamento seguinte dá cerca de 23 s de antecedência, mais do que os 20 s de que o controlador precisa, e não prende o verde de cruzamentos onde o veículo ainda vai demorar. |
+| Movimento dos veículos de emergência | Passam à frente das filas, não ocupam lugar nas vias e não param nos bloqueios. Num vermelho esperam 15 s (`red_crossing_s`) e atravessam com cuidado. | Os condutores encostam para os deixar passar, por isso a fila não os atrasa, e a vantagem do corredor está só nos vermelhos. Sem o tempo de espera no vermelho, a referência esperaria o vermelho inteiro, o que nenhuma ambulância faz, e exageraria o ganho do corredor. Os 15 s são uma hipótese, como os 600 s da chamada. |
+| Pedidos de corredor em conflito | Recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo | Dois verdes em eixos cruzados não podem coexistir. Recusar é o mais simples; pôr o segundo pedido em espera fica como melhoria possível. |
 | Veículos ligados | 10% das viagens no cenário de incidente, sorteadas com a semente da corrida, cada uma com um agente que vive o tempo da viagem | Um agente por viagem ligada mantém o número de agentes vivos baixo (cerca de 30 de cada vez) e dá a cada relato uma fonte distinta. |
 | Referência para os incidentes | Resposta convencional: chamada telefónica ao fim de 600 s e despachante central que envia a unidade livre mais próxima | É o que uma cidade faz sem o sistema, e é exatamente o despachante central que o tema pede para dispensar. Os 600 s são uma hipótese; a secção dos resultados mostra o efeito de a variar. |
 | Chamadas com o sistema | As mesmas chamadas, à mesma hora, chegam ao controlador local como mais uma fonte | As pessoas continuam a telefonar. Sem elas, um incidente sem veículos ligados por perto ficaria por confirmar para sempre: com uma só fonte, o sensor nunca chega. |
@@ -159,7 +161,7 @@ As peças são estas:
 
 - **`SimAgent` e `SteppedBehaviour`.** Um agente do sistema herda de `SimAgent` e só pode ter comportamentos `SteppedBehaviour`, que implementam `step(now)`. Um comportamento normal do SPADE correria e enviaria mensagens fora do relógio, por isso é recusado. Quem não tem nada para fazer durante uns segundos chama `sleep_until`, e o relógio só o acorda mais cedo se lhe chegar uma mensagem.
 - **Rede simulada** (`traffic/netsim.py`). Substitui a entrega do SPADE, que entre agentes do mesmo processo é imediata. Aplica a latência mínima de 1 s, uma variação aleatória (`jitter_s`) e perdas (`loss`), configuradas em cada cenário e tiradas de um gerador com a semente da corrida. Uma mensagem para um agente avariado ou inexistente perde-se. Cada envio fica no registo de eventos, o que dá a métrica de mensagens por veículo e alimenta a visualização.
-- **Vistas locais** (`traffic/views.py`). Um agente nunca recebe o `World`, só a parte a que o seu papel dá acesso. Por agora existe a do controlador, que só lê e muda o sinal do seu cruzamento (regra R4).
+- **Vistas locais** (`traffic/views.py`). Um agente nunca recebe o `World`, só a parte a que o seu papel dá acesso. O controlador só lê e muda o sinal do seu cruzamento (regra R4) e vê os veículos de emergência que o atravessam (`crossing[n]`). O sensor mede só a sua via, o veículo ligado e o de emergência veem só a sua posição, e a unidade só sabe o que há no local quando lá chega.
 - **Avarias.** `Simulation.disable` tira um agente da simulação: os seus comportamentos deixam de correr e as mensagens para ele perdem-se.
 - **Falhas do código.** Uma exceção dentro de um agente pára a corrida com o erro original, e um agente que não termine o seu passo em 30 s reais pára-a com o nome do agente.
 
@@ -270,6 +272,21 @@ Quando a unidade encontra o bloqueio, todas as fontes desse incidente ganham rep
 
 No fim, o controlador atualiza a reputação das fontes e avisa os vizinhos de que a via está livre (`IncidentCleared`).
 
+### Corredores verdes para veículos de emergência
+
+Implementados em `traffic/agents/emergency.py` (o veículo, que inicia o FIPA-Request) e `traffic/agents/corridors.py` (o controlador, que participa).
+
+**O veículo** (papel TRÂNSITO_EMERGÊNCIA). Ao entrar numa via que acaba num cruzamento, pede ao controlador desse cruzamento um corredor (`CorridorRequest`), com o segundo a que chega à linha de paragem. Como passa à frente da fila, sabe esse segundo desde que entra na via. Cada pedido é uma conversa própria. Se não tiver resposta em 3 s, repete o pedido na mesma conversa e com o mesmo `msg_id`, até 2 vezes, e depois desiste. Uma recusa, ou o silêncio, deixa-o atravessar como sem o sistema. Se o controlador libertar o corredor com `CorridorFailed` e o veículo ainda estiver na via, pede outra vez, uma só vez, numa conversa nova.
+
+**O controlador.** Concede o corredor (`CorridorGranted`) se o pedido vier de uma das suas entradas e não colidir com um corredor já concedido no outro eixo; senão recusa (`CorridorRefused`), com o motivo. A um pedido repetido responde com a mesma resposta. Depois de conceder, deve ao veículo o fim do protocolo: `CorridorDone` quando o vê atravessar, ou `CorridorFailed` se ele não atravessar até 30 s depois da hora prevista, para o verde nunca ficar preso.
+
+Enquanto o corredor está aberto, o pedido prevalece sobre o max-pressure e sobre o plano de recurso (regra R2), mas nunca sobre o verde mínimo e a limpeza (regra R3). O controlador age em duas janelas antes da chegada prevista:
+
+- nos últimos 5 s (a limpeza mais 2 s), muda para a fase do veículo;
+- nos 15 s antes disso (um verde mínimo, mais a limpeza, mais 2 s), só se recusa a sair dessa fase.
+
+A segunda janela evita que o max-pressure mude de fase pouco antes da primeira e que o verde mínimo da fase nova impeça a mudança a tempo. Os dois valores saem dos limites dos sinais do cenário (`corridor_config` em `traffic/run_agents.py`).
+
 ### Serviços
 
 Por fazer na fase seguinte.
@@ -340,8 +357,9 @@ Proposta. A última coluna diz o que já existe em código.
 | Nenhuma unidade licita | O prazo de `CallForProposals` passa sem propostas | Repetir o anúncio mais tarde | Implementado: nova chamada 30 s depois. A "área maior" deixou de fazer sentido, porque o controlador já chama todas as unidades que conhece. |
 | Unidade falha a meio | `TaskFailed` ou tempo excedido | Reabrir o Contract Net (regra R7) | Implementado, numa conversa nova; uma unidade calada é mandada cancelar antes |
 | Incidente sem segunda fonte | Só o sensor relata, por não haver veículos ligados na via | A paragem persistente confirma, se nada a explicar; no limite, a chamada telefónica completa a confirmação | Implementado |
-| Corredor sem resposta | `CorridorRequest` sem resposta no prazo | O veículo repete e segue pelas regras normais, se for preciso | Por implementar |
-| Corredor não usado | O veículo aceite não atravessa no tempo previsto | O controlador envia `CorridorFailed` e retoma a decisão normal | Por implementar |
+| Corredor sem resposta | `CorridorRequest` sem resposta no prazo | O veículo repete e segue pelas regras normais, se for preciso | Implementado: repete até 2 vezes na mesma conversa e depois atravessa como sem corredor |
+| Corredor não usado | O veículo aceite não atravessa no tempo previsto | O controlador envia `CorridorFailed` e retoma a decisão normal | Implementado: 30 s depois da hora prevista. Se o veículo ainda estiver na via, pede outra vez, uma só vez. |
+| Corredores em conflito | Um pedido sobrepõe-se a um corredor já concedido no outro eixo | O controlador recusa o segundo, e esse veículo atravessa como sem corredor | Implementado |
 | Mensagem incompreensível | `decode` rejeita o esquema ou o conteúdo | Responder `not-understood` na mesma conversa, que pode terminar a interação. Um `not-understood` nunca recebe outro como resposta. | Implementado nos sensores e controladores |
 
 ## Avaliação
@@ -357,7 +375,8 @@ Calculadas em `traffic/metrics.py` a partir do registo de eventos, sem contar os
 | Débito, filas e fila máxima por via | Congestionamento | Implementada |
 | Veículos por terminar | Evita médias enganadoras, por excluírem os mais lentos | Implementada |
 | Maior paragem sem chegadas | Deteta bloqueio permanente | Implementada |
-| Tempo do veículo de emergência | Prioridade | Por implementar |
+| Tempo e atraso do veículo de emergência, vermelhos atravessados | Prioridade | Implementada |
+| Corredores concedidos, recusados e falhados | Funcionamento do protocolo | Implementada |
 | Tempo de deteção, falsos alarmes, tempo até resolver | Incidentes | Implementada |
 | Atraso nos corredores vizinhos | Efeito do desvio de rotas | Por implementar |
 | Mensagens enviadas, perdidas e por veículo | Custo da coordenação | Implementada |
@@ -369,7 +388,7 @@ O enunciado exige pelo menos três cenários contrastantes.
 | Cenário | O que testa | Parâmetros | Compara com | Estado |
 |---|---|---|---|---|
 | Hora de ponta direcional (`rush_hour`) | Adaptação dos sinais | 700 veículos/h por terminal de oeste para este durante 15 min, 150 nos outros sentidos | Plano fixo igual e afinado | Procura e referências prontas |
-| Incidente com sensores ruidosos e ambulância (`incident`) | Verificação, Contract Net, prioridade | Via bloqueada, ruído e sensor avariado, ambulância a atravessar | Resposta convencional; sem verificação; sem corredor | Pronto, exceto a ambulância |
+| Incidente com sensores ruidosos e ambulâncias (`incident`) | Verificação, Contract Net, prioridade | Via bloqueada, ruído e sensor avariado, seis ambulâncias a atravessar | Resposta convencional; sem verificação; sem corredor | Pronto |
 | Evento com picos, perdas e controlador avariado | Efeito do desvio nos corredores vizinhos e robustez | Pico num só destino, mensagens perdidas, um controlador desligado | Adesão de 0%, 30% e 100% às sugestões | Por implementar |
 
 ### Resultados de referência
@@ -447,6 +466,8 @@ Cada minuto até o incidente ser conhecido custa 20 a 25 s de atraso a todos os 
 
 **Políticas comparadas** (sementes 1 a 5). O sistema corre em três variantes da verificação: com a regra da paragem persistente (`system`, a versão principal), só com fontes independentes (`system:strict`) e sem verificação (`system:noverify`).
 
+Estas duas tabelas medem só a verificação, por isso as ambulâncias não têm agente nem corredor. As corridas são anteriores aos corredores, e dão exatamente o mesmo: uma ambulância sem agente não muda nada no resto do trânsito, e as referências e o `system:nocorridor` corridos de novo repetem estes números ao décimo. O efeito dos corredores está na secção seguinte.
+
 | Política | Atraso médio (s) | Tempo de viagem p95 (s) | Deteção (s) | Via bloqueada (s) | Falsos alarmes |
 |---|---:|---:|---:|---:|---:|
 | Plano afinado, resposta convencional | 356,4 ± 26,3 | 1147,8 | 600 | 880 | 0 |
@@ -474,6 +495,38 @@ O que daqui se tira:
 - **Sem verificação, o resultado depende de quantas unidades há para gastar.** Com dois reboques e um sensor avariado, os 14 falsos alarmes por corrida custam pouco, e a deteção mais rápida dá o melhor atraso (75,7 s). Com um só reboque e quatro sensores avariados, há 42 falsos alarmes por corrida. O único reboque passa o tempo a ir a sítios onde não há nada, o incidente real espera por ele, e o atraso triplica (256,3 s). Em duas das cinco sementes, 673 e 560 veículos ficam por terminar. A verificação é o que deixa o sistema funcionar bem nos dois cenários.
 - **Os sinais por agentes ficam a 2% do limite com informação perfeita** (285,6 s contra 280,0 s), como na hora de ponta.
 
+### Resultados dos veículos de emergência
+
+Cenário `incident`, com seis ambulâncias, de 300 em 300 s, entre os 400 e os 1900 s. Quatro atravessam a rede a direito, de um lado ao outro, e duas na diagonal, com 5 e 9 cruzamentos, respetivamente; 38 cruzamentos no total. Sem corredor, uma ambulância espera no máximo 15 s em cada vermelho (`red_crossing_s`). Sementes 1 a 5.
+
+| Política | Atraso médio da ambulância (s) | Pior atraso (s) | Vermelhos atravessados por viagem | Atraso médio dos outros veículos (s) | Deteção do incidente (s) |
+|---|---:|---:|---:|---:|---:|
+| Plano afinado, resposta convencional | 44,8 | 75,0 | 1,8 | 356,4 ± 26,3 | 600 |
+| Max-pressure com informação perfeita, resposta convencional | 41,0 ± 2,7 | 64,2 | 1,3 | 280,0 ± 19,1 | 600 |
+| Max-pressure com agentes, resposta convencional | 40,0 ± 10,5 | 63,2 | 1,2 | 285,6 ± 21,6 | 600 |
+| Sistema sem corredor (`system:nocorridor`) | 36,6 ± 3,8 | 68,2 | 1,1 | 82,9 ± 7,8 | 62,0 |
+| Sistema com corredor (`system`) | 0,0 | 0,0 | 0 | 83,7 ± 8,9 | 68,8 |
+
+O plano fixo não tem desvio entre sementes porque os sinais não dependem do trânsito, e a ambulância não depende dele.
+
+Com corredores, as outras variantes dão isto (atraso médio dos outros veículos, em segundos; as ambulâncias têm sempre atraso 0):
+
+| Variante | `incident` | `incident_stress` |
+|---|---:|---:|
+| `system` | 83,7 ± 8,9 | 85,3 ± 8,1 |
+| `system:nocorridor` | 82,9 ± 7,8 | 84,0 ± 9,8 |
+| `system:strict` | 84,7 ± 10,3 | 84,7 ± 10,3 |
+| `system:noverify` | 75,9 ± 2,7 | 206,9 ± 73,2 |
+
+O que daqui se tira:
+
+- **O corredor tira todo o atraso às ambulâncias.** Em todas as sementes, cada ambulância pediu um corredor por cruzamento (38 pedidos), todos foram concedidos e concluídos, sem repetições nem recusas, e nenhuma atravessou um vermelho. Sem corredor, perde 36,6 s por viagem, todos à espera em vermelhos, e o pior caso chega aos 68 s. O ganho depende da hipótese dos 15 s: se uma ambulância esperasse mais em cada vermelho, o corredor valeria mais.
+- **O controlo adaptativo, sozinho, quase não ajuda as ambulâncias.** Passar do plano afinado ao max-pressure tira 4 a 5 s por viagem, e o sistema sem corredor tira 8 s. A prioridade tem de ser pedida: o max-pressure olha para as filas, e uma ambulância é um veículo entre muitos.
+- **O custo para os outros veículos fica dentro da variação entre sementes.** Em média, mais 0,8 s (83,7 contra 82,9 s), e entre −5,1 e +8,6 s por semente. As diferenças maiores vêm da deteção do incidente, não do corredor. Na semente 3, sem corredor, dois veículos ligados viram o bloqueio 13 s depois de ele começar. Com corredor, os sinais mudaram um pouco, o trânsito mudou com eles, e a confirmação só chegou aos 67 s. Para medir o custo do corredor sem esta interferência, falta um cenário com ambulâncias e sem incidentes.
+- **A variante `strict` deixou de perder a semente 2, mas por acaso.** Com corredores, o veículo ligado `veh_616` chega à via bloqueada e confirma o incidente aos 80 s, como no `system`. É a fragilidade já descrita na secção anterior: uma pequena mudança nos sinais decide se algum veículo ligado lá chega. Por isso a regra da paragem persistente continua a ser necessária.
+- **Sem verificação, o cenário exigente continua a falhar.** Com corredores, há 43 falsos alarmes por corrida, e em duas das cinco sementes ficam 785 e 694 veículos por terminar, como sem corredores.
+- **Os pedidos em conflito ficaram por testar em grande escala.** Com as ambulâncias a 300 s umas das outras, nunca duas pediram o mesmo cruzamento em eixos cruzados ao mesmo tempo. Esse caso só está coberto pelos testes automáticos.
+
 ### Limitações conhecidas do modelo
 
 - **Fila única por via.** Um veículo que quer virar para uma via cheia bloqueia os que seguem em frente. As filas podem ser, por isso, piores do que numa via com mais faixas.
@@ -481,6 +534,7 @@ O que daqui se tira:
 - **Velocidade fixa.** O tempo numa via não depende da sua ocupação; o efeito do congestionamento aparece só nas filas.
 - **Ritmo de 2 s nas filas.** Com 0,5 veículos/s, uma fila só muda de 2 em 2 s. Isso cria efeitos que um tráfego real não teria, como o de o período de leitura de 2 s ser melhor do que o de 1 s (ver "Custo da descentralização").
 - **Unidades sem trânsito.** As unidades deslocam-se à velocidade livre, como se o trânsito lhes desse passagem.
+- **Veículos de emergência fora das filas.** Passam à frente de qualquer fila, não ocupam lugar nas vias e passam pelos bloqueios. Ao atravessarem um vermelho, o trânsito transversal não perde nada. O modelo mede bem o tempo perdido nos vermelhos, mas não o que o veículo atrasa os outros nem o que perderia numa via sem espaço para encostar.
 - **Obstáculo visível de toda a via.** Um veículo ligado vê o bloqueio de qualquer ponto da fila da via bloqueada, e de nenhuma outra via.
 - **Um incidente por via.** O simulador não aceita dois incidentes na mesma via, mesmo em momentos diferentes.
 - **Registos grandes.** Cada envio de mensagem fica no registo de eventos, e uma corrida da hora de ponta com agentes ocupa cerca de 90 MB. Os registos ficam fora do git, em `results/`.

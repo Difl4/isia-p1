@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Protocol
 
-from traffic.demand import generate_trips
+from traffic.demand import emergency_trips, generate_trips
 from traffic.incidents import CentralDispatch
 from traffic.max_pressure import PerfectInformationMaxPressure
 from traffic.metrics import EventLog, compute_metrics, read_events, summarise
@@ -36,6 +36,11 @@ REPORTED_METRICS = (
     "mean_detection_s",
     "undetected_incidents",
     "false_alarms",
+    "mean_emergency_delay_s",
+    "max_emergency_delay_s",
+    "mean_emergency_red_crossings",
+    "corridors_granted",
+    "corridors_failed",
 )
 
 
@@ -63,7 +68,7 @@ def reference_policies(scenario: Scenario) -> dict[str, Policy]:
 
 
 def new_world(scenario: Scenario, seed: int, sink: EventSink) -> World:
-    """Create the world of one run, with its demand and incidents.
+    """Create the world of one run, with its demand, incidents and emergencies.
 
     Args:
         scenario: Scenario to run.
@@ -81,6 +86,8 @@ def new_world(scenario: Scenario, seed: int, sink: EventSink) -> World:
         sink=sink,
         snapshot_every_s=scenario.snapshot_every_s,
         incidents=scenario.incidents,
+        emergencies=emergency_trips(network, scenario.emergency),
+        red_crossing_s=scenario.emergency.red_crossing_s,
     )
 
 

@@ -80,6 +80,13 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     incident to its first confirmation, ``undetected_incidents`` and
     ``false_alarms``, the confirmations on a link with no incident.
 
+    Runs with emergency vehicles also get their mean travel time and delay, the
+    worst delay, the mean time each waited at red lights, the red lights each
+    crossed against, and ``emergency_unfinished``. Emergency vehicles are not
+    counted among the other vehicles, and their metrics cover the whole run,
+    since each one matters. Runs where controllers grant corridors also get
+    ``corridors_granted``, ``corridors_refused`` and ``corridors_failed``.
+
     Args:
         events: Events of the run, ending with a ``run_ended`` event.
         warmup_s: Vehicles departing before this second are not measured.
@@ -108,10 +115,19 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     detections: list[int] = []
     confirmations = 0
     false_alarms = 0
+    emergencies_spawned = 0
+    emergencies: list[dict] = []
+    corridors: dict[str, int] = defaultdict(int)
 
     for event in events:
         kind = event["type"]
-        if kind == "incident_started":
+        if kind == "emergency_spawned":
+            emergencies_spawned += 1
+        elif kind == "emergency_finished":
+            emergencies.append(event)
+        elif kind.startswith("corridor_"):
+            corridors[kind.removeprefix("corridor_")] += 1
+        elif kind == "incident_started":
             incident_started[event["link"]] = event["t"]
             awaiting_detection[event["link"]] = event["t"]
         elif kind == "incident_cleared":
@@ -181,6 +197,25 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
         metrics["undetected_incidents"] = undetected + len(awaiting_detection)
         if detections:
             metrics["mean_detection_s"] = statistics.mean(detections)
+    if emergencies_spawned:
+        metrics["emergency_unfinished"] = emergencies_spawned - len(emergencies)
+        if emergencies:
+            metrics["mean_emergency_travel_s"] = statistics.mean(
+                e["travel_s"] for e in emergencies
+            )
+            metrics["mean_emergency_delay_s"] = statistics.mean(
+                e["delay_s"] for e in emergencies
+            )
+            metrics["max_emergency_delay_s"] = max(e["delay_s"] for e in emergencies)
+            metrics["mean_emergency_red_wait_s"] = statistics.mean(
+                e["red_wait_s"] for e in emergencies
+            )
+            metrics["mean_emergency_red_crossings"] = statistics.mean(
+                e["red_crossings"] for e in emergencies
+            )
+    if corridors:
+        for outcome in ("granted", "refused", "failed"):
+            metrics[f"corridors_{outcome}"] = corridors[outcome]
     for side, values in sorted(delay_by_side.items()):
         metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
     return metrics

@@ -5,10 +5,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from traffic.baseline import FixedPlan
-from traffic.demand import DemandWindow, Flow
+from traffic.demand import (
+    DemandWindow,
+    EmergencyConfig,
+    EmergencyVehicle,
+    Flow,
+    emergency_trips,
+)
 from traffic.incidents import ConventionalResponse, UnitConfig
 from traffic.netsim import NetworkConfig
-from traffic.network import GridConfig
+from traffic.network import GridConfig, RoadNetwork
 from traffic.views import ConnectedVehicles, FaultySensor, SensorConfig
 from traffic.world import Incident, SignalConfig
 
@@ -34,6 +40,7 @@ class Scenario:
         units: Response units that can clear incidents.
         conventional_response: How incidents are handled by the references,
             which have no agents to detect them.
+        emergency: Emergency vehicles and how they treat a red light.
     """
 
     name: str
@@ -53,6 +60,7 @@ class Scenario:
     conventional_response: ConventionalResponse = field(
         default_factory=ConventionalResponse
     )
+    emergency: EmergencyConfig = field(default_factory=EmergencyConfig)
 
     def __post_init__(self) -> None:
         """Reject inconsistent times and plans the signals could not follow."""
@@ -66,6 +74,12 @@ class Scenario:
             raise ValueError("A scenario with incidents needs response units")
         if len({unit.name for unit in self.units}) < len(self.units):
             raise ValueError("Unit names must be unique")
+        if any(
+            not 0 <= vehicle.depart_s < self.duration_s
+            for vehicle in self.emergency.vehicles
+        ):
+            raise ValueError("Emergency vehicles must depart within the run")
+        emergency_trips(RoadNetwork(self.grid), self.emergency)
         for name, plan in self.fixed_plans.items():
             if min(plan.ns_green_s, plan.ew_green_s) < self.signals.min_green_s:
                 raise ValueError(f"Fixed plan {name!r} breaks the minimum green")
@@ -74,6 +88,11 @@ class Scenario:
 def _sensor_config(data: dict) -> SensorConfig:
     faulty = tuple(FaultySensor(**item) for item in data.get("faulty", []))
     return SensorConfig(**{**data, "faulty": faulty})
+
+
+def _emergency_config(data: dict) -> EmergencyConfig:
+    vehicles = tuple(EmergencyVehicle(**item) for item in data.get("vehicles", []))
+    return EmergencyConfig(**{**data, "vehicles": vehicles})
 
 
 def load_scenario(path: Path) -> Scenario:
@@ -117,6 +136,7 @@ def load_scenario(path: Path) -> Scenario:
             conventional_response=ConventionalResponse(
                 **data.get("conventional_response", {})
             ),
+            emergency=_emergency_config(data.get("emergency_vehicles", {})),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc
