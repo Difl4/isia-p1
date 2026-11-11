@@ -15,10 +15,11 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Esquemas de mensagens | JSON no corpo; `performative`, `protocol`, `ontology`, `schema` e `reply-by` nos metadados; `thread` como `conversation-id` do FIPA, obrigatório dentro de um protocolo | Os metadados permitem filtrar com templates sem abrir o corpo. Só as mensagens que transportam observações têm `confidence`: num pedido de propostas não teria significado. |
 | Mecanismos de negociação ou de mercado | Contract Net para atribuir reboques e equipas, com o tempo estimado de chegada como lance | É um leilão reverso de primeiro preço. As unidades são da cidade e não ganham nada em mentir, por isso não precisamos de um mecanismo à prova de manipulação como o VCG. Se aparecer um cenário com unidades concorrentes, esta hipótese cai. |
 | Verificação e confiança | Incidente confirmado com pelo menos 2 fontes independentes numa janela temporal; voto pesado pela reputação de cada fonte, atualizada quando a confirmação se revela certa ou errada | Exigir mais fontes reduz falsos alarmes e atrasa a resposta. É um compromisso que os cenários devem medir, variando o limiar. |
-| Protocolos de interação | FIPA-Subscribe (leituras), FIPA-Request (corredor de emergência), FIPA-Contract-Net (unidades), `inform` simples (estado dos vizinhos, avisos), com `FSMBehaviour` | São os protocolos dados nas aulas. O SPADE não os traz feitos. Seguimos as especificações em `FIPA.pdf`, incluindo o cancelamento e o `not-understood`. |
+| Protocolos de interação | FIPA-Subscribe (leituras), FIPA-Request (corredor de emergência), FIPA-Contract-Net (unidades), `inform` simples (estado dos vizinhos, avisos), como máquinas de estados por conversa dentro de comportamentos por passos | São os protocolos dados nas aulas. O SPADE não os traz feitos. Seguimos as especificações em `FIPA.pdf`, incluindo o cancelamento e o `not-understood`. O `FSMBehaviour` não serve: cada estado é um comportamento que o SPADE corre por conta própria, fora do relógio simulado. |
 | Tratamento de falhas | Ver "Modos de falha" | |
 | Controlo dos sinais | Max-pressure com informação dos vizinhos: verde para a fase com maior diferença entre filas de entrada e de saída (Varaiya, 2013) | Só precisa de dados locais e dos vizinhos diretos, o que encaixa na regra R1. A alternativa, negociar o verde entre cruzamentos, gasta mais mensagens; não a experimentámos. |
 | Modelo de tráfego e rede viária | Modelo de filas próprio, numa grelha, sem SUMO | Em 13 dias, integrar o SUMO custaria mais do que o que traria. O modelo reproduz o que o tema pede: filas, bloqueio dos cruzamentos a montante e propagação pelos corredores vizinhos. |
+| Tempo simulado | Passos sincronizados: em cada segundo simulado, entregar as mensagens, deixar decidir cada agente e só depois avançar o simulador. Ver "Execução em passos sincronizados". | A alternativa era um relógio acelerado, com os agentes a reagir quando pudessem. Seria mais natural no SPADE, mas os resultados mudariam com a carga do computador, e precisamos de os comparar com o plano fixo, que é exatamente reprodutível. Cada corrida também levaria minutos reais, e os atrasos e as perdas de mensagens só se simulariam por aproximação. |
 | Veículos de emergência | Agentes próprios | Negoceiam o corredor cruzamento a cruzamento, o que um fluxo do simulador não consegue fazer. |
 
 ## Análise
@@ -138,6 +139,30 @@ Nos três protocolos FIPA, quem inicia pode cancelar a qualquer momento, e qualq
 
 ## Desenho arquitetural
 
+### Execução em passos sincronizados
+
+Os agentes são agentes SPADE, mas vivem no relógio do simulador (`traffic/lockstep.py`). Cada segundo simulado tem três fases:
+
+1. **Entregar.** A rede simulada põe nas caixas de correio as mensagens cuja hora de entrega chegou.
+2. **Decidir.** Cada comportamento que está acordado, ou que recebeu correio, corre uma vez, sempre pela mesma ordem.
+3. **Avançar.** As mensagens enviadas nesse segundo recebem a hora de entrega, ou perdem-se, e o simulador avança um segundo.
+
+Uma mensagem enviada no segundo `t` só chega em `t + 1` ou depois. Por isso nenhum agente reage, no mesmo segundo, ao que outro fez nele, e a ordem das decisões não muda nenhum resultado. A ordem fixa só serve para o registo de eventos sair igual de corrida para corrida. Com a mesma semente, uma corrida é exatamente reprodutível.
+
+O relógio faz parte do ambiente, como o simulador: não decide nada e não passa informação entre agentes, por isso não é um despachante e não fere a regra R1. Os agentes continuam a decidir sozinhos e só falam com quem escolhem.
+
+As peças são estas:
+
+- **`SimAgent` e `SteppedBehaviour`.** Um agente do sistema herda de `SimAgent` e só pode ter comportamentos `SteppedBehaviour`, que implementam `step(now)`. Um comportamento normal do SPADE correria e enviaria mensagens fora do relógio, por isso é recusado. Quem não tem nada para fazer durante uns segundos chama `sleep_until`, e o relógio só o acorda mais cedo se lhe chegar uma mensagem.
+- **Rede simulada** (`traffic/netsim.py`). Substitui a entrega do SPADE, que entre agentes do mesmo processo é imediata. Aplica a latência mínima de 1 s, uma variação aleatória (`jitter_s`) e perdas (`loss`), configuradas em cada cenário e tiradas de um gerador com a semente da corrida. Uma mensagem para um agente avariado ou inexistente perde-se. Cada envio fica no registo de eventos, o que dá a métrica de mensagens por veículo e alimenta a visualização.
+- **Vistas locais** (`traffic/views.py`). Um agente nunca recebe o `World`, só a parte a que o seu papel dá acesso. Por agora existe a do controlador, que só lê e muda o sinal do seu cruzamento (regra R4).
+- **Avarias.** `Simulation.disable` tira um agente da simulação: os seus comportamentos deixam de correr e as mensagens para ele perdem-se.
+- **Falhas do código.** Uma exceção dentro de um agente pára a corrida com o erro original, e um agente que não termine o seu passo em 30 s reais pára-a com o nome do agente.
+
+Para verificar o mecanismo, `traffic/agents/fixed_controller.py` põe o plano fixo dentro de agentes, um por cruzamento. Na hora de ponta, com as 5 sementes, o registo de eventos é igual, evento a evento, ao do plano fixo sem agentes, e um teste automático confirma-o numa grelha 2×2.
+
+Medimos o custo com 175 agentes na grelha 5×5: 25 controladores, 100 sensores com uma leitura a cada 5 s e 50 veículos que acordam todos os segundos. A hora de ponta (2100 s simulados e 42 000 mensagens) correu em 8,3 s, mais 4,4 s de arranque, ou seja, cerca de 4 ms por segundo simulado. Estes agentes quase não tinham lógica, mas sobra margem para a dos reais.
+
 ### Estrutura organizacional
 
 Por fazer na fase seguinte.
@@ -204,7 +229,7 @@ Como isto cumpre as especificações:
 - **Fim do corredor.** Num FIPA-Request, só quem aceitou pode concluir o pedido, por isso é o controlador que envia `CorridorDone` quando vê o veículo atravessar. Se o veículo não chegar a tempo, envia `CorridorFailed`, e o corredor não fica preso. O `CorridorCancel` serve só para o veículo que muda de rota: usá-lo também na passagem normal transformaria uma exceção do protocolo no caso habitual.
 - **Prazos.** O prazo dos lances vai no parâmetro `reply-by`, como pede a especificação do Contract Net. É a nossa única diferença em relação ao FIPA: o valor está em segundos simulados, não numa data, porque os agentes correm em tempo simulado.
 - **Lances.** Um lance aceite compromete a unidade. Um lance que chegue depois do prazo é rejeitado com o motivo no `reason`.
-- **Ordem das leituras.** O FIPA-Subscribe pressupõe que as leituras chegam por ordem. Quando simularmos atrasos, isso pode falhar, e o controlador tem de usar o `sim_time` para ignorar uma leitura mais antiga do que a última.
+- **Ordem das leituras.** O FIPA-Subscribe pressupõe que as leituras chegam por ordem. Com variação no atraso (`jitter_s`), isso pode falhar, e o controlador tem de usar o `sim_time` para ignorar uma leitura mais antiga do que a última.
 - **Mensagens fora de protocolo.** São `inform` isolados, sem parâmetro `protocol` e sem conversa. O FIPA-ACL permite-o, por isso não inventamos um nome de protocolo para estes casos.
 
 Não há mensagem de sinal de vida: o `NeighbourState` periódico já cumpre essa função, e assim poupam-se mensagens.

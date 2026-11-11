@@ -53,6 +53,17 @@ def simulate(scenario: Scenario, plan: FixedPlan, seed: int, sink: EventSink) ->
     for _ in range(scenario.duration_s):
         plan.act(world)
         world.step()
+    log_run_end(world, sink)
+    return world
+
+
+def log_run_end(world: World, sink: EventSink) -> None:
+    """Log the event that closes a run, which the metrics require.
+
+    Args:
+        world: The world in its final state.
+        sink: Receives the event.
+    """
     sink(
         {
             "t": world.time,
@@ -62,7 +73,6 @@ def simulate(scenario: Scenario, plan: FixedPlan, seed: int, sink: EventSink) ->
             "active": world.active,
         }
     )
-    return world
 
 
 def run_fixed_plan(
@@ -97,6 +107,26 @@ def run_fixed_plan(
     return compute_metrics(read_events(events_path), scenario.warmup_s)
 
 
+def save_summary(folder: Path, runs: list[dict], title: str) -> None:
+    """Write the summary of several runs and print the main metrics.
+
+    Args:
+        folder: Folder of the configuration, where ``summary.json`` goes.
+        runs: Metrics of each run.
+        title: Heading of the printed summary.
+    """
+    summary = summarise(runs)
+    (folder / "summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+    print(f"{title} / {len(runs)} runs")
+    for name in REPORTED_METRICS:
+        print(
+            f"  {name:25} {summary[name]['mean']:9.1f}"
+            f" ± {summary[name]['stdev']:.1f}"
+        )
+
+
 def main() -> None:
     """Run every plan and seed, write the results and print a summary."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -121,16 +151,7 @@ def main() -> None:
             )
             runs.append(metrics)
 
-        summary = summarise(runs)
-        (folder / "summary.json").write_text(
-            json.dumps(summary, indent=2), encoding="utf-8"
-        )
-        print(f"{scenario.name} / fixed_plan_{plan_name} / {args.seeds} runs")
-        for name in REPORTED_METRICS:
-            print(
-                f"  {name:25} {summary[name]['mean']:9.1f}"
-                f" ± {summary[name]['stdev']:.1f}"
-            )
+        save_summary(folder, runs, f"{scenario.name} / fixed_plan_{plan_name}")
 
 
 if __name__ == "__main__":

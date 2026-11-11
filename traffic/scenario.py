@@ -1,11 +1,12 @@
 """Test scenarios, read from JSON files in ``scenarios/``."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from traffic.baseline import FixedPlan
 from traffic.demand import DemandWindow, Flow
+from traffic.netsim import NetworkConfig
 from traffic.network import GridConfig
 from traffic.world import SignalConfig
 
@@ -24,6 +25,7 @@ class Scenario:
         signals: Safety limits of the signals.
         fixed_plans: Reference signal plans, by name.
         demand: Travel demand over time.
+        network: Latency, jitter and loss of the messages between agents.
     """
 
     name: str
@@ -35,6 +37,7 @@ class Scenario:
     signals: SignalConfig
     fixed_plans: dict[str, FixedPlan]
     demand: tuple[DemandWindow, ...]
+    network: NetworkConfig = field(default_factory=NetworkConfig)
 
     def __post_init__(self) -> None:
         """Reject inconsistent times and plans the signals could not follow."""
@@ -80,6 +83,7 @@ def load_scenario(path: Path) -> Scenario:
                 )
                 for window in data["demand"]
             ),
+            network=NetworkConfig(**data.get("network", {})),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc
