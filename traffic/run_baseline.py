@@ -41,6 +41,8 @@ REPORTED_METRICS = (
     "mean_emergency_red_crossings",
     "corridors_granted",
     "corridors_failed",
+    "rerouted_vehicles",
+    "mean_detour_links",
 )
 
 

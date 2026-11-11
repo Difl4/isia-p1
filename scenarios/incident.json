@@ -31,7 +31,9 @@
   },
   "connected_vehicles": {
     "share": 0.1,
-    "observe_s": 10
+    "observe_s": 10,
+    "compliance": 1.0,
+    "max_detour_links": 2
   },
   "fixed_plans": {
     "equal": {

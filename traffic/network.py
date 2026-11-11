@@ -208,6 +208,51 @@ class RoadNetwork:
             node = link.target
         return tuple(route)
 
+    def route_avoiding(
+        self,
+        origin: str,
+        destination: str,
+        avoid: frozenset[str],
+        rng: random.Random,
+    ) -> tuple[str, ...] | None:
+        """Draw a shortest route between two nodes that avoids some links.
+
+        Args:
+            origin: Node where the route starts.
+            destination: Node where the route ends.
+            avoid: Links the route must not use.
+            rng: Source of randomness for breaking ties.
+
+        Returns:
+            Identifiers of the links to traverse, or None if every route to the
+            destination uses an avoided link.
+        """
+        distances = {destination: 0}
+        pending = deque([destination])
+        while pending:
+            node = pending.popleft()
+            for link in self.in_links.get(node, []):
+                # Leaving the network at a terminal and coming back is not a route.
+                through_terminal = self.is_terminal(link.source) and link.source != origin
+                if link.id not in avoid and link.source not in distances and not through_terminal:
+                    distances[link.source] = distances[node] + 1
+                    pending.append(link.source)
+        if origin not in distances:
+            return None
+        route = []
+        node = origin
+        while node != destination:
+            options = [
+                link
+                for link in self.out_links[node]
+                if link.id not in avoid
+                and distances.get(link.target) == distances[node] - 1
+            ]
+            link = rng.choice(options)
+            route.append(link.id)
+            node = link.target
+        return tuple(route)
+
     def free_flow_time(self, route: tuple[str, ...]) -> int:
         """Return the seconds a route takes without queuing or red lights."""
         return sum(self.links[link_id].free_flow_s for link_id in route)

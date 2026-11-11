@@ -87,6 +87,10 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     since each one matters. Runs where controllers grant corridors also get
     ``corridors_granted``, ``corridors_refused`` and ``corridors_failed``.
 
+    Runs where vehicles change route also get ``rerouted_vehicles``, the
+    vehicles that changed route at least once, ``reroutes`` and
+    ``mean_detour_links``, the links each change added to the route.
+
     Args:
         events: Events of the run, ending with a ``run_ended`` event.
         warmup_s: Vehicles departing before this second are not measured.
@@ -118,6 +122,8 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     emergencies_spawned = 0
     emergencies: list[dict] = []
     corridors: dict[str, int] = defaultdict(int)
+    rerouted: set[int] = set()
+    detours: list[int] = []
 
     for event in events:
         kind = event["type"]
@@ -125,6 +131,9 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
             emergencies_spawned += 1
         elif kind == "emergency_finished":
             emergencies.append(event)
+        elif kind == "vehicle_rerouted":
+            rerouted.add(event["vehicle"])
+            detours.append(event["extra_links"])
         elif kind.startswith("corridor_"):
             corridors[kind.removeprefix("corridor_")] += 1
         elif kind == "incident_started":
@@ -213,6 +222,10 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
             metrics["mean_emergency_red_crossings"] = statistics.mean(
                 e["red_crossings"] for e in emergencies
             )
+    if detours:
+        metrics["rerouted_vehicles"] = len(rerouted)
+        metrics["reroutes"] = len(detours)
+        metrics["mean_detour_links"] = statistics.mean(detours)
     if corridors:
         for outcome in ("granted", "refused", "failed"):
             metrics[f"corridors_{outcome}"] = corridors[outcome]
