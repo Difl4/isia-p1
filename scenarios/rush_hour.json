@@ -5,8 +5,8 @@
   "warmup_s": 300,
   "snapshot_every_s": 10,
   "grid": {
-    "rows": 4,
-    "cols": 4,
+    "rows": 5,
+    "cols": 5,
     "free_flow_s": 25,
     "capacity": 40,
     "saturation_veh_s": 0.5

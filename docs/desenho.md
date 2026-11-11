@@ -11,7 +11,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Decisão | Proposta | Justificação e alternativas |
 |---|---|---|
 | Normas do sistema | As regras R1 a R7 da secção "Regras organizacionais" | Sem despachante central e com prioridade às emergências, como pede o tema. O verde mínimo e a limpeza entre fases valem para qualquer política. |
-| Granularidade dos agentes | Grelha 4×4 com um controlador por cruzamento, sensores por entrada, 20 a 50 veículos ligados como agentes e o resto da procura como fluxos no simulador | Um agente por veículo dá milhares de agentes sem ganho para a coordenação. Medimos 300 agentes sem lógica a trocar 1500 mensagens/s com latência p95 de 0,6 ms e arranque de 14,7 s; com 100, o arranque foi de 1,8 s. |
+| Granularidade dos agentes | Grelha 5×5 com um controlador por cruzamento, sensores por entrada, 20 a 50 veículos ligados como agentes e o resto da procura como fluxos no simulador. Durante o desenvolvimento usamos uma grelha de 2×2 ou 3×3. | Um agente por veículo dá milhares de agentes sem ganho para a coordenação. Medimos 300 agentes sem lógica a trocar 1500 mensagens/s com latência p95 de 0,6 ms e arranque de 14,7 s; com 100, o arranque foi de 1,8 s. A 5×5 dá cerca de 150 a 180 agentes, abaixo do que medimos, e tem 9 cruzamentos interiores, com quatro vizinhos, contra 4 na 4×4. A 6×6 teria 16, mas cerca de 230 agentes, já perto do limite medido e com agentes mais pesados do que os do teste. Se o número de agentes apertar, um sensor por cruzamento a cobrir as quatro entradas reduz os sensores de 100 para 25. |
 | Esquemas de mensagens | JSON no corpo; `performative`, `protocol`, `ontology`, `schema` e `reply-by` nos metadados; `thread` como `conversation-id` do FIPA, obrigatório dentro de um protocolo | Os metadados permitem filtrar com templates sem abrir o corpo. Só as mensagens que transportam observações têm `confidence`: num pedido de propostas não teria significado. |
 | Mecanismos de negociação ou de mercado | Contract Net para atribuir reboques e equipas, com o tempo estimado de chegada como lance | É um leilão reverso de primeiro preço. As unidades são da cidade e não ganham nada em mentir, por isso não precisamos de um mecanismo à prova de manipulação como o VCG. Se aparecer um cenário com unidades concorrentes, esta hipótese cai. |
 | Verificação e confiança | Incidente confirmado com pelo menos 2 fontes independentes numa janela temporal; voto pesado pela reputação de cada fonte, atualizada quando a confirmação se revela certa ou errada | Exigir mais fontes reduz falsos alarmes e atrasa a resposta. É um compromisso que os cenários devem medir, variando o limiar. |
@@ -259,27 +259,27 @@ O enunciado exige pelo menos três cenários contrastantes.
 
 ### Resultados de referência
 
-Hora de ponta, 5 corridas por plano, com a mesma procura em cada semente. Um ciclo de 60 s em ambos os planos.
+Hora de ponta na grelha 5×5, 5 corridas por plano, com a mesma procura em cada semente. Um ciclo de 60 s em ambos os planos.
 
 | Métrica | Plano igual (27 s + 27 s) | Plano afinado (NS 18 s, EW 36 s) |
 |---|---:|---:|
-| Atraso médio (s) | 124,6 ± 13,9 | 76,9 ± 3,2 |
-| Atraso de quem vem de oeste (s) | 158,9 ± 20,3 | 68,9 ± 5,4 |
-| Atraso de quem vem de norte (s) | 83,2 ± 4,5 | 110,3 ± 1,5 |
-| Tempo de viagem médio (s) | 281,1 ± 14,6 | 233,4 ± 3,9 |
-| Tempo de viagem p95 (s) | 434,0 ± 49,8 | 323,0 ± 7,8 |
-| Fila total média (veículos) | 108,6 ± 14,3 | 68,0 ± 4,4 |
-| Fila máxima numa via (veículos) | 35,8 ± 3,8 | 15,0 ± 1,9 |
+| Atraso médio (s) | 167,4 ± 13,7 | 100,1 ± 4,2 |
+| Atraso de quem vem de oeste (s) | 212,7 ± 20,3 | 88,8 ± 6,1 |
+| Atraso de quem vem de norte (s) | 113,9 ± 7,8 | 142,2 ± 3,1 |
+| Tempo de viagem médio (s) | 357,0 ± 13,6 | 289,7 ± 4,3 |
+| Tempo de viagem p95 (s) | 546,0 ± 43,2 | 393,8 ± 7,7 |
+| Fila total média (veículos) | 183,3 ± 16,8 | 112,2 ± 7,2 |
+| Fila máxima numa via (veículos) | 38,8 ± 2,7 | 16,0 ± 2,8 |
 | Veículos por terminar | 0 | 0 |
 
-Daqui tiramos a principal consequência para a avaliação. Só com a divisão do verde afinada, o atraso desce 38%, à custa de quem atravessa a norte-sul, cujo atraso sobe 33%. Um sistema adaptativo tem de ser comparado também com o plano afinado: ganhar só ao plano igual provaria pouco, porque um técnico que conhecesse a procura conseguia esse ganho sem agentes. O argumento a favor dos agentes é adaptar-se ao que o plano afinado não previu, como incidentes e picos, e é isso que os outros dois cenários têm de mostrar.
+Daqui tiramos a principal consequência para a avaliação. Só com a divisão do verde afinada, o atraso desce 40%, à custa de quem atravessa a norte-sul, cujo atraso sobe 25%. Um sistema adaptativo tem de ser comparado também com o plano afinado: ganhar só ao plano igual provaria pouco, porque um técnico que conhecesse a procura conseguia esse ganho sem agentes. O argumento a favor dos agentes é adaptar-se ao que o plano afinado não previu, como incidentes e picos, e é isso que os outros dois cenários têm de mostrar.
 
-O plano afinado saiu de uma varredura com as sementes 101 a 110, diferentes das usadas nas corridas acima (`python -m traffic.tune_fixed_plan`). Mantivemos o ciclo fixo, por isso ainda pode não ser o melhor plano fixo possível: não experimentámos outros ciclos nem desfasamentos entre cruzamentos, a chamada onda verde.
+O plano afinado saiu de uma varredura com as sementes 101 a 110, diferentes das usadas nas corridas acima (`python -m traffic.tune_fixed_plan`). Quando passámos da grelha 4×4 para a 5×5, repetimos a varredura e a melhor divisão manteve-se. Mantivemos o ciclo fixo, por isso ainda pode não ser o melhor plano fixo possível: não experimentámos outros ciclos nem desfasamentos entre cruzamentos, a chamada onda verde.
 
 O débito não aparece na tabela porque não distingue os planos neste cenário: todos os veículos chegam ao fim, e a diferença está no tempo que demoram.
 
 ### Limitações conhecidas do modelo
 
 - **Fila única por via.** Um veículo que quer virar para uma via cheia bloqueia os que seguem em frente. As filas podem ser, por isso, piores do que numa via com mais faixas.
-- **Bloqueio permanente.** Com o triplo da procura e 2 horas simuladas, 2 das 3 sementes testadas pararam de vez, com 2379 e 3296 veículos presos. Até ao dobro da procura, todas as sementes testadas esvaziaram. O modelo não desfaz estes bloqueios, ao contrário do que os condutores acabariam por fazer. A métrica `longest_stall_s` assinala estes casos, e uma corrida bloqueada deve ser relatada como tal e não pela média.
+- **Bloqueio permanente.** Com o triplo da procura e 2 horas simuladas, as 3 sementes testadas pararam de vez com os dois planos fixos, com 2337 a 3773 veículos presos. Com o dobro da procura, todas esvaziaram. Na grelha 4×4, o triplo da procura bloqueava só 2 das 3 sementes. O modelo não desfaz estes bloqueios, ao contrário do que os condutores acabariam por fazer. A métrica `longest_stall_s` assinala estes casos, e uma corrida bloqueada deve ser relatada como tal e não pela média.
 - **Velocidade fixa.** O tempo numa via não depende da sua ocupação; o efeito do congestionamento aparece só nas filas.
