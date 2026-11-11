@@ -643,6 +643,7 @@ def small_incident_scenario(tmp_path: Path, **changes) -> Path:
     data["units"] = [{"name": "tow_1", "depot": "I_0_0"}, {"name": "tow_2", "depot": "I_2_2"}]
     data["sensors"]["faulty"] = [{"link": "I_0_2>I_0_1", "false_report_every_s": 200}]
     data["connected_vehicles"]["share"] = 0.2
+    data["emergency_vehicles"]["vehicles"] = []
     data.update(changes)
     path = tmp_path / "incident_small.json"
     path.write_text(json.dumps(data), encoding="utf-8")

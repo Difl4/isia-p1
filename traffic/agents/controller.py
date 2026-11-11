@@ -35,6 +35,11 @@ confirmed:
 
 When the unit reports back, the controller updates the reputation of the sources
 and tells the neighbours that the link is clear.
+
+Every controller also takes part in the green corridors of emergency vehicles
+(``traffic.agents.corridors``). A corridor it has granted prevails over
+max-pressure and over the fixed plan (rule R2). The controller sees the vehicle
+cross its intersection, which ends the corridor.
 """
 
 from collections.abc import Callable, Mapping
@@ -42,6 +47,7 @@ from dataclasses import dataclass, field
 
 from traffic.agents.base import ConversationIds, Outgoing
 from traffic.agents.contracts import ContractConfig, ContractManager, Outcome
+from traffic.agents.corridors import CORRIDOR_SCHEMAS, CorridorConfig, CorridorManager
 from traffic.agents.verification import Confirmation, VerificationConfig, Verifier
 from traffic.baseline import FixedPlan
 from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
@@ -70,7 +76,7 @@ from traffic.messages import (
 )
 from traffic.network import Axis, RoadNetwork
 from traffic.views import SignalControl
-from traffic.world import SignalView
+from traffic.world import EmergencyCrossing, SignalView
 
 ADAPTIVE = "adaptive"
 FALLBACK = "fallback"
@@ -102,6 +108,7 @@ class ControllerConfig:
             whose readings stop, before giving up on that sensor.
         verification: When incident reports are enough to confirm one.
         contracts: Deadlines of the Contract Net.
+        corridor: When to act on a green corridor it has granted.
     """
 
     rule: MaxPressureConfig = field(default_factory=MaxPressureConfig)
@@ -111,6 +118,7 @@ class ControllerConfig:
     max_retries: int = 3
     verification: VerificationConfig = field(default_factory=VerificationConfig)
     contracts: ContractConfig = field(default_factory=ContractConfig)
+    corridor: CorridorConfig = field(default_factory=CorridorConfig)
 
     def __post_init__(self) -> None:
         """Reject periods and limits that make no sense."""
@@ -193,11 +201,17 @@ class ControllerLogic:
         )
         self._blocked_entering: dict[str, str] = {}
         self._blocked_exits: dict[str, IncidentConfirmed] = {}
+        self._corridors = CorridorManager(network, node, self.config.corridor, log)
 
     @property
     def verifier(self) -> Verifier | None:
         """The incident verifier, if the controller handles incidents."""
         return self._verifier
+
+    @property
+    def corridors(self) -> CorridorManager:
+        """The green corridors of emergency vehicles at this intersection."""
+        return self._corridors
 
     def blocked_entering(self) -> tuple[str, ...]:
         """Entering links with a confirmed incident still open."""
@@ -270,6 +284,8 @@ class ControllerLogic:
         """
         if isinstance(payload, IncidentReport):
             return self._on_report(payload, sender, now)
+        if isinstance(payload, CORRIDOR_SCHEMAS):
+            return self._corridors.handle(payload, sender, thread, now)
         if isinstance(payload, IncidentConfirmed):
             if self._is_my_exit(payload.link, sender):
                 self._blocked_exits[payload.link] = payload
@@ -436,6 +452,7 @@ class ControllerLogic:
         if self._verifier is not None:
             self._verifier.expire(now)
             messages += self._contracts.maintain(now)
+        messages += self._corridors.maintain(now)
         for link, announcement in list(self._blocked_exits.items()):
             if announcement.is_expired(now):
                 del self._blocked_exits[link]
@@ -478,8 +495,26 @@ class ControllerLogic:
             return None
         return state.queues.get(link_id)
 
+    def observe_crossings(
+        self, crossings: tuple[EmergencyCrossing, ...], now: int
+    ) -> list[Outgoing]:
+        """End the corridors of the emergency vehicles seen crossing.
+
+        Args:
+            crossings: Emergency vehicles that crossed the intersection lately.
+            now: Current simulated second.
+
+        Returns:
+            The ``CorridorDone`` messages to send.
+        """
+        return self._corridors.observe(crossings, now)
+
     def decide(self, signal: SignalView, now: int) -> Axis | None:
         """Choose whether the signal should switch, and update the mode.
+
+        A green corridor prevails over the rule (R2): close to the vehicle's
+        arrival the controller switches to its phase, and shortly before that
+        it does not leave it.
 
         Args:
             signal: Current state of the signal.
@@ -488,6 +523,16 @@ class ControllerLogic:
         Returns:
             The phase to switch to, or None to keep the current one.
         """
+        decision = self._decide_traffic(signal, now)
+        priority = self._corridors.priority(now)
+        if priority is None or signal.phase is None:
+            return decision
+        axis, switch = priority
+        if signal.phase == axis:
+            return None
+        return axis if switch else decision
+
+    def _decide_traffic(self, signal: SignalView, now: int) -> Axis | None:
         entering = self._fresh_readings(now)
         if len(entering) < len(self._sensors):
             self.mode = FALLBACK
@@ -567,6 +612,7 @@ class MaxPressureController(SimAgent):
             """Create the behaviour; it subscribes on its first step."""
             super().__init__()
             self._started = False
+            self._seen_until = 0
 
         async def step(self, now: int) -> None:
             """Handle the mail, decide, and send what is due.
@@ -588,6 +634,10 @@ class MaxPressureController(SimAgent):
                 except ValueError as error:
                     await self.send(not_understood(message, str(error), now))
             outgoing += logic.maintain(now)
+            outgoing += logic.observe_crossings(
+                self.agent.signal.emergency_crossings(self._seen_until), now
+            )
+            self._seen_until = now
             phase = logic.decide(self.agent.signal.state, now)
             if phase is not None:
                 self.agent.signal.request(phase)

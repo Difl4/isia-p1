@@ -14,8 +14,11 @@ Policies:
   of the above, the sensors report stalls, connected vehicles report what they
   see, the controllers verify incidents and contract the units. Phone calls still come,
   as late as in the conventional response, but go to the local controller as one
-  more source instead of to a dispatcher. ``strict`` confirms only with
-  independent sources; ``noverify`` confirms an incident on its first report.
+  more source instead of to a dispatcher. Emergency vehicles ask each
+  controller ahead for a green corridor. ``strict`` confirms only with
+  independent sources; ``noverify`` confirms an incident on its first report;
+  ``nocorridor`` leaves the emergency vehicles without agents, so they cross as
+  they would without the system.
 * ``fixed:<plan>``: one agent per intersection follows a fixed plan of the
   scenario. Its results must match ``run_baseline`` exactly, which checks the
   lockstep execution.
@@ -31,6 +34,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from traffic.agents.controller import ControllerConfig, MaxPressureController
+from traffic.agents.corridors import CorridorConfig
+from traffic.agents.emergency import EmergencyLogic, EmergencyVehicleAgent
 from traffic.agents.fixed_controller import FixedPlanController
 from traffic.agents.hotline import Hotline
 from traffic.agents.sensor import LinkSensor
@@ -38,6 +43,7 @@ from traffic.agents.unit import ResponseUnit
 from traffic.agents.vehicle import ConnectedFleet
 from traffic.agents.verification import VerificationConfig
 from traffic.lockstep import SimAgent, Simulation
+from traffic.demand import emergency_trips
 from traffic.metrics import EventLog, compute_metrics, read_events
 from traffic.network import RoadNetwork
 from traffic.run_baseline import (
@@ -48,7 +54,7 @@ from traffic.run_baseline import (
 )
 from traffic.runtime import run_checked
 from traffic.scenario import Scenario, load_scenario
-from traffic.views import LinkSensing
+from traffic.views import EmergencyView, LinkSensing
 from traffic.world import EventSink, World
 
 XMPP_DOMAIN = "localhost"
@@ -194,6 +200,52 @@ def unit_jid(prefix: str, name: str) -> str:
     return agent_jid(prefix, f"unit_{name}")
 
 
+def emergency_jid(prefix: str, name: str) -> str:
+    """JID of an emergency vehicle."""
+    return agent_jid(prefix, f"emerg_{name}")
+
+
+def corridor_config(scenario: Scenario) -> CorridorConfig:
+    """Corridor windows that fit the signal limits of a scenario.
+
+    The lead covers the clearance, and the hold before it covers a whole
+    minimum green after a clearance, with two seconds to spare in each, so a
+    vehicle with a corridor always finds its phase green.
+
+    Args:
+        scenario: Scenario being run.
+    """
+    signals = scenario.signals
+    return CorridorConfig(
+        lead_s=signals.clearance_s + 2,
+        hold_s=signals.min_green_s + signals.clearance_s + 2,
+    )
+
+
+def emergency_agents(scenario: Scenario, sim: Simulation, prefix: str) -> list[SimAgent]:
+    """Create one agent per emergency vehicle of the scenario.
+
+    Args:
+        scenario: Scenario being run.
+        sim: The simulation the agents live in.
+        prefix: Prefix of the JIDs of this run.
+
+    Returns:
+        The agents, not yet started.
+    """
+    agents: list[SimAgent] = []
+    for trip in emergency_trips(sim.world.network, scenario.emergency):
+        jid = emergency_jid(prefix, trip.name)
+        logic = EmergencyLogic(
+            jid,
+            EmergencyView(sim.world, trip.name),
+            sim.world.network,
+            controller_for=lambda node: controller_jid(prefix, node),
+        )
+        agents.append(EmergencyVehicleAgent(jid, PASSWORD, sim, logic, trip.depart_s))
+    return agents
+
+
 def max_pressure_agents(
     scenario: Scenario, sim: Simulation, prefix: str, period: str
 ) -> Deployment:
@@ -228,9 +280,10 @@ def system_agents(
         sim: The simulation the agents live in.
         prefix: Prefix of the JIDs of this run.
         variant: Empty for the system as designed; ``strict`` to confirm only
-            with independent sources, without the persistence rule; or
-            ``noverify`` to confirm an incident on the first report. The two
-            variants measure what each part of the verification buys.
+            with independent sources, without the persistence rule;
+            ``noverify`` to confirm an incident on the first report; or
+            ``nocorridor`` to leave the emergency vehicles without agents. The
+            variants measure what each part of the system buys.
 
     Returns:
         The agents, not yet started, and the connected fleet.
@@ -242,10 +295,15 @@ def system_agents(
         "": VerificationConfig(),
         "strict": VerificationConfig(persistence=0),
         "noverify": VerificationConfig(min_sources=1, min_weight=0),
+        "nocorridor": VerificationConfig(),
     }
     if variant not in variants:
         raise ValueError(f"Unknown variant of the system: {variant!r}")
-    config = dataclasses.replace(ControllerConfig(), verification=variants[variant])
+    config = dataclasses.replace(
+        ControllerConfig(),
+        verification=variants[variant],
+        corridor=corridor_config(scenario),
+    )
     network = sim.world.network
     fleet = ConnectedFleet(
         sim,
@@ -263,7 +321,10 @@ def system_agents(
         verifier_for=lambda link: controller_jid(prefix, network.links[link].target),
     )
     agents = _signal_agents(scenario, sim, prefix, config, with_incidents=True)
-    return Deployment(agents + [hotline], fleet=fleet, handles_incidents=True)
+    agents.append(hotline)
+    if variant != "nocorridor":
+        agents += emergency_agents(scenario, sim, prefix)
+    return Deployment(agents, fleet=fleet, handles_incidents=True)
 
 
 POLICIES: dict[str, AgentFactory] = {

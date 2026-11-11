@@ -13,7 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from traffic.demand import Trip
+from traffic.demand import EmergencyTrip, Trip
 from traffic.network import Axis, Link, RoadNetwork
 
 EventSink = Callable[[dict], None]
@@ -67,6 +67,21 @@ class Incident:
 
 
 @dataclass(frozen=True)
+class EmergencyCrossing:
+    """An emergency vehicle crossing an intersection, as its controller sees it.
+
+    Attributes:
+        t: Second of the crossing.
+        vehicle: Name of the emergency vehicle.
+        link: Link it came from.
+    """
+
+    t: int
+    vehicle: str
+    link: str
+
+
+@dataclass(frozen=True)
 class SignalView:
     """Read-only state of a signal.
 
@@ -87,6 +102,15 @@ class _Vehicle:
     position: int = 0
     entered: bool = False
     queued: bool = False
+
+
+@dataclass
+class _Emergency:
+    trip: EmergencyTrip
+    position: int = 0
+    at_stop_line_s: int = 0
+    red_wait_s: int = 0
+    red_crossings: int = 0
 
 
 @dataclass
@@ -127,6 +151,8 @@ class World:
         initial_phase: Axis = "NS",
         snapshot_every_s: int = 10,
         incidents: tuple[Incident, ...] = (),
+        emergencies: tuple[EmergencyTrip, ...] = (),
+        red_crossing_s: int = 15,
     ) -> None:
         """Create the world with every link empty.
 
@@ -138,10 +164,16 @@ class World:
             initial_phase: Phase on green at all intersections at the start.
             snapshot_every_s: Seconds between snapshots of queue lengths.
             incidents: Incidents that will happen during the run.
+            emergencies: Trips of emergency vehicles.
+            red_crossing_s: Seconds an emergency vehicle waits at a red light
+                before crossing against it, with care.
 
         Raises:
-            KeyError: If an incident is on a link that does not exist.
-            ValueError: If two incidents are on the same link at the same time.
+            KeyError: If an incident or an emergency trip is on a link that does
+                not exist.
+            ValueError: If two incidents are on the same link at the same time,
+                two emergency vehicles share a name, or ``red_crossing_s`` is
+                negative.
         """
         self.network = network
         self.time = 0
@@ -166,6 +198,19 @@ class World:
         self._blocked: dict[str, Incident] = {}
         self._departures = {link_id: 0 for link_id in network.links}
         self._vehicles: dict[int, _Vehicle] = {}
+        for trip in emergencies:
+            for link_id in trip.route:
+                network.links[link_id]
+        if len({trip.name for trip in emergencies}) < len(emergencies):
+            raise ValueError("Emergency vehicles need unique names")
+        if red_crossing_s < 0:
+            raise ValueError("The wait before crossing a red light cannot be negative")
+        self._red_crossing_s = red_crossing_s
+        self._pending_emergencies = sorted(emergencies, key=lambda trip: trip.depart_s)
+        self._emergencies: dict[str, _Emergency] = {}
+        self._crossings: dict[str, list[EmergencyCrossing]] = {
+            node: [] for node in network.intersections
+        }
 
     @property
     def active(self) -> int:
@@ -211,6 +256,39 @@ class World:
     def vehicle_finished(self, vehicle_id: int) -> bool:
         """Return whether a vehicle has been released and has finished its trip."""
         return vehicle_id < self._next_trip and vehicle_id not in self._vehicles
+
+    def emergency_link(self, name: str) -> str | None:
+        """Return the link an emergency vehicle is on, or None outside the network."""
+        emergency = self._emergencies.get(name)
+        if emergency is None:
+            return None
+        return emergency.trip.route[emergency.position]
+
+    def emergency_stop_line_at(self, name: str) -> int | None:
+        """Return the second an emergency vehicle reaches, or reached, its stop line.
+
+        It drives past the queue, so the time depends only on when it entered the
+        link. None outside the network.
+        """
+        emergency = self._emergencies.get(name)
+        return None if emergency is None else emergency.at_stop_line_s
+
+    def emergency_finished(self, name: str) -> bool:
+        """Return whether an emergency vehicle has completed its trip."""
+        departed = all(trip.name != name for trip in self._pending_emergencies)
+        return departed and name not in self._emergencies
+
+    def emergency_crossings(self, node: str, since_s: int) -> tuple[EmergencyCrossing, ...]:
+        """Return the emergency vehicles that crossed an intersection lately.
+
+        Args:
+            node: The intersection.
+            since_s: First second of interest.
+
+        Returns:
+            The crossings from ``since_s`` on, oldest first.
+        """
+        return tuple(c for c in self._crossings[node] if c.t >= since_s)
 
     def blockage(self, link_id: str) -> Incident | None:
         """Return the incident blocking a link, or None if it is clear.
@@ -276,6 +354,8 @@ class World:
         self._move_to_stop_lines()
         for node in self.network.intersections:
             self._discharge(node)
+        self._release_emergencies()
+        self._move_emergencies()
         if self.time % self._snapshot_every_s == 0:
             self._snapshot()
         self.time += 1
@@ -381,6 +461,76 @@ class World:
             vehicle.queued = False
             vehicle.position += 1
             self._put_on_link(vehicle, next_link)
+
+    def _release_emergencies(self) -> None:
+        while (
+            self._pending_emergencies
+            and self._pending_emergencies[0].depart_s <= self.time
+        ):
+            trip = self._pending_emergencies.pop(0)
+            first = self.network.links[trip.route[0]]
+            self._emergencies[trip.name] = _Emergency(
+                trip=trip, at_stop_line_s=self.time + first.free_flow_s
+            )
+            self._emit(
+                "emergency_spawned",
+                vehicle=trip.name,
+                origin=first.source,
+                destination=self.network.links[trip.route[-1]].target,
+                depart_s=trip.depart_s,
+                free_flow_s=self.network.free_flow_time(trip.route),
+            )
+
+    def _move_emergencies(self) -> None:
+        """Move each emergency vehicle that has reached its stop line.
+
+        Traffic makes way, so it passes the queue and enters the next link even
+        when it is full, and a blockage does not stop it. It crosses at once on
+        green. On red, or during the clearance, it waits, and after
+        ``red_crossing_s`` it crosses against the light with care.
+        """
+        for name in sorted(self._emergencies):
+            emergency = self._emergencies[name]
+            if self.time < emergency.at_stop_line_s:
+                continue
+            link = self.network.links[emergency.trip.route[emergency.position]]
+            if self.network.is_terminal(link.target):
+                self._finish_emergency(emergency)
+                continue
+            waited_s = self.time - emergency.at_stop_line_s
+            on_green = self._signals[link.target].phase == link.axis
+            if not on_green and waited_s < self._red_crossing_s:
+                continue
+            emergency.red_wait_s += waited_s
+            emergency.red_crossings += not on_green
+            self._crossings[link.target].append(
+                EmergencyCrossing(t=self.time, vehicle=name, link=link.id)
+            )
+            self._emit(
+                "emergency_crossed",
+                vehicle=name,
+                node=link.target,
+                link=link.id,
+                waited_s=waited_s,
+                on_red=not on_green,
+            )
+            emergency.position += 1
+            following = self.network.links[emergency.trip.route[emergency.position]]
+            emergency.at_stop_line_s = self.time + following.free_flow_s
+
+    def _finish_emergency(self, emergency: _Emergency) -> None:
+        trip = emergency.trip
+        del self._emergencies[trip.name]
+        travel_s = self.time - trip.depart_s
+        self._emit(
+            "emergency_finished",
+            vehicle=trip.name,
+            depart_s=trip.depart_s,
+            travel_s=travel_s,
+            delay_s=travel_s - self.network.free_flow_time(trip.route),
+            red_wait_s=emergency.red_wait_s,
+            red_crossings=emergency.red_crossings,
+        )
 
     def _put_on_link(self, vehicle: _Vehicle, link: Link) -> None:
         vehicle.entered = True

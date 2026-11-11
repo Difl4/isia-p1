@@ -99,5 +99,46 @@
   ],
   "conventional_response": {
     "report_after_s": 600
+  },
+  "emergency_vehicles": {
+    "red_crossing_s": 15,
+    "vehicles": [
+      {
+        "name": "amb_1",
+        "origin": "T_west_1",
+        "destination": "T_east_1",
+        "depart_s": 400
+      },
+      {
+        "name": "amb_2",
+        "origin": "T_north_3",
+        "destination": "T_south_3",
+        "depart_s": 700
+      },
+      {
+        "name": "amb_3",
+        "origin": "T_east_3",
+        "destination": "T_west_3",
+        "depart_s": 1000
+      },
+      {
+        "name": "amb_4",
+        "origin": "T_south_1",
+        "destination": "T_north_1",
+        "depart_s": 1300
+      },
+      {
+        "name": "amb_5",
+        "origin": "T_west_4",
+        "destination": "T_east_0",
+        "depart_s": 1600
+      },
+      {
+        "name": "amb_6",
+        "origin": "T_north_0",
+        "destination": "T_south_4",
+        "depart_s": 1900
+      }
+    ]
   }
 }
