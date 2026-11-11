@@ -80,7 +80,7 @@ def test_sensor_agrees_and_reports_every_period():
     assert reading.payload.ttl_s == 6
     assert reading.thread == "c1"
     assert logic.readings_due(41) == []
-    assert logic.next_wake() == 42
+    assert logic.next_wake(41) == 42
     assert len(logic.readings_due(42)) == 1
 
 
@@ -108,7 +108,7 @@ def test_cancel_ends_the_readings():
     [reply] = logic.handle(SubscriptionCancel(sim_time=41), CONTROLLER, "c1", 41)
     assert isinstance(reply.payload, SubscriptionCancelled)
     assert logic.readings_due(50) == []
-    assert logic.next_wake() is None
+    assert logic.next_wake(50) is None
     assert logic.handle(SubscriptionCancel(sim_time=42), CONTROLLER, "c1", 42) == []
 
 

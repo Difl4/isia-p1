@@ -2,7 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados e controlo de sinais por agentes (sensores e controladores max-pressure) prontos. Faltam os agentes de incidentes, os veículos ligados e de emergência e dois dos três cenários.
+- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure) e resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) prontos, com os cenários `rush_hour` e `incident`. Faltam o veículo de emergência com corredor verde, as sugestões de rota e o terceiro cenário.
 - **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
 - **Autores:** `[nomes dos três elementos do grupo]`
 
@@ -44,7 +44,7 @@ O primeiro comando põe dois agentes a trocar uma mensagem FIPA-ACL e só termin
 python -m traffic.run_baseline scenarios/rush_hour.json
 ```
 
-Corre o cenário com cada política de referência, cinco vezes por política, e escreve os eventos e as métricas em `results/`. As referências são os planos fixos do cenário e o max-pressure com informação perfeita, que lê as filas exatas do simulador e serve de limite superior para os agentes. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
+Corre o cenário com cada política de referência, cinco vezes por política, e escreve os eventos e as métricas em `results/`. As referências são os planos fixos do cenário e o max-pressure com informação perfeita, que lê as filas exatas do simulador e serve de limite superior para os agentes. Nas referências, os incidentes são tratados pela resposta convencional: alguém telefona ao fim de `conventional_response.report_after_s` segundos e um despachante central envia a unidade livre mais próxima (`traffic/incidents.py`). Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
 
 ```bash
 python -m traffic.tune_fixed_plan scenarios/rush_hour.json
@@ -68,7 +68,8 @@ Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `res
 
 Políticas:
 
-- `maxpressure` ou `maxpressure:<período>`: um sensor por via de entrada e um controlador max-pressure por cruzamento. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário.
+- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. As duas variantes medem o que vale cada parte da verificação.
+- `maxpressure` ou `maxpressure:<período>`: só os sensores e os controladores max-pressure. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário. Os incidentes ficam para a resposta convencional.
 - `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
 
 Os agentes correm em passos sincronizados com o simulador (`traffic/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
@@ -133,9 +134,14 @@ traffic/      código do sistema
   views.py    o que cada agente pode ver e mudar no mundo
   agents/     agentes SPADE
     base.py             mensagens a enviar e identificadores de conversa
-    sensor.py           sensor de via (FIPA-Subscribe, lado do participante)
-    controller.py       controlador de cruzamento com max-pressure
+    sensor.py           sensor de via: leituras (FIPA-Subscribe) e suspeitas
+    controller.py       controlador de cruzamento: max-pressure, verificação e contratos
+    verification.py     verificação de incidentes com reputação das fontes
+    contracts.py        Contract Net, lado de quem inicia
+    unit.py             unidade de resposta (reboque), lado de quem licita
+    vehicle.py          veículo ligado e a frota que os liga e desliga
     fixed_controller.py plano fixo dentro de um agente, para verificação
+  incidents.py        unidades e resposta convencional (telefone e despachante)
   run_baseline.py     corre os planos fixos num cenário
   run_agents.py       corre um cenário com agentes
   tune_fixed_plan.py  procura a melhor divisão do verde
@@ -144,6 +150,9 @@ traffic/      código do sistema
   smoke.py    verificação do ambiente
 tests/        testes automáticos
 scenarios/    definição dos cenários de teste
+  rush_hour.json  hora de ponta direcional, sem incidentes
+  incident.json   bloqueio de uma via central, sensores com ruído e um avariado
+  incident_stress.json  o mesmo, com um só reboque e quatro sensores avariados
 docs/         documentação de desenho (desenho.md)
 results/      resultados das simulações (gerado, fora do git)
 ```

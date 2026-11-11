@@ -174,6 +174,10 @@ class RoadNetwork:
             self._distances[destination] = distances
         return self._distances[destination]
 
+    def hops(self, origin: str, destination: str) -> int:
+        """Return the number of links on a shortest route between two nodes."""
+        return self._distances_to(destination)[origin]
+
     def route(
         self, origin: str, destination: str, rng: random.Random
     ) -> tuple[str, ...]:
