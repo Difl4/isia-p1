@@ -99,6 +99,7 @@ class _Vehicle:
     id: int
     depart_s: int
     route: tuple[str, ...]
+    free_flow_s: int = 0
     position: int = 0
     entered: bool = False
     queued: bool = False
@@ -248,6 +249,53 @@ class World:
             return None
         return vehicle.route[vehicle.position]
 
+    def vehicle_route_ahead(self, vehicle_id: int) -> tuple[str, ...]:
+        """Return the links a vehicle still has to take after its current one.
+
+        Empty outside the network.
+        """
+        vehicle = self._vehicles.get(vehicle_id)
+        if vehicle is None or not vehicle.entered:
+            return ()
+        return vehicle.route[vehicle.position + 1:]
+
+    def reroute(self, vehicle_id: int, ahead: tuple[str, ...]) -> None:
+        """Replace the rest of a vehicle's route, after its current link.
+
+        The delay of the trip is still measured against the free-flow time of
+        the route it started with, so a detour counts as the delay it is.
+
+        Args:
+            vehicle_id: The vehicle, which must be on a link.
+            ahead: The links it will take after its current one, ending at the
+                same destination.
+
+        Raises:
+            ValueError: If the vehicle is not on a link, or the new links do not
+                continue from its current link to its destination.
+        """
+        vehicle = self._vehicles.get(vehicle_id)
+        if vehicle is None or not vehicle.entered:
+            raise ValueError(f"Vehicle {vehicle_id} is not on a link")
+        current = self.network.links[vehicle.route[vehicle.position]]
+        links = [self.network.links[link_id] for link_id in ahead]
+        destination = self.network.links[vehicle.route[-1]].target
+        node = current.target
+        for link in links:
+            if link.source != node:
+                raise ValueError(f"{link.id} does not continue from {node}")
+            node = link.target
+        if not links or node != destination:
+            raise ValueError(f"The new route of vehicle {vehicle_id} misses {destination}")
+        previous = vehicle.route[vehicle.position + 1:]
+        vehicle.route = vehicle.route[: vehicle.position + 1] + tuple(ahead)
+        self._emit(
+            "vehicle_rerouted",
+            vehicle=vehicle_id,
+            link=current.id,
+            extra_links=len(ahead) - len(previous),
+        )
+
     def vehicle_queued(self, vehicle_id: int) -> bool:
         """Return whether a vehicle is waiting at a stop line."""
         vehicle = self._vehicles.get(vehicle_id)
@@ -392,7 +440,12 @@ class World:
             self.spawned += 1
             origin = self.network.links[trip.route[0]].source
             destination = self.network.links[trip.route[-1]].target
-            vehicle = _Vehicle(id=trip.vehicle_id, depart_s=trip.depart_s, route=trip.route)
+            vehicle = _Vehicle(
+                id=trip.vehicle_id,
+                depart_s=trip.depart_s,
+                route=trip.route,
+                free_flow_s=self.network.free_flow_time(trip.route),
+            )
             self._vehicles[vehicle.id] = vehicle
             self._backlogs.setdefault(origin, deque()).append(vehicle)
             self._emit(
@@ -401,7 +454,7 @@ class World:
                 origin=origin,
                 destination=destination,
                 depart_s=trip.depart_s,
-                free_flow_s=self.network.free_flow_time(trip.route),
+                free_flow_s=vehicle.free_flow_s,
             )
 
     def _enter_network(self) -> None:
@@ -545,7 +598,7 @@ class World:
             vehicle=vehicle.id,
             depart_s=vehicle.depart_s,
             travel_s=travel_s,
-            delay_s=travel_s - self.network.free_flow_time(vehicle.route),
+            delay_s=travel_s - vehicle.free_flow_s,
         )
 
     def _snapshot(self) -> None:

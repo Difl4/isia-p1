@@ -2,7 +2,7 @@
 
 Documento de trabalho do grupo, organizado pelas fases da metodologia Gaia (Zambonelli, Jennings e Wooldridge, 2003). O enunciado pede que estas escolhas sejam justificadas e entrem na apresentação final.
 
-**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados, o controlo de sinais por agentes (sensores de via e controladores com max-pressure) a resposta a incidentes (suspeitas dos sensores, relatos dos veículos ligados, verificação com reputação e Contract Net com as unidades) e os corredores verdes dos veículos de emergência (FIPA-Request). As sugestões de rota e o terceiro cenário ficam para a fase seguinte.
+**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados, o controlo de sinais por agentes (sensores de via e controladores com max-pressure) a resposta a incidentes (suspeitas dos sensores, relatos dos veículos ligados, verificação com reputação e Contract Net com as unidades) os corredores verdes dos veículos de emergência (FIPA-Request) e as sugestões de rota aos veículos ligados. O terceiro cenário fica para a fase seguinte.
 
 ## Decisões
 
@@ -22,6 +22,9 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Tempo simulado | Passos sincronizados: em cada segundo simulado, entregar as mensagens, deixar decidir cada agente e só depois avançar o simulador. Ver "Execução em passos sincronizados". | A alternativa era um relógio acelerado, com os agentes a reagir quando pudessem. Seria mais natural no SPADE, mas os resultados mudariam com a carga do computador, e precisamos de os comparar com o plano fixo, que é exatamente reprodutível. Cada corrida também levaria minutos reais, e os atrasos e as perdas de mensagens só se simulariam por aproximação. |
 | Veículos de emergência | Um agente por veículo, que ao entrar em cada via pede o corredor só ao cruzamento do fim dela | Negoceiam o corredor cruzamento a cruzamento, o que um fluxo do simulador não consegue fazer. Pedir só o cruzamento seguinte dá cerca de 23 s de antecedência, mais do que os 20 s de que o controlador precisa, e não prende o verde de cruzamentos onde o veículo ainda vai demorar. |
 | Movimento dos veículos de emergência | Passam à frente das filas, não ocupam lugar nas vias e não param nos bloqueios. Num vermelho esperam 15 s (`red_crossing_s`) e atravessam com cuidado. | Os condutores encostam para os deixar passar, por isso a fila não os atrasa, e a vantagem do corredor está só nos vermelhos. Sem o tempo de espera no vermelho, a referência esperaria o vermelho inteiro, o que nenhuma ambulância faz, e exageraria o ganho do corredor. Os 15 s são uma hipótese, como os 600 s da chamada. |
+| Sugestões de rota | O veículo ligado avisa o controlador do cruzamento seguinte de que se aproxima (`VehicleApproaching`), sem lhe dizer a rota. O controlador sugere que evite as suas saídas bloqueadas por um incidente confirmado ou quase cheias (`RouteAdvice`), e o veículo decide. | Sem diretório, o controlador não sabe que veículos estão perto; o aviso de aproximação diz-lho, e só aos que vão passar por ele (regra R1). O controlador sabe o estado das suas saídas pelos vizinhos, e o veículo sabe o seu destino: cada um decide com o que sabe, e o destino não sai do veículo. A alternativa, um serviço central de navegação, seria o despachante que o tema exclui. |
+| Quando o veículo segue a sugestão | Só se a rota que lhe falta usar uma via a evitar e houver alternativa com, no máximo, mais 2 vias (50 s). A fração `compliance` dos condutores segue-a; os outros não. | A sugestão não obriga (regra R6). Sem limite ao desvio, um veículo podia dar uma volta maior do que a espera que poupa. A adesão real é desconhecida, por isso é um parâmetro do cenário, que os resultados fazem variar. |
+| Saída quase cheia | Fila a 80% da capacidade ou mais; deixa de contar abaixo de 60% | A histerese evita que a sugestão mude a cada segundo à volta de um só limiar. |
 | Pedidos de corredor em conflito | Recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo | Dois verdes em eixos cruzados não podem coexistir. Recusar é o mais simples; pôr o segundo pedido em espera fica como melhoria possível. |
 | Veículos ligados | 10% das viagens no cenário de incidente, sorteadas com a semente da corrida, cada uma com um agente que vive o tempo da viagem | Um agente por viagem ligada mantém o número de agentes vivos baixo (cerca de 30 de cada vez) e dá a cada relato uma fonte distinta. |
 | Referência para os incidentes | Resposta convencional: chamada telefónica ao fim de 600 s e despachante central que envia a unidade livre mais próxima | É o que uma cidade faz sem o sistema, e é exatamente o despachante central que o tema pede para dispensar. Os 600 s são uma hipótese; a secção dos resultados mostra o efeito de a variar. |
@@ -129,6 +132,7 @@ TRÂNSITO_EMERGÊNCIA
 | AnunciarIncidente | VERIFICAÇÃO_INCIDENTES | CONTROLO_SINAIS e ACONSELHAMENTO_ROTAS próximos, GESTÃO_CONTRATOS | incidente, via, fontes | nenhuma | `inform` depois da corroboração |
 | ContratarUnidade | GESTÃO_CONTRATOS | RESPOSTA_INCIDENTE | incidente, via, capacidade, prazo | lances ou recusas; conclusão ou falha | FIPA-Contract-Net |
 | PedirCorredor | TRÂNSITO_EMERGÊNCIA | CONTROLO_SINAIS seguinte | veículo, via de entrada, chegada prevista | concessão ou recusa; conclusão ou falha | FIPA-Request |
+| AnunciarAproximação | VIAGEM_LIGADA | ACONSELHAMENTO_ROTAS do cruzamento seguinte | via onde está | nenhuma | `inform`, ao entrar em cada via |
 | AconselharRota | ACONSELHAMENTO_ROTAS | VIAGEM_LIGADA | vias a evitar, motivo | nenhuma | `inform`, sem obrigação |
 
 Nos três protocolos FIPA, quem inicia pode cancelar a qualquer momento, e qualquer parte pode responder `not-understood`.
@@ -287,6 +291,27 @@ Enquanto o corredor está aberto, o pedido prevalece sobre o max-pressure e sobr
 
 A segunda janela evita que o max-pressure mude de fase pouco antes da primeira e que o verde mínimo da fase nova impeça a mudança a tempo. Os dois valores saem dos limites dos sinais do cenário (`corridor_config` em `traffic/run_agents.py`).
 
+### Sugestões de rota
+
+Implementadas em `traffic/agents/advice.py` (o controlador, papel ACONSELHAMENTO_ROTAS) e `traffic/agents/vehicle.py` (o veículo ligado, papel VIAGEM_LIGADA).
+
+**O veículo ligado** avisa, ao entrar numa via que acaba num cruzamento, o controlador desse cruzamento de que se aproxima (`VehicleApproaching`). Quando recebe uma sugestão desse controlador, e só dele, olha para a rota que lhe falta:
+
+- se não usa nenhuma das vias a evitar, ignora a sugestão;
+- se usa, e o condutor segue sugestões, toma a rota mais curta que as evita, sem voltar para trás, desde que tenha no máximo mais 2 vias;
+- senão, mantém a rota.
+
+Se o condutor segue sugestões é sorteado uma vez por viagem, com a probabilidade `connected_vehicles.compliance` do cenário. A sugestão só vale para o cruzamento seguinte: um veículo a dois cruzamentos de um bloqueio só fica a saber dele quando lá chegar perto, e só se o bloqueio estiver numa das saídas desse cruzamento.
+
+**O controlador** guarda os veículos que se aproximam durante 180 s. Em cada segundo vê quais das suas saídas deve desaconselhar:
+
+- as bloqueadas por um incidente que o vizinho confirmou (o `IncidentConfirmed` que já recebia);
+- as que estão quase cheias, pela fila que o vizinho indica no `NeighbourState`: entram com 80% da capacidade e saem abaixo de 60%.
+
+Quando o conjunto muda, envia-o a cada veículo da lista que ainda não o recebeu. Um veículo que chega enquanto há saídas a evitar recebe-o logo. O controlador nunca sabe para onde vai o veículo: diz só quais das suas saídas estão más.
+
+O atraso de um veículo que muda de rota conta sempre em relação à rota com que partiu, para um desvio não parecer mais rápido do que foi.
+
 ### Serviços
 
 Por fazer na fase seguinte.
@@ -324,7 +349,8 @@ Implementados em `traffic/messages.py`, seguindo as especificações em `FIPA.pd
 | `IncidentReport` | inform | | sensor ou veículo → controlador | `link`, `kind`, `confidence` |
 | `IncidentConfirmed` | inform | | controlador → vizinhos | `incident_id`, `link`, `kind`, `sources` |
 | `IncidentCleared` | inform | | controlador → vizinhos | `incident_id`, `link` |
-| `RouteAdvice` | inform | | controlador → veículos | `avoid_links`, `reason` |
+| `VehicleApproaching` | inform | | veículo ligado → controlador seguinte | `link` |
+| `RouteAdvice` | inform | | controlador → veículos que se aproximam | `avoid_links`, `reason` |
 | `NotUnderstood` | not-understood | o da mensagem recebida | qualquer → remetente | `reason` |
 
 "Inform (done)" e "inform (result)" são as variantes `inform-done` e `inform-result` dos diagramas FIPA. Em ACL, ambas têm a performativa `inform`.
@@ -378,6 +404,7 @@ Calculadas em `traffic/metrics.py` a partir do registo de eventos, sem contar os
 | Tempo e atraso do veículo de emergência, vermelhos atravessados | Prioridade | Implementada |
 | Corredores concedidos, recusados e falhados | Funcionamento do protocolo | Implementada |
 | Tempo de deteção, falsos alarmes, tempo até resolver | Incidentes | Implementada |
+| Veículos que mudaram de rota, e vias acrescentadas por cada mudança | Uso das sugestões | Implementada |
 | Atraso nos corredores vizinhos | Efeito do desvio de rotas | Por implementar |
 | Mensagens enviadas, perdidas e por veículo | Custo da coordenação | Implementada |
 
@@ -466,7 +493,7 @@ Cada minuto até o incidente ser conhecido custa 20 a 25 s de atraso a todos os 
 
 **Políticas comparadas** (sementes 1 a 5). O sistema corre em três variantes da verificação: com a regra da paragem persistente (`system`, a versão principal), só com fontes independentes (`system:strict`) e sem verificação (`system:noverify`).
 
-Estas duas tabelas medem só a verificação, por isso as ambulâncias não têm agente nem corredor. As corridas são anteriores aos corredores, e dão exatamente o mesmo: uma ambulância sem agente não muda nada no resto do trânsito, e as referências e o `system:nocorridor` corridos de novo repetem estes números ao décimo. O efeito dos corredores está na secção seguinte.
+Estas duas tabelas medem só a verificação, por isso as ambulâncias não têm agente nem corredor, e nenhum condutor segue as sugestões de rota (`connected_vehicles.compliance` = 0). As corridas são anteriores aos corredores, e dão exatamente o mesmo: uma ambulância sem agente não muda nada no resto do trânsito, e as referências e o `system:nocorridor` corridos de novo repetem estes números ao décimo. O efeito dos corredores está na secção seguinte.
 
 | Política | Atraso médio (s) | Tempo de viagem p95 (s) | Deteção (s) | Via bloqueada (s) | Falsos alarmes |
 |---|---:|---:|---:|---:|---:|
@@ -497,7 +524,7 @@ O que daqui se tira:
 
 ### Resultados dos veículos de emergência
 
-Cenário `incident`, com seis ambulâncias, de 300 em 300 s, entre os 400 e os 1900 s. Quatro atravessam a rede a direito, de um lado ao outro, e duas na diagonal, com 5 e 9 cruzamentos, respetivamente; 38 cruzamentos no total. Sem corredor, uma ambulância espera no máximo 15 s em cada vermelho (`red_crossing_s`). Sementes 1 a 5.
+Cenário `incident`, com seis ambulâncias, de 300 em 300 s, entre os 400 e os 1900 s. Estas corridas são anteriores às sugestões de rota, o que equivale a nenhum condutor as seguir (`compliance` = 0). Quatro atravessam a rede a direito, de um lado ao outro, e duas na diagonal, com 5 e 9 cruzamentos, respetivamente; 38 cruzamentos no total. Sem corredor, uma ambulância espera no máximo 15 s em cada vermelho (`red_crossing_s`). Sementes 1 a 5.
 
 | Política | Atraso médio da ambulância (s) | Pior atraso (s) | Vermelhos atravessados por viagem | Atraso médio dos outros veículos (s) | Deteção do incidente (s) |
 |---|---:|---:|---:|---:|---:|
@@ -527,6 +554,27 @@ O que daqui se tira:
 - **Sem verificação, o cenário exigente continua a falhar.** Com corredores, há 43 falsos alarmes por corrida, e em duas das cinco sementes ficam 785 e 694 veículos por terminar, como sem corredores.
 - **Os pedidos em conflito ficaram por testar em grande escala.** Com as ambulâncias a 300 s umas das outras, nunca duas pediram o mesmo cruzamento em eixos cruzados ao mesmo tempo. Esse caso só está coberto pelos testes automáticos.
 
+### Resultados das sugestões de rota
+
+Cenário `incident`, com o sistema completo, corredores incluídos. Fizemos variar a fração de veículos ligados (`share`) e a dos seus condutores que seguem as sugestões (`compliance`). A linha de 10% sem adesão é a do sistema com corredor da secção anterior. Sementes 1 a 5; atraso médio em segundos.
+
+| Veículos ligados | Sem adesão | Adesão total | Ganho da adesão | Veículos desviados por corrida | Deteção (s) | Tempo de viagem p95 (s), com adesão |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10% | 83,7 ± 8,9 | 82,2 ± 8,8 | 2% | 10,6 | 68,8 | 442,2 |
+| 30% | 76,4 ± 4,4 | 70,4 ± 3,4 | 8% | 21,4 | 25,0 | 371,8 |
+| 100% | 74,3 ± 3,2 | 61,5 ± 2,2 | 17% | 71,0 | 15,4 | 336,2 |
+
+O cenário principal fica com 10% de veículos ligados e adesão total, e dá 82,2 ± 8,8 s. No `incident_stress` dá 83,4 ± 8,4 s, contra 85,3 ± 8,1 s sem adesão. As ambulâncias continuam sem atraso em todas as configurações.
+
+O que daqui se tira:
+
+- **Mais veículos ligados ajudam de duas maneiras, e dá para as separar.** Sem adesão, passar de 10% a 100% só acelera a deteção (de 69 para 15 s), e o atraso desce de 83,7 para 74,3 s. Com adesão total, o desvio tira mais 12,8 s, até 61,5 s. A deteção é igual com e sem adesão, porque os veículos só se desviam depois de o incidente ser confirmado.
+- **Com 10% de veículos ligados, as sugestões quase não se notam.** Desviam-se cerca de 11 veículos por corrida, e o ganho de 1,5 s fica dentro da variação entre sementes. A sugestão só chega a quem avisa o controlador de que se aproxima, e o ganho cresce com a fração de veículos ligados: 8% com 30% e 17% com 100%.
+- **Poucos desvios chegam para muito.** Com 100% de veículos ligados, só 71 veículos por corrida mudam de rota, e o atraso de todos desce 17%. A sugestão vai só para quem ia usar a via bloqueada ou cheia, e cada veículo que não entra na fila tira uma espera aos que vêm atrás. Na grelha, muitos desvios não custam nada: na semente 1, 43 das 77 mudanças encontraram uma rota igualmente curta, e as outras 34 acrescentaram 2 vias.
+- **Com todos os condutores a seguir as sugestões, o sistema chega perto do limite.** Os 61,5 s comparam com os 54,5 s do max-pressure com informação perfeita no mesmo cenário sem incidente.
+- **O custo em mensagens é pequeno.** Com 10% de veículos ligados há 225,8 mensagens por veículo, e com 100% há 231,8, avisos de aproximação e sugestões incluídos. Quase todas continuam a ser leituras dos sensores e estados dos vizinhos. A adesão não muda o número de mensagens.
+- **Ficou por ver se há oscilações.** Com todos a seguir as sugestões, as vias alternativas podiam encher e passar a ser desaconselhadas por sua vez. Neste cenário, a adesão total dá o melhor resultado e o mais estável entre sementes (desvio de 2,2 s), o que não sugere oscilações fortes, mas não as procurámos em detalhe. O terceiro cenário, com um pico para um só destino, é o sítio certo para pôr isto à prova.
+
 ### Limitações conhecidas do modelo
 
 - **Fila única por via.** Um veículo que quer virar para uma via cheia bloqueia os que seguem em frente. As filas podem ser, por isso, piores do que numa via com mais faixas.
@@ -534,6 +582,7 @@ O que daqui se tira:
 - **Velocidade fixa.** O tempo numa via não depende da sua ocupação; o efeito do congestionamento aparece só nas filas.
 - **Ritmo de 2 s nas filas.** Com 0,5 veículos/s, uma fila só muda de 2 em 2 s. Isso cria efeitos que um tráfego real não teria, como o de o período de leitura de 2 s ser melhor do que o de 1 s (ver "Custo da descentralização").
 - **Unidades sem trânsito.** As unidades deslocam-se à velocidade livre, como se o trânsito lhes desse passagem.
+- **Desvio só no cruzamento seguinte e sem tempos de viagem.** O veículo escolhe o desvio pelo número de vias, não pelo tempo que vai levar, e só sabe das saídas do cruzamento que tem à frente. Uma aplicação de navegação real veria mais longe.
 - **Veículos de emergência fora das filas.** Passam à frente de qualquer fila, não ocupam lugar nas vias e passam pelos bloqueios. Ao atravessarem um vermelho, o trânsito transversal não perde nada. O modelo mede bem o tempo perdido nos vermelhos, mas não o que o veículo atrasa os outros nem o que perderia numa via sem espaço para encostar.
 - **Obstáculo visível de toda a via.** Um veículo ligado vê o bloqueio de qualquer ponto da fila da via bloqueada, e de nenhuma outra via.
 - **Um incidente por via.** O simulador não aceita dois incidentes na mesma via, mesmo em momentos diferentes.

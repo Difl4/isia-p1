@@ -226,24 +226,34 @@ class ConnectedVehicles:
         share: Probability that a trip is made by a connected vehicle.
         observe_s: Seconds a connected vehicle waits behind an obstacle before
             reporting it, so that it does not report every brief stop.
+        compliance: Probability that the driver of a connected vehicle follows
+            route advice, drawn once per trip. A driver who does still declines
+            a detour longer than ``max_detour_links``.
+        max_detour_links: Extra links a driver accepts to avoid the advised
+            links.
     """
 
     share: float = 0.0
     observe_s: int = 10
+    compliance: float = 0.0
+    max_detour_links: int = 2
 
     def __post_init__(self) -> None:
-        """Reject a share outside 0 to 1 and a non-positive wait."""
-        if not 0 <= self.share <= 1:
-            raise ValueError("The share of connected vehicles must be from 0 to 1")
+        """Reject shares outside 0 to 1 and non-positive limits."""
+        if not 0 <= self.share <= 1 or not 0 <= self.compliance <= 1:
+            raise ValueError("Shares of connected vehicles must be from 0 to 1")
         if self.observe_s < 1:
             raise ValueError("The observation time must be positive")
+        if self.max_detour_links < 0:
+            raise ValueError("The accepted detour cannot be negative")
 
 
 class VehicleView:
-    """What a connected vehicle knows: its own link, and what is just ahead.
+    """What a connected vehicle knows: its own link and route, and what is ahead.
 
     A driver queued on a blocked link sees the obstacle at the end of it. A
-    driver on any other link only sees that traffic is not moving.
+    driver on any other link only sees that traffic is not moving. The vehicle
+    may change the rest of its own route, and nobody else's.
 
     Attributes:
         vehicle: Identifier of the vehicle.
@@ -268,6 +278,19 @@ class VehicleView:
     def queued(self) -> bool:
         """Whether the vehicle is waiting at a stop line."""
         return self._world.vehicle_queued(self.vehicle)
+
+    @property
+    def route_ahead(self) -> tuple[str, ...]:
+        """Links the vehicle still has to take after its current one."""
+        return self._world.vehicle_route_ahead(self.vehicle)
+
+    def reroute(self, ahead: tuple[str, ...]) -> None:
+        """Change the rest of the vehicle's own route (``route[v]``).
+
+        Args:
+            ahead: The links to take after the current one.
+        """
+        self._world.reroute(self.vehicle, ahead)
 
     @property
     def obstacle_ahead(self) -> bool:

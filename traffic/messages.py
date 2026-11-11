@@ -414,12 +414,30 @@ class CorridorCancelled(Payload):
     vehicle: str
 
 
-# Single inform act: route advice
+# Single inform acts: route advice
+
+
+@dataclass(frozen=True, kw_only=True)
+class VehicleApproaching(Payload):
+    """Tells the controller ahead that a connected vehicle is coming, on a link.
+
+    It carries no route: the controller only learns who may want its advice.
+    """
+
+    performative: ClassVar[str] = "inform"
+
+    link: str
 
 
 @dataclass(frozen=True, kw_only=True)
 class RouteAdvice(Payload):
-    """Suggests that vehicles avoid some links. Vehicles are free to ignore it."""
+    """Suggests that vehicles avoid some links. Vehicles are free to ignore it.
+
+    Attributes:
+        avoid_links: Links to avoid.
+        reason: ``incident`` if one of them is blocked by a confirmed
+            incident, ``congestion`` if they are only nearly full.
+    """
 
     performative: ClassVar[str] = "inform"
 

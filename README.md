@@ -2,7 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure), resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) e veículos de emergência com corredor verde (FIPA-Request) prontos, com os cenários `rush_hour` e `incident`. Faltam as sugestões de rota e o terceiro cenário.
+- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure), resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) veículos de emergência com corredor verde (FIPA-Request) e sugestões de rota aos veículos ligados prontos, com os cenários `rush_hour` e `incident`. Falta o terceiro cenário.
 - **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
 - **Autores:** `[nomes dos três elementos do grupo]`
 
@@ -68,7 +68,7 @@ Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `res
 
 Políticas:
 
-- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências. As variantes medem o que vale cada parte do sistema.
+- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências. As variantes medem o que vale cada parte do sistema.
 - `maxpressure` ou `maxpressure:<período>`: só os sensores e os controladores max-pressure. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário. Os incidentes ficam para a resposta convencional.
 - `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
 
@@ -135,11 +135,12 @@ traffic/      código do sistema
   agents/     agentes SPADE
     base.py             mensagens a enviar e identificadores de conversa
     sensor.py           sensor de via: leituras (FIPA-Subscribe) e suspeitas
-    controller.py       controlador de cruzamento: max-pressure, verificação e contratos
+    controller.py       controlador de cruzamento: max-pressure, verificação, contratos, corredores e sugestões
     verification.py     verificação de incidentes com reputação das fontes
     contracts.py        Contract Net, lado de quem inicia
     unit.py             unidade de resposta (reboque), lado de quem licita
     vehicle.py          veículo ligado e a frota que os liga e desliga
+    advice.py           sugestões de rota, lado do controlador
     emergency.py        veículo de emergência: pede o corredor (FIPA-Request)
     corridors.py        corredores verdes, lado do controlador
     fixed_controller.py plano fixo dentro de um agente, para verificação
