@@ -1,15 +1,17 @@
-"""Run a scenario under each of its fixed plans and write the results.
+"""Run a scenario under each reference policy and write the results.
 
-Run with ``python -m traffic.run_baseline scenarios/rush_hour.json``. These
-policies need no agents, so the runs are fast and exactly reproducible.
+Run with ``python -m traffic.run_baseline scenarios/rush_hour.json``. The
+references are the fixed plans of the scenario and max-pressure with perfect
+information. They need no agents, so the runs are fast and exactly reproducible.
 """
 
 import argparse
 import json
 from pathlib import Path
+from typing import Protocol
 
-from traffic.baseline import FixedPlan
 from traffic.demand import generate_trips
+from traffic.max_pressure import PerfectInformationMaxPressure
 from traffic.metrics import EventLog, compute_metrics, read_events, summarise
 from traffic.network import RoadNetwork
 from traffic.scenario import Scenario, load_scenario
@@ -27,15 +29,39 @@ REPORTED_METRICS = (
     "peak_backlog",
     "unfinished",
     "longest_stall_s",
+    "messages_per_vehicle",
 )
 
 
-def simulate(scenario: Scenario, plan: FixedPlan, seed: int, sink: EventSink) -> World:
-    """Run the whole scenario under a fixed plan.
+class Policy(Protocol):
+    """Signal control that reads and changes the world directly, without agents."""
+
+    def act(self, world: World) -> None:
+        """Change the signals, if needed, before the world advances a second."""
+
+
+def reference_policies(scenario: Scenario) -> dict[str, Policy]:
+    """Return the policies every agent-based one is compared with.
+
+    Args:
+        scenario: Scenario whose fixed plans are included.
+
+    Returns:
+        Each policy, by the name of its results folder.
+    """
+    policies: dict[str, Policy] = {
+        f"fixed_plan_{name}": plan for name, plan in scenario.fixed_plans.items()
+    }
+    policies["max_pressure_perfect"] = PerfectInformationMaxPressure()
+    return policies
+
+
+def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> World:
+    """Run the whole scenario under a policy that needs no agents.
 
     Args:
         scenario: Scenario to run.
-        plan: Signal plan to apply.
+        policy: Signal control to apply.
         seed: Seed for the travel demand.
         sink: Receives the events of the run.
 
@@ -51,7 +77,7 @@ def simulate(scenario: Scenario, plan: FixedPlan, seed: int, sink: EventSink) ->
         snapshot_every_s=scenario.snapshot_every_s,
     )
     for _ in range(scenario.duration_s):
-        plan.act(world)
+        policy.act(world)
         world.step()
     log_run_end(world, sink)
     return world
@@ -75,10 +101,39 @@ def log_run_end(world: World, sink: EventSink) -> None:
     )
 
 
+def run_policy(
+    scenario: Scenario, policy: Policy, label: str, seed: int, events_path: Path
+) -> dict:
+    """Simulate one run, log its events and compute its metrics.
+
+    Args:
+        scenario: Scenario to run.
+        policy: Signal control to apply.
+        label: Name of the policy in the log.
+        seed: Seed for the travel demand.
+        events_path: JSON Lines file to write the events to.
+
+    Returns:
+        Metrics of the run.
+    """
+    with EventLog(events_path) as log:
+        log(
+            {
+                "t": 0,
+                "type": "run_started",
+                "scenario": scenario.name,
+                "policy": label,
+                "seed": seed,
+            }
+        )
+        simulate(scenario, policy, seed, log)
+    return compute_metrics(read_events(events_path), scenario.warmup_s)
+
+
 def run_fixed_plan(
     scenario: Scenario, plan_name: str, seed: int, events_path: Path
 ) -> dict:
-    """Simulate one run, log its events and compute its metrics.
+    """Simulate one run under a fixed plan of the scenario.
 
     Args:
         scenario: Scenario to run.
@@ -93,18 +148,7 @@ def run_fixed_plan(
         KeyError: If the scenario has no plan with that name.
     """
     plan = scenario.fixed_plans[plan_name]
-    with EventLog(events_path) as log:
-        log(
-            {
-                "t": 0,
-                "type": "run_started",
-                "scenario": scenario.name,
-                "policy": f"fixed_plan_{plan_name}",
-                "seed": seed,
-            }
-        )
-        simulate(scenario, plan, seed, log)
-    return compute_metrics(read_events(events_path), scenario.warmup_s)
+    return run_policy(scenario, plan, f"fixed_plan_{plan_name}", seed, events_path)
 
 
 def save_summary(folder: Path, runs: list[dict], title: str) -> None:
@@ -128,7 +172,7 @@ def save_summary(folder: Path, runs: list[dict], title: str) -> None:
 
 
 def main() -> None:
-    """Run every plan and seed, write the results and print a summary."""
+    """Run every reference policy and seed, write the results and print a summary."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("scenario", type=Path, help="scenario JSON file")
     parser.add_argument("--seeds", type=int, default=5, help="number of runs")
@@ -138,20 +182,20 @@ def main() -> None:
     args = parser.parse_args()
 
     scenario = load_scenario(args.scenario)
-    for plan_name in scenario.fixed_plans:
-        folder = args.output / scenario.name / f"fixed_plan_{plan_name}"
+    for label, policy in reference_policies(scenario).items():
+        folder = args.output / scenario.name / label
         runs = []
         for seed in range(1, args.seeds + 1):
             run_folder = folder / f"seed_{seed}"
-            metrics = run_fixed_plan(
-                scenario, plan_name, seed, run_folder / "events.jsonl"
+            metrics = run_policy(
+                scenario, policy, label, seed, run_folder / "events.jsonl"
             )
             (run_folder / "metrics.json").write_text(
                 json.dumps(metrics, indent=2), encoding="utf-8"
             )
             runs.append(metrics)
 
-        save_summary(folder, runs, f"{scenario.name} / fixed_plan_{plan_name}")
+        save_summary(folder, runs, f"{scenario.name} / {label}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens e execução dos agentes em passos sincronizados prontos; os agentes do sistema ainda não existem.
+- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados e controlo de sinais por agentes (sensores e controladores max-pressure) prontos. Faltam os agentes de incidentes, os veículos ligados e de emergência e dois dos três cenários.
 - **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
 - **Autores:** `[nomes dos três elementos do grupo]`
 
@@ -44,7 +44,7 @@ O primeiro comando põe dois agentes a trocar uma mensagem FIPA-ACL e só termin
 python -m traffic.run_baseline scenarios/rush_hour.json
 ```
 
-Corre o cenário com cada plano fixo, cinco vezes por plano, e escreve os eventos e as métricas em `results/`. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
+Corre o cenário com cada política de referência, cinco vezes por política, e escreve os eventos e as métricas em `results/`. As referências são os planos fixos do cenário e o max-pressure com informação perfeita, que lê as filas exatas do simulador e serve de limite superior para os agentes. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
 
 ```bash
 python -m traffic.tune_fixed_plan scenarios/rush_hour.json
@@ -52,13 +52,24 @@ python -m traffic.tune_fixed_plan scenarios/rush_hour.json
 
 Experimenta as divisões do verde com o mesmo ciclo. O plano `tuned` do cenário saiu daqui.
 
+```bash
+python -m traffic.tune_max_pressure scenarios/rush_hour.json
+```
+
+Experimenta margens de mudança e vermelhos máximos para o max-pressure. Os valores por omissão de `MaxPressureConfig` saíram daqui. Demora cerca de 3 minutos.
+
 ## Correr agentes
 
 ```bash
-python -m traffic.run_agents scenarios/rush_hour.json --policy fixed:tuned
+python -m traffic.run_agents scenarios/rush_hour.json --policy maxpressure
 ```
 
-Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Por agora só existe a política `fixed:<plano>`, que põe o plano fixo dentro de um agente por cruzamento e tem de dar exatamente o mesmo que `run_baseline`. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido.
+Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Cada corrida da hora de ponta demora cerca de 20 s e escreve um registo de eventos de cerca de 90 MB, quase todo com as mensagens. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido. Por isso, não corras duas destas experiências ao mesmo tempo: a segunda usaria o servidor da primeira, que desaparece quando esta acaba.
+
+Políticas:
+
+- `maxpressure` ou `maxpressure:<período>`: um sensor por via de entrada e um controlador max-pressure por cruzamento. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário.
+- `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
 
 Os agentes correm em passos sincronizados com o simulador (`traffic/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
 
@@ -77,6 +88,8 @@ class MyAgent(SimAgent):
     async def setup(self):
         self.add_behaviour(self.Act(), template)
 ```
+
+Nos agentes do sistema, a lógica dos protocolos fica numa classe à parte, sem SPADE, que recebe as mensagens já descodificadas e devolve as que quer enviar (`Outgoing`, em `traffic/agents/base.py`). O agente só a liga ao relógio. Assim, a lógica testa-se diretamente e em milissegundos, como em `tests/test_agents.py`. Os identificadores de conversa vêm de `ConversationIds` e não de `new_conversation_id`, que é aleatório e faria o registo de eventos mudar entre corridas com a mesma semente. `traffic/agents/sensor.py` é o exemplo mais curto.
 
 Um script com agentes arranca-os dentro de `run_checked`, em vez de `spade.run`:
 
@@ -111,6 +124,7 @@ traffic/      código do sistema
   demand.py   procura: viagens reproduzíveis por semente
   world.py    simulador de tráfego (o ambiente, não é um agente)
   baseline.py plano fixo de semáforos
+  max_pressure.py     regra de max-pressure e a sua versão com informação perfeita
   metrics.py  registo de eventos e métricas
   scenario.py leitura e validação de cenários
   messages.py esquemas das mensagens FIPA-ACL
@@ -118,9 +132,14 @@ traffic/      código do sistema
   lockstep.py relógio comum aos agentes e ao simulador
   views.py    o que cada agente pode ver e mudar no mundo
   agents/     agentes SPADE
+    base.py             mensagens a enviar e identificadores de conversa
+    sensor.py           sensor de via (FIPA-Subscribe, lado do participante)
+    controller.py       controlador de cruzamento com max-pressure
+    fixed_controller.py plano fixo dentro de um agente, para verificação
   run_baseline.py     corre os planos fixos num cenário
   run_agents.py       corre um cenário com agentes
   tune_fixed_plan.py  procura a melhor divisão do verde
+  tune_max_pressure.py  procura a melhor margem e o melhor vermelho máximo
   runtime.py  arranque com deteção de falhas
   smoke.py    verificação do ambiente
 tests/        testes automáticos

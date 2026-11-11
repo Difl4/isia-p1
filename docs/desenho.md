@@ -2,7 +2,7 @@
 
 Documento de trabalho do grupo, organizado pelas fases da metodologia Gaia (Zambonelli, Jennings e Wooldridge, 2003). O enunciado pede que estas escolhas sejam justificadas e entrem na apresentação final.
 
-**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, só existem em código o simulador, os planos fixos, as métricas e os esquemas de mensagens. Os agentes ficam para a fase seguinte.
+**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados e o controlo de sinais por agentes: sensores de via e controladores com max-pressure. A verificação de incidentes, o Contract Net, os corredores de emergência, as sugestões de rota e os respetivos agentes ficam para a fase seguinte.
 
 ## Decisões
 
@@ -17,7 +17,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Verificação e confiança | Incidente confirmado com pelo menos 2 fontes independentes numa janela temporal; voto pesado pela reputação de cada fonte, atualizada quando a confirmação se revela certa ou errada | Exigir mais fontes reduz falsos alarmes e atrasa a resposta. É um compromisso que os cenários devem medir, variando o limiar. |
 | Protocolos de interação | FIPA-Subscribe (leituras), FIPA-Request (corredor de emergência), FIPA-Contract-Net (unidades), `inform` simples (estado dos vizinhos, avisos), como máquinas de estados por conversa dentro de comportamentos por passos | São os protocolos dados nas aulas. O SPADE não os traz feitos. Seguimos as especificações em `FIPA.pdf`, incluindo o cancelamento e o `not-understood`. O `FSMBehaviour` não serve: cada estado é um comportamento que o SPADE corre por conta própria, fora do relógio simulado. |
 | Tratamento de falhas | Ver "Modos de falha" | |
-| Controlo dos sinais | Max-pressure com informação dos vizinhos: verde para a fase com maior diferença entre filas de entrada e de saída (Varaiya, 2013) | Só precisa de dados locais e dos vizinhos diretos, o que encaixa na regra R1. A alternativa, negociar o verde entre cruzamentos, gasta mais mensagens; não a experimentámos. |
+| Controlo dos sinais | Max-pressure com informação dos vizinhos: verde para a fase com maior diferença entre filas de entrada e de saída (Varaiya, 2013), com margem de 2 veículos para mudar e vermelho máximo de 60 s. Ver "Regra de controlo dos sinais". | Só precisa de dados locais e dos vizinhos diretos, o que encaixa na regra R1. A alternativa, negociar o verde entre cruzamentos, gasta mais mensagens; não a experimentámos. |
 | Modelo de tráfego e rede viária | Modelo de filas próprio, numa grelha, sem SUMO | Em 13 dias, integrar o SUMO custaria mais do que o que traria. O modelo reproduz o que o tema pede: filas, bloqueio dos cruzamentos a montante e propagação pelos corredores vizinhos. |
 | Tempo simulado | Passos sincronizados: em cada segundo simulado, entregar as mensagens, deixar decidir cada agente e só depois avançar o simulador. Ver "Execução em passos sincronizados". | A alternativa era um relógio acelerado, com os agentes a reagir quando pudessem. Seria mais natural no SPADE, mas os resultados mudariam com a carga do computador, e precisamos de os comparar com o plano fixo, que é exatamente reprodutível. Cada corrida também levaria minutos reais, e os atrasos e as perdas de mensagens só se simulariam por aproximação. |
 | Veículos de emergência | Agentes próprios | Negoceiam o corredor cruzamento a cruzamento, o que um fluxo do simulador não consegue fazer. |
@@ -181,6 +181,46 @@ Por fazer na fase seguinte.
 
 Juntar quatro papéis no controlador evita mais agentes e mensagens internas, e o Gaia aceita-o. O custo é que uma avaria do controlador leva os quatro consigo, e por isso os vizinhos têm de poder assumir a verificação na zona. Falta decidir como.
 
+### Regra de controlo dos sinais
+
+Implementada em `traffic/max_pressure.py`, separada de quem lhe fornece os dados. A pressão de uma fase é a soma, nas vias de entrada que ela serve, da fila na linha de paragem menos a fila média nas vias para onde esses veículos podem seguir. O controlador não sabe o destino de cada veículo, por isso pesa por igual as três saídas possíveis e deixa de fora a inversão de marcha. Uma saída para um terminal conta como vazia, porque aí os veículos saem da rede. A fila de uma saída é a fila de entrada do cruzamento vizinho, que é exatamente o que o `NeighbourState` transporta.
+
+A cada segundo, o controlador muda de fase se a pressão da outra fase for maior do que a da atual por mais de 2 veículos, ou se a outra fase tiver veículos à espera há 60 s ou mais. O verde mínimo e a limpeza ficam a cargo do simulador (regra R3): um pedido antes do tempo é recusado e repete-se no segundo seguinte.
+
+Escolhemos estas variantes com `PerfectInformationMaxPressure`, que aplica a mesma regra em todos os cruzamentos mas lê as filas exatas do `World`, sem ruído nem atrasos. Não faz parte do sistema: serve de limite superior para os agentes. Usámos só sementes de afinação: 101 a 105 para comparar as variantes da regra e 101 a 110 para a varredura final da margem e do vermelho máximo (`python -m traffic.tune_max_pressure`). O que pesou nas escolhas foi isto:
+
+- **Saídas pesadas por igual.** Considerar só a saída em frente deu 129 s de atraso, pior do que os 97 s do plano afinado nas mesmas sementes. Pesar as três saídas por igual deu 67 s. Medir a jusante a fila ou a ocupação total da via deu praticamente o mesmo, e ficámos com a fila, que os vizinhos já enviam.
+- **Margem de 2 veículos.** Cada mudança custa 3 s de vermelho total. Na varredura final, com margem 0, o controlador muda por diferenças de um veículo: 68,5 s. Com margem 2 desce para 63,9 s. Acima de 3 volta a piorar, porque as filas da fase vermelha crescem demasiado antes de ganharem.
+- **Vermelho máximo de 60 s.** Com margem acima de zero, um ou dois veículos numa aproximação calma podem nunca chegar a ter pressão suficiente para ganhar o verde. Sem esta proteção, a margem 2 deixou 19 veículos por terminar e paragens de 305 s nas sementes 101 a 105. Entre 30 e 120 s, o atraso quase não muda (63,7 a 65,3 s): a proteção raramente atua, só impede a espera sem fim. Ficámos com 60 s em vez dos 30 s, que davam mais 0,2 s de ganho, porque uma proteção mais curta passaria a forçar mudanças contra a pressão.
+
+### Sensores e controladores de cruzamento
+
+Implementados em `traffic/agents/sensor.py` e `traffic/agents/controller.py`. A lógica dos protocolos de cada agente fica numa classe sem SPADE (`SensorLogic`, `ControllerLogic`), que recebe as mensagens já descodificadas e devolve as que quer enviar. O agente só a liga ao relógio e à rede simulada. Assim, a lógica testa-se diretamente, sem servidor XMPP, e os agentes ficam com poucas linhas.
+
+**Sensor de via** (papel MEDIÇÃO). Há um por via de entrada de cada cruzamento, 100 na grelha 5×5. É o participante do FIPA-Subscribe:
+
+- Aceita uma subscrição da sua via com período de pelo menos 1 s e recusa qualquer outra.
+- A partir daí envia uma `SensorReading` por período, com `ttl_s` de 3 períodos, até o subscritor cancelar.
+- Uma subscrição repetida na mesma conversa é aceite outra vez, sem abrir uma segunda série de leituras.
+- Nunca responde `not-understood` a um `not-understood`, para dois agentes não ficarem a trocar recusas sem fim.
+
+O ruído é configurado em cada cenário (`sensors.noise_sd`, em veículos). É gaussiano, arredondado e limitado ao que a via pode ter, com a ocupação nunca abaixo da fila. A confiança declarada é 1/(1 + `noise_sd`).
+
+**Controlador de cruzamento** (papel CONTROLO_SINAIS). No primeiro segundo subscreve os quatro sensores das suas entradas, cada um na sua conversa. Depois, a cada segundo:
+
+1. Trata o correio. Uma leitura ou um `NeighbourState` mais antigo do que o último recebido é ignorado, porque com variação no atraso as mensagens podem chegar fora de ordem.
+2. Repete as subscrições que ficaram sem resposta ou cujas leituras pararam.
+3. Decide com a regra de max-pressure. As filas das entradas vêm das leituras, e as das saídas vêm do `NeighbourState` de cada vizinho. Um vizinho calado há 3 períodos fica fora da média.
+4. Muda o seu sinal, se for caso disso (regra R4), e, a cada período de estado, envia aos vizinhos as filas frescas das suas entradas.
+
+Conhece os sensores e os vizinhos pela configuração, sem diretório central (regra R1).
+
+- **Modo `fallback`.** Se faltar uma leitura fresca de alguma entrada, a regra não tem o que pesar nessa aproximação, e o controlador segue o plano afinado até as leituras voltarem. Isto acontece nos 2 primeiros segundos de cada corrida, porque a subscrição leva 1 s a chegar e a primeira leitura outro, e sempre que um sensor falha. O modo vai no `NeighbourState`.
+- **Repetições.** Uma subscrição sem resposta em 3 s, ou cujas leituras param durante 3 períodos, é enviada outra vez na mesma conversa e com o mesmo `msg_id`, até 3 vezes. Depois disso o controlador desiste e cancela-a, para o caso de o sensor a ter aceitado numa resposta que se perdeu. Uma leitura também conta como aceitação, pela mesma razão.
+- **Identificadores reprodutíveis.** As conversas são identificadas pelo JID do controlador e por um contador (`ConversationIds`), e não pelo `new_conversation_id`, que é aleatório. Com a mesma semente, o registo de eventos sai igual de corrida para corrida, mensagens incluídas, e um teste automático confirma-o.
+
+Por omissão, os sensores leem de 1 em 1 s e os controladores enviam o estado de 1 em 1 s. A secção "Custo da descentralização" mostra o efeito do período.
+
 ### Serviços
 
 Por fazer na fase seguinte.
@@ -240,19 +280,19 @@ Por fazer na fase seguinte.
 
 ## Modos de falha
 
-Proposta, ainda por implementar.
+Proposta. A última coluna diz o que já existe em código.
 
-| Falha | Como é detetada | Reação do sistema |
-|---|---|---|
-| Controlador avariado | Os vizinhos deixam de receber `NeighbourState` durante 3 períodos | O cruzamento fica no plano fixo e os vizinhos deixam de contar com ele no cálculo da pressão |
-| Sensor silencioso | O controlador deixa de receber leituras | O controlador usa a última leitura enquanto o `ttl_s` for válido e depois a estimativa pelos vizinhos |
-| Sensor com leituras erradas | As suas suspeitas não são corroboradas | A reputação desce e o voto dele pesa menos |
-| Mensagem perdida | Falta de resposta no prazo | Repetir com o mesmo `msg_id`, um número limitado de vezes |
-| Nenhuma unidade licita | O prazo de `CallForProposals` passa sem propostas | Repetir o anúncio mais tarde, com área maior |
-| Unidade falha a meio | `TaskFailed` ou tempo excedido | Reabrir o Contract Net (regra R7) |
-| Corredor sem resposta | `CorridorRequest` sem resposta no prazo | O veículo repete e segue pelas regras normais, se for preciso |
-| Corredor não usado | O veículo aceite não atravessa no tempo previsto | O controlador envia `CorridorFailed` e retoma a decisão normal |
-| Mensagem incompreensível | `decode` rejeita o esquema ou o conteúdo | Responder `not-understood` na mesma conversa, que pode terminar a interação |
+| Falha | Como é detetada | Reação do sistema | Estado |
+|---|---|---|---|
+| Controlador avariado | Os vizinhos deixam de receber `NeighbourState` durante 3 períodos | O cruzamento fica no plano fixo e os vizinhos deixam de contar com ele no cálculo da pressão | Os vizinhos já o deixam de fora. Falta o sinal do cruzamento avariado passar ao plano fixo: hoje fica parado na última fase. |
+| Sensor silencioso | O controlador deixa de receber leituras | O controlador repete a subscrição até 3 vezes e, enquanto faltar a leitura, segue o plano afinado | Implementado. A proposta inicial, estimar a fila pelos vizinhos, ficou por fazer: nenhum vizinho mede essa via. |
+| Sensor com leituras erradas | As suas suspeitas não são corroboradas | A reputação desce e o voto dele pesa menos | Por implementar |
+| Mensagem perdida | Falta de resposta no prazo | Repetir na mesma conversa e com o mesmo `msg_id`, um número limitado de vezes. As mensagens periódicas não se repetem: a seguinte substitui a perdida, e o `ttl_s` diz até quando a última serve. | Implementado no FIPA-Subscribe e no `NeighbourState` |
+| Nenhuma unidade licita | O prazo de `CallForProposals` passa sem propostas | Repetir o anúncio mais tarde, com área maior | Por implementar |
+| Unidade falha a meio | `TaskFailed` ou tempo excedido | Reabrir o Contract Net (regra R7) | Por implementar |
+| Corredor sem resposta | `CorridorRequest` sem resposta no prazo | O veículo repete e segue pelas regras normais, se for preciso | Por implementar |
+| Corredor não usado | O veículo aceite não atravessa no tempo previsto | O controlador envia `CorridorFailed` e retoma a decisão normal | Por implementar |
+| Mensagem incompreensível | `decode` rejeita o esquema ou o conteúdo | Responder `not-understood` na mesma conversa, que pode terminar a interação. Um `not-understood` nunca recebe outro como resposta. | Implementado nos sensores e controladores |
 
 ## Avaliação
 
@@ -270,7 +310,7 @@ Calculadas em `traffic/metrics.py` a partir do registo de eventos, sem contar os
 | Tempo do veículo de emergência | Prioridade | Por implementar |
 | Tempo de deteção, falsos alarmes, tempo até resolver | Incidentes | Por implementar |
 | Atraso nos corredores vizinhos | Efeito do desvio de rotas | Por implementar |
-| Mensagens por veículo | Custo da coordenação | Por implementar |
+| Mensagens enviadas, perdidas e por veículo | Custo da coordenação | Implementada |
 
 ### Cenários
 
@@ -284,20 +324,47 @@ O enunciado exige pelo menos três cenários contrastantes.
 
 ### Resultados de referência
 
-Hora de ponta na grelha 5×5, 5 corridas por plano, com a mesma procura em cada semente. Um ciclo de 60 s em ambos os planos.
+Hora de ponta na grelha 5×5, 5 corridas por política (sementes 1 a 5), com a mesma procura em cada semente. Um ciclo de 60 s nos dois planos fixos. As três primeiras colunas correm com `python -m traffic.run_baseline`, a última com `python -m traffic.run_agents --policy maxpressure`: sensores sem ruído, leituras de 1 em 1 s e a latência mínima de 1 s, sem perdas.
 
-| Métrica | Plano igual (27 s + 27 s) | Plano afinado (NS 18 s, EW 36 s) |
-|---|---:|---:|
-| Atraso médio (s) | 167,4 ± 13,7 | 100,1 ± 4,2 |
-| Atraso de quem vem de oeste (s) | 212,7 ± 20,3 | 88,8 ± 6,1 |
-| Atraso de quem vem de norte (s) | 113,9 ± 7,8 | 142,2 ± 3,1 |
-| Tempo de viagem médio (s) | 357,0 ± 13,6 | 289,7 ± 4,3 |
-| Tempo de viagem p95 (s) | 546,0 ± 43,2 | 393,8 ± 7,7 |
-| Fila total média (veículos) | 183,3 ± 16,8 | 112,2 ± 7,2 |
-| Fila máxima numa via (veículos) | 38,8 ± 2,7 | 16,0 ± 2,8 |
-| Veículos por terminar | 0 | 0 |
+| Métrica | Plano igual (27 s + 27 s) | Plano afinado (NS 18 s, EW 36 s) | Max-pressure, informação perfeita | Max-pressure, agentes |
+|---|---:|---:|---:|---:|
+| Atraso médio (s) | 167,4 ± 13,7 | 100,1 ± 4,2 | 66,9 ± 2,9 | 70,2 ± 4,1 |
+| Atraso de quem vem de oeste (s) | 212,7 ± 20,3 | 88,8 ± 6,1 | 73,0 ± 4,5 | 77,2 ± 5,8 |
+| Atraso de quem vem de norte (s) | 113,9 ± 7,8 | 142,2 ± 3,1 | 64,7 ± 0,5 | 65,9 ± 1,9 |
+| Tempo de viagem médio (s) | 357,0 ± 13,6 | 289,7 ± 4,3 | 256,5 ± 2,9 | 259,8 ± 4,1 |
+| Tempo de viagem p95 (s) | 546,0 ± 43,2 | 393,8 ± 7,7 | 341,0 ± 4,7 | 347,2 ± 7,1 |
+| Fila total média (veículos) | 183,3 ± 16,8 | 112,2 ± 7,2 | 68,7 ± 4,4 | 72,1 ± 5,8 |
+| Fila máxima numa via (veículos) | 38,8 ± 2,7 | 16,0 ± 2,8 | 12,4 ± 1,5 | 13,0 ± 2,5 |
+| Veículos por terminar | 0 | 0 | 0 | 0 |
+| Mensagens por veículo | 0 | 0 | 0 | 183,0 ± 5,5 |
 
-Daqui tiramos a principal consequência para a avaliação. Só com a divisão do verde afinada, o atraso desce 40%, à custa de quem atravessa a norte-sul, cujo atraso sobe 25%. Um sistema adaptativo tem de ser comparado também com o plano afinado: ganhar só ao plano igual provaria pouco, porque um técnico que conhecesse a procura conseguia esse ganho sem agentes. O argumento a favor dos agentes é adaptar-se ao que o plano afinado não previu, como incidentes e picos, e é isso que os outros dois cenários têm de mostrar.
+Daqui tiramos a principal consequência para a avaliação. Só com a divisão do verde afinada, o atraso desce 40%, à custa de quem atravessa a norte-sul, cujo atraso sobe 25%. Um sistema adaptativo tem de ser comparado também com o plano afinado: ganhar só ao plano igual provaria pouco, porque um técnico que conhecesse a procura conseguia esse ganho sem agentes.
+
+O max-pressure com informação perfeita baixa o atraso em mais 33% em relação ao plano afinado, mesmo no cenário para o qual esse plano foi afinado. E não o faz à custa do eixo norte-sul: quem vem de norte espera menos de metade (64,7 s contra 142,2 s). O plano fixo dá ao eixo principal a mesma fatia do ciclo quer haja carros quer não. O max-pressure só lhe dá verde quando há fila, e devolve-o ao eixo transversal nos intervalos.
+
+A versão com informação perfeita é um limite superior. Os agentes ficam 3,3 s acima dela e continuam 30% abaixo do plano afinado. O ganho sobrevive à descentralização, pelo menos sem ruído nem perdas. Falta ver se se mantém nos cenários com incidentes e picos, que o plano afinado não previu.
+
+### Custo da descentralização
+
+Na mesma hora de ponta, e sempre com as sementes 1 a 5, variámos o período das leituras e o ruído dos sensores.
+
+| Configuração | Atraso médio (s) | Atraso de quem vem de oeste (s) | Mensagens por corrida | Mensagens por veículo |
+|---|---:|---:|---:|---:|
+| Informação perfeita (referência) | 66,9 ± 2,9 | 73,0 ± 4,5 | 0 | 0 |
+| Leituras de 1 em 1 s, sem ruído | 70,2 ± 4,1 | 77,2 ± 5,8 | 378 100 | 183,0 |
+| Leituras de 2 em 2 s, sem ruído | 68,2 ± 3,5 | 73,2 ± 5,0 | 273 200 | 132,2 |
+| Leituras de 5 em 5 s, sem ruído | 70,8 ± 2,4 | 76,2 ± 3,3 | 210 200 | 101,7 |
+| Leituras de 1 em 1 s, ruído de 1 veículo | 73,3 ± 4,0 | 84,5 ± 5,3 | 378 100 | 183,0 |
+| Leituras de 1 em 1 s, ruído de 2 veículos | 80,8 ± 5,6 | 97,1 ± 8,2 | 378 100 | 183,0 |
+
+O que daqui se tira:
+
+- **Sem ruído, o custo dos agentes é a latência.** Aplicando a regra com informação perfeita mas com 1 s de atraso, o atraso médio é 70,0 s, praticamente o dos agentes (70,2 s). Isto confirma que os agentes aplicam a regra como deve ser, e que a diferença está toda no tempo que a informação leva a chegar.
+- **O período das leituras quase não pesa no atraso, e pesa muito nas mensagens.** Ler de 5 em 5 s em vez de 1 em 1 s muda o atraso em 0,6 s e corta 44% das mensagens. As 168 000 mensagens de `NeighbourState` por corrida não dependem deste período.
+- **O período de 2 s ganha ao de 1 s nas cinco sementes, mas é um artefacto do modelo.** O mesmo acontece com informação perfeita: dados com 2 s de atraso dão 68,2 s, e com 1 s dão 70,0 s. A causa provável é o escoamento de 0,5 veículos/s, que faz as filas mudarem ao ritmo de um veículo a cada 2 s. Uma leitura com 1 s de atraso apanha esse ritmo desfasado. Por isso não o apresentamos como vantagem de ler menos vezes, e mantivemos 1 s por omissão.
+- **O ruído é o que mais custa.** Um erro de 2 veículos por leitura junta 10,6 s ao atraso, e quase tudo recai no eixo principal, onde quem vem de oeste passa de 77 para 97 s. Mesmo assim, o resultado fica 19% abaixo do plano afinado. É neste ponto que a confiança das leituras e a sua combinação no tempo podem ajudar, por exemplo com uma média das últimas leituras.
+
+A hora de ponta não tem ruído nos sensores (`sensors.noise_sd` = 0), para isolar o efeito da adaptação. O ruído entra no cenário de incidentes.
 
 O plano afinado saiu de uma varredura com as sementes 101 a 110, diferentes das usadas nas corridas acima (`python -m traffic.tune_fixed_plan`). Quando passámos da grelha 4×4 para a 5×5, repetimos a varredura e a melhor divisão manteve-se. Mantivemos o ciclo fixo, por isso ainda pode não ser o melhor plano fixo possível: não experimentámos outros ciclos nem desfasamentos entre cruzamentos, a chamada onda verde.
 
@@ -308,3 +375,5 @@ O débito não aparece na tabela porque não distingue os planos neste cenário:
 - **Fila única por via.** Um veículo que quer virar para uma via cheia bloqueia os que seguem em frente. As filas podem ser, por isso, piores do que numa via com mais faixas.
 - **Bloqueio permanente.** Com o triplo da procura e 2 horas simuladas, as 3 sementes testadas pararam de vez com os dois planos fixos, com 2337 a 3773 veículos presos. Com o dobro da procura, todas esvaziaram. Na grelha 4×4, o triplo da procura bloqueava só 2 das 3 sementes. O modelo não desfaz estes bloqueios, ao contrário do que os condutores acabariam por fazer. A métrica `longest_stall_s` assinala estes casos, e uma corrida bloqueada deve ser relatada como tal e não pela média.
 - **Velocidade fixa.** O tempo numa via não depende da sua ocupação; o efeito do congestionamento aparece só nas filas.
+- **Ritmo de 2 s nas filas.** Com 0,5 veículos/s, uma fila só muda de 2 em 2 s. Isso cria efeitos que um tráfego real não teria, como o de o período de leitura de 2 s ser melhor do que o de 1 s (ver "Custo da descentralização").
+- **Registos grandes.** Cada envio de mensagem fica no registo de eventos, e uma corrida da hora de ponta com agentes ocupa cerca de 90 MB. Os registos ficam fora do git, em `results/`.

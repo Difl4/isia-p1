@@ -8,6 +8,7 @@ from traffic.baseline import FixedPlan
 from traffic.demand import DemandWindow, Flow
 from traffic.netsim import NetworkConfig
 from traffic.network import GridConfig
+from traffic.views import SensorConfig
 from traffic.world import SignalConfig
 
 
@@ -26,6 +27,7 @@ class Scenario:
         fixed_plans: Reference signal plans, by name.
         demand: Travel demand over time.
         network: Latency, jitter and loss of the messages between agents.
+        sensors: How exactly the roadside sensors measure.
     """
 
     name: str
@@ -38,6 +40,7 @@ class Scenario:
     fixed_plans: dict[str, FixedPlan]
     demand: tuple[DemandWindow, ...]
     network: NetworkConfig = field(default_factory=NetworkConfig)
+    sensors: SensorConfig = field(default_factory=SensorConfig)
 
     def __post_init__(self) -> None:
         """Reject inconsistent times and plans the signals could not follow."""
@@ -84,6 +87,7 @@ def load_scenario(path: Path) -> Scenario:
                 for window in data["demand"]
             ),
             network=NetworkConfig(**data.get("network", {})),
+            sensors=SensorConfig(**data.get("sensors", {})),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc

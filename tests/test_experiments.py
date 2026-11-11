@@ -55,6 +55,8 @@ def test_rush_hour_scenario_loads():
         {"grid": {"lanes": 2}},
         {"network": {"loss": 1.5}},
         {"network": {"bandwidth": 10}},
+        {"sensors": {"noise_sd": -1}},
+        {"sensors": {"bias": 1}},
         {"demand": [{"start_s": 0, "end_s": 10, "flows": [
             {"origin": "up", "destination": "east", "veh_per_hour": 100}
         ]}]},
@@ -101,6 +103,26 @@ def test_metrics_from_known_events():
     assert metrics["longest_link_queue"] == 4
     assert metrics["peak_backlog"] == 1
     assert metrics["longest_stall_s"] == 150
+
+
+def test_messages_are_counted_over_the_whole_run():
+    events = [
+        {"t": 1, "type": "vehicle_spawned", "vehicle": 0, "origin": "T_west_0",
+         "depart_s": 1},
+        {"t": 1, "type": "message_sent", "lost": False},
+        {"t": 2, "type": "message_sent", "lost": True},
+        {"t": 150, "type": "vehicle_spawned", "vehicle": 1, "origin": "T_west_0",
+         "depart_s": 150},
+        {"t": 160, "type": "message_sent", "lost": False},
+        {"t": 170, "type": "snapshot", "queues": {}, "backlog": 0, "active": 1},
+        {"t": 200, "type": "vehicle_finished", "vehicle": 1, "depart_s": 150,
+         "travel_s": 50, "delay_s": 0},
+        {"t": 300, "type": "run_ended", "active": 1},
+    ]
+    metrics = compute_metrics(events, warmup_s=100)
+    assert metrics["messages_sent"] == 3
+    assert metrics["messages_lost"] == 1
+    assert metrics["messages_per_vehicle"] == 1.5
 
 
 def test_gridlock_shows_up_as_a_long_stall():
