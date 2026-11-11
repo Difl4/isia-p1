@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from traffic.network import Axis
-from traffic.world import World
+from traffic.world import SignalView, World
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,23 @@ class FixedPlan:
     ns_green_s: int = 27
     ew_green_s: int = 27
 
+    def next_phase(self, signal: SignalView, now: int) -> Axis | None:
+        """Decide whether one signal should switch.
+
+        Args:
+            signal: Current state of the signal.
+            now: Current simulated second.
+
+        Returns:
+            The phase to switch to, or None to keep the current one.
+        """
+        if signal.phase is None:
+            return None
+        green_s = self.ns_green_s if signal.phase == "NS" else self.ew_green_s
+        if now - signal.green_since < green_s:
+            return None
+        return "EW" if signal.phase == "NS" else "NS"
+
     def act(self, world: World) -> None:
         """Switch every signal whose green time has run out.
 
@@ -25,10 +42,6 @@ class FixedPlan:
             world: The world whose signals are controlled.
         """
         for node in world.network.intersections:
-            signal = world.signal(node)
-            if signal.phase is None:
-                continue
-            green_s = self.ns_green_s if signal.phase == "NS" else self.ew_green_s
-            if world.time - signal.green_since >= green_s:
-                other: Axis = "EW" if signal.phase == "NS" else "NS"
-                world.request_phase(node, other)
+            phase = self.next_phase(world.signal(node), world.time)
+            if phase is not None:
+                world.request_phase(node, phase)

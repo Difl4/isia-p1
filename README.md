@@ -2,7 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas e esquemas de mensagens prontos; os agentes ainda não existem.
+- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens e execução dos agentes em passos sincronizados prontos; os agentes do sistema ainda não existem.
 - **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
 - **Autores:** `[nomes dos três elementos do grupo]`
 
@@ -54,14 +54,38 @@ Experimenta as divisões do verde com o mesmo ciclo. O plano `tuned` do cenário
 
 ## Correr agentes
 
-Usa `run_checked` em vez de `spade.run`:
+```bash
+python -m traffic.run_agents scenarios/rush_hour.json --policy fixed:tuned
+```
+
+Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Por agora só existe a política `fixed:<plano>`, que põe o plano fixo dentro de um agente por cruzamento e tem de dar exatamente o mesmo que `run_baseline`. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido.
+
+Os agentes correm em passos sincronizados com o simulador (`traffic/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
+
+```python
+from traffic.lockstep import SimAgent, SteppedBehaviour
+
+
+class MyAgent(SimAgent):
+    class Act(SteppedBehaviour):
+        async def step(self, now):
+            while (msg := await self.receive()) is not None:
+                ...  # tratar as mensagens que chegaram até agora
+            await self.send(...)  # chega, no mínimo, no segundo seguinte
+            self.sleep_until(now + 5)  # opcional: dormir até lá, ou até chegar correio
+
+    async def setup(self):
+        self.add_behaviour(self.Act(), template)
+```
+
+Um script com agentes arranca-os dentro de `run_checked`, em vez de `spade.run`:
 
 ```python
 from traffic.runtime import run_checked
 
 
 async def main():
-    ...  # criar e arrancar os agentes, esperar que terminem
+    ...  # criar a Simulation e os agentes, arrancá-los e chamar sim.run(duração)
 
 
 if __name__ == "__main__":
@@ -72,11 +96,10 @@ O `spade.run` termina com código 0 mesmo quando `main` lança uma exceção, o 
 
 ## Notas sobre o SPADE
 
-- Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP. Os atrasos e as perdas de mensagens pedidos no enunciado têm de ser simulados por nós.
+- Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP, e o `Agent.dispatch` põe-nas na caixa do comportamento através de duas tarefas encadeadas. Por isso, as nossas mensagens passam pela rede simulada (`traffic/netsim.py`), que lhes aplica a latência, a variação e as perdas do cenário e as entrega no segundo certo.
 - Cria as mensagens com `encode` de `traffic/messages.py`, lê-as com `decode` e filtra-as com `template_for`. Dentro de um protocolo FIPA, quem inicia gera a conversa com `new_conversation_id` e todas as mensagens têm de a levar em `thread`; `encode` recusa-as sem ela. O módulo `spade.fipa_message` não serve na versão 4.1.4: `FIPAMessageBuilder` perde os metadados ao construir a mensagem e `FIPAMessageParser` lança `AttributeError` com uma mensagem normal.
 - Define os metadados de um template com `Template(metadata={...})` ou `set_metadata`. A atribuição `template.metadata = {...}`, que aparece na secção 3.1 de `Spade.pdf`, é ignorada sem erro e o template passa a aceitar qualquer mensagem.
-- Os protocolos de interação FIPA não vêm feitos: escrevemo-los nós, por exemplo com `FSMBehaviour`.
-- Os estados de um `FSMBehaviour` partilham o mesmo template e a mesma fila de mensagens.
+- Os protocolos de interação FIPA não vêm feitos: escrevemo-los nós, como máquinas de estados por conversa dentro de um `SteppedBehaviour`. O `FSMBehaviour` não serve, porque cada estado é um comportamento que o SPADE corre fora do relógio simulado.
 - O `spade.run`, e portanto o `run_checked`, só pode ser chamado uma vez por processo.
 - Os scripts precisam de `if __name__ == "__main__":`. O servidor embebido arranca subprocessos e, sem esta guarda, o script volta a correr em cada um deles e a execução falha.
 
@@ -91,7 +114,12 @@ traffic/      código do sistema
   metrics.py  registo de eventos e métricas
   scenario.py leitura e validação de cenários
   messages.py esquemas das mensagens FIPA-ACL
+  netsim.py   rede simulada: latência, variação e perdas das mensagens
+  lockstep.py relógio comum aos agentes e ao simulador
+  views.py    o que cada agente pode ver e mudar no mundo
+  agents/     agentes SPADE
   run_baseline.py     corre os planos fixos num cenário
+  run_agents.py       corre um cenário com agentes
   tune_fixed_plan.py  procura a melhor divisão do verde
   runtime.py  arranque com deteção de falhas
   smoke.py    verificação do ambiente

@@ -53,6 +53,8 @@ def test_rush_hour_scenario_loads():
         {"fixed_plans": {"bad": {"ns_green_s": 2, "ew_green_s": 27}}},
         {"grid": {"rows": 0}},
         {"grid": {"lanes": 2}},
+        {"network": {"loss": 1.5}},
+        {"network": {"bandwidth": 10}},
         {"demand": [{"start_s": 0, "end_s": 10, "flows": [
             {"origin": "up", "destination": "east", "veh_per_hour": 100}
         ]}]},
