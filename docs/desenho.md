@@ -2,7 +2,7 @@
 
 Documento de trabalho do grupo, organizado pelas fases da metodologia Gaia (Zambonelli, Jennings e Wooldridge, 2003). O enunciado pede que estas escolhas sejam justificadas e entrem na apresentação final.
 
-**Estado:** a análise, os esquemas de mensagens e as decisões abaixo são uma proposta por validar pelo grupo. Do que aqui se descreve, existem em código o simulador, os planos fixos, as métricas, os esquemas de mensagens, a execução em passos sincronizados, o controlo de sinais por agentes (sensores de via e controladores com max-pressure) a resposta a incidentes (suspeitas dos sensores, relatos dos veículos ligados, verificação com reputação e Contract Net com as unidades) os corredores verdes dos veículos de emergência (FIPA-Request) as sugestões de rota aos veículos ligados e o terceiro cenário, com o pico de um evento, perdas de mensagens e um controlador avariado.
+**Estado:** o documento cobre as três fases do Gaia (análise, desenho arquitetural e desenho detalhado) e descreve o sistema tal como está em código. O que ficou por fazer está marcado como tal, sobretudo em "Modos de falha" e em "Limitações conhecidas do modelo". As decisões foram tomadas e medidas ao longo do desenvolvimento, e o grupo ainda as deve rever antes da entrega.
 
 ## Decisões
 
@@ -182,7 +182,50 @@ Medimos o custo com 175 agentes na grelha 5×5: 25 controladores, 100 sensores c
 
 ### Estrutura organizacional
 
-Por fazer na fase seguinte.
+Mantivemos a divisão da análise. As suborganizações tocam-se todas no controlador de cruzamento, e nenhuma tem um agente acima dos outros. Onde há uma relação de controlo, como a de quem adjudica um contrato, ela é local e dura o tempo de uma conversa.
+
+```mermaid
+flowchart LR
+  SN[Sensores das 4 entradas] -- leituras --> C((Controlador do cruzamento))
+  C <-- estado --> VZ((Controladores vizinhos))
+  VL[Veículo ligado] -- aproximação e relatos --> C
+  C -- sugestões de rota --> VL
+  EM[Veículo de emergência] -- pedido de corredor --> C
+  C -- concurso --> UN[Unidades de resposta]
+  LT[Linha telefónica, ambiente] -. chamadas .-> C
+```
+
+| Relação | Entre | Tipo | Quem decide |
+|---|---|---|---|
+| Medição | controlador e os 4 sensores das suas entradas | cliente e fornecedor, por subscrição | o sensor aceita ou recusa; o controlador escolhe o período |
+| Controlo de sinais | controlador e os vizinhos diretos | pares | cada controlador, só o seu sinal (R4) |
+| Verificação | sensores, veículos ligados e linha telefónica, e o controlador no fim da via | fontes e juiz local | o controlador |
+| Contratação | controlador do incidente e todas as unidades | mercado, um por incidente | o controlador adjudica; cada unidade decide se licita |
+| Corredor | veículo de emergência e o controlador do cruzamento seguinte | cliente e servidor | o controlador concede ou recusa |
+| Aconselhamento | controlador e os veículos que se aproximam | conselho sem obrigação (R6) | o veículo |
+
+**Controlo de sinais.** É uma rede de pares com a forma da grelha. Cada controlador fala com 4 sensores e com, no máximo, 4 vizinhos, seja qual for o tamanho da cidade. Na grelha 5×5, isto dá 100 subscrições e 80 pares orientados de vizinhos: cerca de 180 mensagens periódicas por segundo, que crescem em linha com o número de cruzamentos. A coordenação é implícita. Nenhum controlador pede a outro que mude de fase; cada um usa as filas dos vizinhos no seu cálculo da pressão, e é assim que um bloqueio a jusante chega a quem está a montante.
+
+A alternativa óbvia era uma hierarquia, com um controlador de zona acima de vários cruzamentos. Ficou de fora pela regra R1 e porque a sua avaria parava a zona inteira, que é o problema que o tema pede para evitar.
+
+**Resposta a incidentes.** Esta organização só existe enquanto há um incidente. O gestor é o controlador do cruzamento no fim da via bloqueada, porque é ele que já recebe os relatos do sensor dessa via e conhece o estado das saídas pelos vizinhos. Não há gestor fixo: dois incidentes em sítios diferentes têm dois gestores diferentes, que usam as mesmas unidades. Se os dois chamarem ao mesmo tempo, é a unidade que resolve o conflito, porque só licita num concurso de cada vez.
+
+**Emergência e rotas.** São relações curtas entre um veículo e o controlador à sua frente. No corredor, o controlador manda no seu sinal e o veículo só pede. Nas rotas é ao contrário: o controlador só informa, e quem decide o caminho é o veículo, que nunca diz para onde vai.
+
+**Robustez.** Não há ponto único de falha. Um controlador avariado afeta o seu cruzamento, que passa ao plano afinado, e os vizinhos, que perdem uma entrada no cálculo da pressão. As unidades e a topologia vêm da configuração, por isso nenhum agente precisa de um diretório para encontrar os outros.
+
+#### Papéis e interações finais
+
+O Gaia pede que os modelos preliminares sejam revistos no fim desta fase. Mudou isto:
+
+- **VERIFICAÇÃO_INCIDENTES.** A regra de segurança "nunca confirma com menos de 2 fontes independentes" não sobreviveu à semente em que só havia o sensor (ver "Resultados do cenário de incidente"). Passou a ser esta: uma fonte só confirma sozinha se tiver reputação de pelo menos 0,5, repetir o relato da mesma paragem e a paragem não se explicar a jusante.
+- **MEDIÇÃO.** Cada sensor cobre uma só via. `Suspeitar` é concreta: pelo menos 3 veículos na fila e nenhum a sair durante 90 s.
+- **CONTROLO_SINAIS.** `RecuarParaPlanoFixo` é o modo `fallback`, e o modo segue no `TrocarEstado`. O papel também é parceiro de `PedirCorredor`. A vivacidade ficou `(TratarCorreio . ManterSubscrições . CalcularPressão . [AplicarFase] . [TrocarEstado])ω`.
+- **ACONSELHAMENTO_ROTAS.** Ganhou o protocolo `AnunciarAproximação`, de que é parceiro, porque sem ele o controlador não sabe a quem aconselhar. A vivacidade ficou `(ReceberAproximação | AtualizarSaídasMás . [AconselharRota])ω`.
+- **TRÂNSITO_EMERGÊNCIA.** A regra "cancela o pedido se deixar de passar por esse cruzamento" nunca atua, porque os veículos de emergência não mudam de rota. A garantia de que nenhum corredor fica preso passou para o controlador, que o liberta 30 s depois da hora prevista.
+- **RESPOSTA_INCIDENTE.** "Só licita o que consegue fazer" ficou "licita num concurso de cada vez e recusa enquanto está ocupada".
+- **Linha telefónica.** Não é um papel do sistema: representa as pessoas no local e faz parte do ambiente (`traffic/agents/hotline.py`).
+- **AnunciarIncidente** fecha com `IncidentCleared`, quando a unidade acaba, para os vizinhos deixarem de evitar a via.
 
 ## Desenho detalhado
 
@@ -196,7 +239,9 @@ Por fazer na fase seguinte.
 | Veículo de emergência | TRÂNSITO_EMERGÊNCIA | A própria via, respostas ao pedido | Pedir e libertar corredores |
 | Unidade especializada (reboque, equipa de incidente) | RESPOSTA_INCIDENTE | A própria posição, anúncios, o local do incidente | Licitar, deslocar-se, resolver |
 
-Juntar quatro papéis no controlador evita mais agentes e mensagens internas, e o Gaia aceita-o. O custo é que uma avaria do controlador leva os quatro consigo, e por isso os vizinhos têm de poder assumir a verificação na zona. Falta decidir como.
+Juntar quatro papéis no controlador evita mais agentes e mensagens internas, e o Gaia aceita-o. O custo é que uma avaria do controlador leva os quatro consigo. O sinal fica coberto, porque o equipamento local segue o plano afinado. A verificação de incidentes e as sugestões de rota nas vias desse cruzamento param até ele voltar.
+
+Não pusemos os vizinhos a assumir esses papéis, e fica como limitação assumida. Para o fazer, um vizinho teria de subscrever os sensores do cruzamento avariado, e os sensores e os veículos teriam de lhe enviar os relatos enquanto a avaria durasse. Hoje esses relatos perdem-se, como qualquer mensagem para um agente ausente. O cenário `event_stress` mede o custo do lado das sugestões (ver "Resultados do evento com perdas e avaria"). Não tem incidentes, por isso não mede o custo do lado da verificação.
 
 ### Regra de controlo dos sinais
 
@@ -321,7 +366,29 @@ O atraso de um veículo que muda de rota conta sempre em relação à rota com q
 
 ### Serviços
 
-Por fazer na fase seguinte.
+O modelo de serviços do Gaia descreve, para cada agente, as funções que cumpre, com as entradas, as saídas e as condições antes e depois. Os serviços saem das atividades e dos protocolos dos papéis. Os números são os valores por omissão do código.
+
+| Serviço | Agente (papel) | Entradas | Saídas | Pré-condição | Pós-condição |
+|---|---|---|---|---|---|
+| Aceitar subscrição | Sensor (MEDIÇÃO) | `ReadingSubscription` | `SubscriptionAgreed` ou `SubscriptionRefused` | — | aceita só a sua via e um período de pelo menos 1 s; uma conversa nova do mesmo subscritor substitui a antiga |
+| Enviar leituras | Sensor (MEDIÇÃO) | fila e ocupação da via, com ruído | `SensorReading` por período | subscrição ativa | cada leitura vale 3 períodos (`ttl_s`) |
+| Suspeitar de bloqueio | Sensor (MEDIÇÃO) | veículos que saem na linha de paragem | `IncidentReport` com confiança 0,6 | pelo menos 3 na fila e nenhum a sair há 90 s | repete de 240 em 240 s enquanto a paragem durar |
+| Manter subscrições | Controlador (CONTROLO_SINAIS) | respostas e leituras dos 4 sensores | `ReadingSubscription` repetida ou `SubscriptionCancel` | sem resposta em 3 s ou sem leituras há 3 períodos | no máximo 3 repetições; depois cancela |
+| Decidir a fase | Controlador (CONTROLO_SINAIS) | leituras frescas, `NeighbourState` dos vizinhos | mudança de `signal[n]` | leituras frescas de todas as entradas; senão, modo `fallback` com o plano afinado | muda só se a outra fase tiver mais 2 veículos de pressão ou esperar há 60 s; verde mínimo e limpeza respeitados (R3) |
+| Partilhar estado | Controlador (CONTROLO_SINAIS) | filas das entradas, fase, modo | `NeighbourState` aos vizinhos, de 1 em 1 s | — | um vizinho calado há 3 períodos sai da média |
+| Verificar incidente | Controlador (VERIFICAÇÃO_INCIDENTES) | `IncidentReport` dos sensores, veículos e linha telefónica | `IncidentConfirmed` aos vizinhos | 2 fontes com peso de 0,8, ou uma fonte persistente, numa janela de 300 s | a via sai da pressão e abre-se um concurso (R5) |
+| Contratar unidade | Controlador (GESTÃO_CONTRATOS) | incidente confirmado, `Proposal` e `ProposalDeclined` | `CallForProposals`, `ProposalAccepted`, `ProposalRejected` | incidente confirmado | uma unidade adjudicada de cada vez (R7); sem lances, nova chamada 30 s depois |
+| Fechar incidente | Controlador (VERIFICAÇÃO_INCIDENTES) | `TaskDone` ou `TaskFailed` | `IncidentCleared` aos vizinhos | contrato adjudicado | reputação das fontes sobe ou cai para metade |
+| Conceder corredor | Controlador (CONTROLO_SINAIS) | `CorridorRequest` | `CorridorGranted` ou `CorridorRefused`; depois `CorridorDone` ou `CorridorFailed` | pedido de uma das suas entradas, sem colidir com outro corredor no eixo cruzado | verde na fase do veículo à chegada; o corredor acaba no máximo 30 s depois da hora prevista |
+| Aconselhar rotas | Controlador (ACONSELHAMENTO_ROTAS) | `VehicleApproaching`, `NeighbourState`, `IncidentConfirmed` | `RouteAdvice` | alguma saída bloqueada ou com fila de 80% da capacidade | cada veículo recebe cada conjunto de saídas uma só vez |
+| Anunciar aproximação | Veículo ligado (VIAGEM_LIGADA) | entrada numa via que acaba num cruzamento | `VehicleApproaching` ao controlador desse cruzamento | — | o controlador guarda-o durante 180 s |
+| Relatar obstáculo | Veículo ligado (VIAGEM_LIGADA) | a fila em que está | `IncidentReport` com confiança 0,9 | na fila de uma via bloqueada há 10 s | um só relato por bloqueio |
+| Avaliar sugestão | Veículo ligado (VIAGEM_LIGADA) | `RouteAdvice` do controlador seguinte | nova rota, ou nenhuma | a rota que falta usa uma via a evitar e o condutor segue sugestões | desvio de, no máximo, mais 2 vias |
+| Pedir corredor | Veículo de emergência (TRÂNSITO_EMERGÊNCIA) | entrada numa via que acaba num cruzamento | `CorridorRequest` | — | sem resposta em 3 s repete, até 2 vezes; depois atravessa como sem corredor |
+| Licitar | Unidade (RESPOSTA_INCIDENTE) | `CallForProposals` | `Proposal` com o tempo de chegada, ou `ProposalDeclined` | livre e sem outro lance pendente | um lance aceite compromete-a; caduca 10 s depois do prazo |
+| Resolver incidente | Unidade (RESPOSTA_INCIDENTE) | `ProposalAccepted`, o local | `TaskDone` ou `TaskFailed` (`nothing found`) | adjudicação recebida | via livre, ou alarme falso comunicado |
+
+Os quatro papéis do controlador partilham o que ele sabe. É por isso que o mesmo `NeighbourState` serve para decidir a fase, para explicar uma paragem sem a confundir com um incidente e para saber que saídas desaconselhar.
 
 ### Esquemas de mensagens
 
@@ -375,11 +442,143 @@ Não há mensagem de sinal de vida: o `NeighbourState` periódico já cumpre ess
 
 ### Protocolos de interação
 
-Por fazer na fase seguinte.
+Cada protocolo FIPA é uma máquina de estados por conversa, dentro de um `SteppedBehaviour` (ver a decisão "Protocolos de interação"). Os prazos contam em segundos simulados. Valem para todos estas regras:
+
+- a conversa tem um `thread` atribuído por quem a inicia, e todas as mensagens o levam;
+- uma repetição vai na mesma conversa e com o mesmo `msg_id`, para o outro lado a reconhecer como duplicado;
+- uma mensagem que não se consegue descodificar recebe `not-understood` na mesma conversa, e um `not-understood` nunca recebe outro como resposta.
+
+| Protocolo | Base FIPA | Iniciador → parceiro | Prazo de resposta | Repetições | Como acaba |
+|---|---|---|---|---|---|
+| SubscreverLeituras | Subscribe | controlador → sensor | 3 s | 3 | cancelamento pelo controlador |
+| TrocarEstado | `inform` | controlador → vizinho | — | não repete; a mensagem seguinte substitui a perdida | não acaba |
+| RelatarIncidente e AnunciarIncidente | `inform` | fonte → controlador → vizinhos | — | o sensor relata de 240 em 240 s | `IncidentCleared` |
+| ContratarUnidade | Contract Net | controlador → unidades | 3 s para os lances | nova chamada 30 s depois, se ninguém licitar | `TaskDone`, `TaskFailed` ou cancelamento |
+| PedirCorredor | Request | veículo de emergência → controlador | 3 s | 2 | `CorridorDone`, `CorridorFailed` ou recusa |
+| AnunciarAproximação e AconselharRota | `inform` | veículo → controlador → veículo | — | — | o veículo passa o cruzamento |
+
+#### SubscreverLeituras (FIPA-Subscribe)
+
+```mermaid
+sequenceDiagram
+  participant C as Controlador
+  participant S as Sensor
+  C->>S: subscribe (ReadingSubscription: via, período)
+  alt via que não é a do sensor, ou período abaixo de 1 s
+    S-->>C: refuse (SubscriptionRefused)
+  else aceite
+    S-->>C: agree (SubscriptionAgreed)
+    loop a cada período
+      S-->>C: inform-result (SensorReading)
+    end
+    opt o controlador desiste
+      C->>S: cancel (SubscriptionCancel)
+      S-->>C: inform-done (SubscriptionCancelled)
+    end
+  end
+```
+
+- O controlador abre uma conversa por sensor no primeiro segundo da corrida.
+- Sem resposta em 3 s, ou sem leituras durante 3 períodos, repete a subscrição até 3 vezes. Depois cancela-a, para o caso de o sensor a ter aceitado numa resposta que se perdeu.
+- Uma leitura também conta como aceitação, pela mesma razão.
+- Uma subscrição repetida na mesma conversa recebe outra vez `agree`, sem abrir uma segunda série de leituras. Uma conversa nova do mesmo controlador substitui a antiga: é o que acontece quando um controlador volta de uma avaria.
+- O esquema `SubscriptionFailed` existe, mas o sensor nunca o envia. Um sensor que deixa de medir fica calado, e o controlador deteta o silêncio pela regra acima.
+
+#### TrocarEstado (`inform` periódico)
+
+Cada controlador envia, de 1 em 1 s, um `NeighbourState` a cada vizinho, com a fase, o modo (`adaptive` ou `fallback`) e as filas das suas entradas. Não há resposta nem conversa. Uma mensagem perdida não se repete, porque a seguinte chega um segundo depois e a anterior ainda vale 3 períodos. Um vizinho calado há 3 períodos sai do cálculo da pressão. É também o sinal de vida do sistema.
+
+#### RelatarIncidente e AnunciarIncidente (`inform`)
+
+```mermaid
+sequenceDiagram
+  participant F as Fonte (sensor, veículo ligado ou linha telefónica)
+  participant C as Controlador no fim da via
+  participant V as Controladores vizinhos
+  F->>C: inform (IncidentReport: via, tipo, confiança)
+  Note over C: junta os relatos da via numa janela de 300 s
+  opt confirmado
+    C->>V: inform (IncidentConfirmed: via, fontes)
+    Note over C: abre ContratarUnidade (R5)
+    C->>V: inform (IncidentCleared), quando a unidade acaba
+  end
+```
+
+Os relatos não pedem resposta. A fonte não sabe se foi ouvida, e não precisa de saber: o sensor repete enquanto a paragem durar, e um relato vale 120 s (600 s, a chamada telefónica). As regras de confirmação estão em "Deteção, verificação e resposta a incidentes".
+
+#### ContratarUnidade (FIPA-Contract-Net)
+
+```mermaid
+sequenceDiagram
+  participant C as Controlador (gestor)
+  participant U1 as Reboque 1
+  participant U2 as Reboque 2
+  C->>U1: cfp (CallForProposals: incidente, via, reply-by)
+  C->>U2: cfp (CallForProposals)
+  U1-->>C: propose (Proposal: chega em 100 s)
+  U2-->>C: propose (Proposal: chega em 150 s)
+  Note over C: no prazo, escolhe o lance mais curto
+  C->>U1: accept-proposal (ProposalAccepted)
+  C->>U2: reject-proposal (ProposalRejected: motivo)
+  alt a via fica livre
+    U1-->>C: inform-done (TaskDone)
+  else não há nada no local
+    U1-->>C: failure (TaskFailed: nothing found)
+  end
+```
+
+- Os lances têm 3 s, no `reply-by`. Uma unidade ocupada, ou com um lance pendente noutro concurso, responde `refuse` (`ProposalDeclined`).
+- Um lance que chega depois do prazo é rejeitado como tal. Sem nenhum lance, o controlador chama outra vez 30 s depois, numa conversa nova.
+- Se a unidade se calar até 900 s depois da chegada prometida, o controlador manda-a cancelar (`TaskCancel`, respondido com `TaskCancelled`) e reabre o concurso numa conversa nova. O mesmo acontece com um `TaskFailed` que não seja `nothing found` (R7).
+- `nothing found` quer dizer falso alarme: o contrato fecha e as fontes perdem metade da reputação.
+
+Na semente 1 do cenário `incident`, o diagrama é exatamente o que aconteceu: o controlador de `I_2_2` confirmou o incidente às 11:39 e chamou os dois reboques; `tow_1` ofereceu 100 s e `tow_2` 150 s; às 11:43, `tow_1` foi aceite e `tow_2` rejeitado. `tow_1` chegou às 13:24 e enviou `TaskDone` às 16:24, quando a via ficou livre.
+
+#### PedirCorredor (FIPA-Request)
+
+```mermaid
+sequenceDiagram
+  participant E as Veículo de emergência
+  participant C as Controlador do cruzamento seguinte
+  E->>C: request (CorridorRequest: via de entrada, chegada prevista)
+  alt vem de uma entrada e não colide com outro corredor
+    C-->>E: agree (CorridorGranted: verde a partir de)
+    Note over C: 15 s antes não sai da fase, e 5 s antes muda para ela
+    alt o veículo atravessa
+      C-->>E: inform-done (CorridorDone)
+    else não atravessa até 30 s depois da hora prevista
+      C-->>E: failure (CorridorFailed)
+    end
+  else
+    C-->>E: refuse (CorridorRefused: motivo)
+  end
+```
+
+- Cada cruzamento é uma conversa. O veículo pede ao entrar na via, o que dá cerca de 23 s de antecedência.
+- Sem resposta em 3 s, o veículo repete até 2 vezes e depois atravessa como se não houvesse sistema. A um pedido repetido, o controlador dá a mesma resposta.
+- Depois de um `CorridorFailed`, se o veículo ainda estiver na via, pede outra vez, uma só vez, numa conversa nova.
+- O controlador trata `CorridorCancel` e responde `CorridorCancelled`, mas nenhum veículo o envia, porque os veículos de emergência não mudam de rota.
+
+#### AnunciarAproximação e AconselharRota (`inform`)
+
+```mermaid
+sequenceDiagram
+  participant W as Controlador vizinho
+  participant C as Controlador seguinte
+  participant V as Veículo ligado
+  W-->>C: inform (NeighbourState: filas, ou IncidentConfirmed)
+  V->>C: inform (VehicleApproaching: via)
+  opt há saídas bloqueadas ou com fila de 80% da capacidade
+    C-->>V: inform (RouteAdvice: vias a evitar, motivo)
+    Note over V: muda de rota se o condutor seguir sugestões e o desvio tiver no máximo mais 2 vias
+  end
+```
+
+O controlador guarda cada veículo durante 180 s e só lhe volta a escrever quando o conjunto de saídas a evitar muda. Uma saída cheia deixa de contar abaixo de 60% da capacidade. O veículo só ouve o controlador do cruzamento seguinte, e nunca lhe diz o destino.
 
 ## Modos de falha
 
-Proposta. A última coluna diz o que já existe em código.
+A última coluna diz como ficou em código.
 
 | Falha | Como é detetada | Reação do sistema | Estado |
 |---|---|---|---|
@@ -421,7 +620,7 @@ O enunciado exige pelo menos três cenários contrastantes.
 
 | Cenário | O que testa | Parâmetros | Compara com | Estado |
 |---|---|---|---|---|
-| Hora de ponta direcional (`rush_hour`) | Adaptação dos sinais | 700 veículos/h por terminal de oeste para este durante 15 min, 150 nos outros sentidos | Plano fixo igual e afinado | Procura e referências prontas |
+| Hora de ponta direcional (`rush_hour`) | Adaptação dos sinais | 700 veículos/h por terminal de oeste para este durante 15 min, 150 nos outros sentidos | Plano fixo igual e afinado | Pronto |
 | Incidente com sensores ruidosos e ambulâncias (`incident`) | Verificação, Contract Net, prioridade | Via bloqueada, ruído e sensor avariado, seis ambulâncias a atravessar | Resposta convencional; sem verificação; sem corredor | Pronto |
 | Chegada a um evento (`event`) e o mesmo com perdas e um controlador avariado (`event_stress`) | Efeito do desvio nos corredores vizinhos e robustez | 90 veículos/h por terminal para `T_east_2` durante 15 min, sobre 150 veículos/h em todos os sentidos; 30% de veículos ligados; no `event_stress`, 5% de perdas e `I_2_3` avariado entre 700 e 1300 s | Adesão de 0%, 30% e 100% às sugestões; planos fixos; max-pressure com informação perfeita | Pronto |
 
