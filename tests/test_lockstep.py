@@ -78,23 +78,35 @@ def test_failure_inside_a_step_stops_the_run(case, error):
     assert error in result.stderr
 
 
-def test_fixed_plan_agents_reproduce_the_baseline_exactly(tmp_path):
+@pytest.mark.parametrize(
+    "plan, failures",
+    [
+        ("tuned", []),
+        # The failing intersection switches to the tuned plan and back.
+        ("equal", [{"node": "I_0_1", "start_s": 400, "end_s": 900}]),
+    ],
+)
+def test_fixed_plan_agents_reproduce_the_baseline_exactly(tmp_path, plan, failures):
     data = json.loads(RUSH_HOUR.read_text(encoding="utf-8"))
     data["grid"].update(rows=2, cols=2)
+    data["controller_failures"] = failures
     scenario_path = tmp_path / "small.json"
     scenario_path.write_text(json.dumps(data), encoding="utf-8")
 
     result = run_python(
         "-m", "traffic.run_agents", str(scenario_path),
-        "--policy", "fixed:tuned", "--seeds", "1", "--output", str(tmp_path),
+        "--policy", f"fixed:{plan}", "--seeds", "1", "--output", str(tmp_path),
     )
     assert result.returncode == 0, result.stderr
 
-    run_folder = tmp_path / data["name"] / "agents_fixed_tuned" / "seed_1"
+    run_folder = tmp_path / data["name"] / f"agents_fixed_{plan}" / "seed_1"
     baseline_events = tmp_path / "baseline.jsonl"
     baseline_metrics = run_fixed_plan(
-        load_scenario(scenario_path), "tuned", seed=1, events_path=baseline_events
+        load_scenario(scenario_path), plan, seed=1, events_path=baseline_events
     )
+    kinds = [event["type"] for event in read_events(baseline_events)]
+    assert kinds.count("controller_failed") == len(failures)
+    assert kinds.count("controller_recovered") == len(failures)
 
     def without_header(path):
         return [event for event in read_events(path) if event["type"] != "run_started"]

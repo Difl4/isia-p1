@@ -4,7 +4,10 @@ It is the participant in FIPA-Subscribe. A subscription for the sensor's link,
 with a valid period, is agreed, and the sensor then sends one ``SensorReading``
 every period until the subscriber cancels. Any other request is refused. A
 subscription repeated in the same conversation, after a lost reply, is agreed
-again without starting a second stream of readings.
+again without starting a second stream of readings. A subscription from the
+same subscriber in a new conversation replaces the old one: the subscriber has
+restarted, as a controller does after a failure, and the old stream would only
+send readings nobody reads.
 
 A sensor given a verifier also watches its link every second for a stall:
 vehicles queued and none leaving for ``stall_s`` seconds. It then sends one
@@ -180,6 +183,9 @@ class SensorLogic:
             reason = "the period must be at least one second"
             return Outgoing(sender, SubscriptionRefused(sim_time=now, reason=reason), thread)
         if thread not in self._subscribers:
+            for old_thread, subscriber in list(self._subscribers.items()):
+                if subscriber.to == sender:
+                    del self._subscribers[old_thread]
             self._subscribers[thread] = _Subscriber(sender, request.period_s, now)
         return Outgoing(sender, SubscriptionAgreed(sim_time=now), thread)
 

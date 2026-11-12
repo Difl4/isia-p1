@@ -2,7 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure), resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) veículos de emergência com corredor verde (FIPA-Request) e sugestões de rota aos veículos ligados prontos, com os cenários `rush_hour` e `incident`. Falta o terceiro cenário.
+- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure), resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) veículos de emergência com corredor verde (FIPA-Request) e sugestões de rota aos veículos ligados prontos, com os cenários `rush_hour`, `incident` e `event` (pico de chegadas a um evento; no `event_stress`, também perdas de mensagens e um controlador avariado).
 - **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
 - **Autores:** `[nomes dos três elementos do grupo]`
 
@@ -71,6 +71,14 @@ Políticas:
 - `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências. As variantes medem o que vale cada parte do sistema.
 - `maxpressure` ou `maxpressure:<período>`: só os sensores e os controladores max-pressure. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário. Os incidentes ficam para a resposta convencional.
 - `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
+
+`--share` e `--compliance` substituem a fração de veículos ligados e a dos seus condutores que seguem as sugestões, e acrescentam-nas ao nome da pasta dos resultados:
+
+```bash
+python -m traffic.run_agents scenarios/event.json --policy system --compliance 0.3
+```
+
+Num cenário com `controller_failures`, o controlador de cada cruzamento avariado sai da corrida no início da avaria e as mensagens que lhe enviam perdem-se. O semáforo não se apaga: o equipamento local segue o plano `tuned` até ao fim da avaria, e aí arranca um controlador novo, sem nada do que o anterior sabia (`traffic/failures.py`). Nas referências, o cruzamento avariado segue o mesmo plano durante o mesmo tempo, para todas as políticas enfrentarem a mesma avaria.
 
 Os agentes correm em passos sincronizados com o simulador (`traffic/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
 
@@ -145,6 +153,7 @@ traffic/      código do sistema
     corridors.py        corredores verdes, lado do controlador
     fixed_controller.py plano fixo dentro de um agente, para verificação
   incidents.py        unidades e resposta convencional (telefone e despachante)
+  failures.py         avarias dos controladores e o plano de recurso dos semáforos
   run_baseline.py     corre os planos fixos num cenário
   run_agents.py       corre um cenário com agentes
   tune_fixed_plan.py  procura a melhor divisão do verde
@@ -156,6 +165,8 @@ scenarios/    definição dos cenários de teste
   rush_hour.json  hora de ponta direcional, sem incidentes
   incident.json   bloqueio de uma via central, sensores com ruído e um avariado, seis ambulâncias
   incident_stress.json  o mesmo, com um só reboque e quatro sensores avariados
+  event.json      pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
+  event_stress.json  o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
 docs/         documentação de desenho (desenho.md)
 results/      resultados das simulações (gerado, fora do git)
 ```

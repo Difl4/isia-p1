@@ -61,7 +61,9 @@ def _percentile(values: list[float], fraction: float) -> float:
     return ordered[round(fraction * (len(ordered) - 1))]
 
 
-def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
+def compute_metrics(
+    events: Iterable[dict], warmup_s: int, zone: Iterable[str] = ()
+) -> dict[str, float]:
     """Summarise a run, ignoring the warm-up, when the network is still filling.
 
     Travel times cover only vehicles that finished. ``unfinished`` must be read
@@ -91,17 +93,30 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
     vehicles that changed route at least once, ``reroutes`` and
     ``mean_detour_links``, the links each change added to the route.
 
+    Runs whose demand has groups, such as the traffic to an event and the rest,
+    also get ``mean_delay_<group>_s`` for each group. If a zone is given, each
+    group is split once more by the route each vehicle started with: through
+    the zone (``mean_delay_<group>_in_zone_s``) or clear of it
+    (``mean_delay_<group>_off_zone_s``). A detour does not move a vehicle
+    from one side of the split to the other, so the split compares the same
+    vehicles under every policy.
+
     Args:
         events: Events of the run, ending with a ``run_ended`` event.
         warmup_s: Vehicles departing before this second are not measured.
+        zone: Intersections of the area of interest, such as the streets
+            around an event.
 
     Returns:
         Metric values by name.
     """
+    zone = frozenset(zone)
     measured: dict[int, str] = {}
+    labels: dict[int, list[str]] = {}
     travel: list[float] = []
     delay: list[float] = []
     delay_by_side: dict[str, list[float]] = defaultdict(list)
+    delay_by_label: dict[str, list[float]] = defaultdict(list)
     finished_after_warmup = 0
     total_queues: list[int] = []
     longest_link_queue = 0
@@ -156,6 +171,8 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
             vehicles += 1
             if event["depart_s"] >= warmup_s:
                 measured[event["vehicle"]] = event["origin"].split("_")[1]
+                if "group" in event:
+                    labels[event["vehicle"]] = _labels(event, zone)
         elif kind == "vehicle_finished":
             longest_stall_s = max(longest_stall_s, event["t"] - last_finish_s)
             last_finish_s = event["t"]
@@ -166,6 +183,8 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
                 travel.append(event["travel_s"])
                 delay.append(event["delay_s"])
                 delay_by_side[side].append(event["delay_s"])
+                for label in labels.pop(event["vehicle"], ()):
+                    delay_by_label[label].append(event["delay_s"])
         elif kind == "snapshot" and event["t"] >= warmup_s:
             queues = event["queues"].values()
             total_queues.append(sum(queues))
@@ -231,7 +250,23 @@ def compute_metrics(events: Iterable[dict], warmup_s: int) -> dict[str, float]:
             metrics[f"corridors_{outcome}"] = corridors[outcome]
     for side, values in sorted(delay_by_side.items()):
         metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
+    for label, values in sorted(delay_by_label.items()):
+        metrics[f"mean_delay_{label}_s"] = statistics.mean(values)
     return metrics
+
+
+def _labels(spawned: dict, zone: frozenset[str]) -> list[str]:
+    """Names under which the delay of a vehicle is also reported.
+
+    Args:
+        spawned: The ``vehicle_spawned`` event of a vehicle with a group.
+        zone: Intersections of the area of interest, possibly none.
+    """
+    group = spawned["group"]
+    if not zone:
+        return [group]
+    crosses = any(link.split(">")[1] in zone for link in spawned["route"])
+    return [group, f"{group}_{'in' if crosses else 'off'}_zone"]
 
 
 def summarise(runs: list[dict[str, float]]) -> dict[str, dict[str, float]]:

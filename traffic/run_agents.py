@@ -22,6 +22,15 @@ Policies:
 * ``fixed:<plan>``: one agent per intersection follows a fixed plan of the
   scenario. Its results must match ``run_baseline`` exactly, which checks the
   lockstep execution.
+
+In a scenario with controller failures, each failing controller leaves the run
+at the start of its failure, and its signal follows the ``tuned`` plan, as in
+the references (``traffic.failures``). At the end of the failure a new
+controller starts, knowing nothing of the old one.
+
+``--share`` and ``--compliance`` replace the scenario's share of connected
+vehicles and the share of their drivers who follow route advice, and add them
+to the name of the results folder.
 """
 
 import argparse
@@ -29,6 +38,7 @@ import asyncio
 import dataclasses
 import json
 import time
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +54,7 @@ from traffic.agents.vehicle import ConnectedFleet
 from traffic.agents.verification import VerificationConfig
 from traffic.lockstep import SimAgent, Simulation
 from traffic.demand import emergency_trips
+from traffic.failures import FALLBACK_PLAN, SignalCabinet, transitions
 from traffic.metrics import EventLog, compute_metrics, read_events
 from traffic.network import RoadNetwork
 from traffic.run_baseline import (
@@ -59,8 +70,8 @@ from traffic.world import EventSink, World
 
 XMPP_DOMAIN = "localhost"
 PASSWORD = "traffic"
-FALLBACK_PLAN = "tuned"
 
+ControllerFactory = Callable[[int], SimAgent]
 
 
 @dataclass
@@ -68,15 +79,92 @@ class Deployment:
     """The agents of one run.
 
     Attributes:
-        agents: Agents that live for the whole run.
+        agents: Agents that live for the whole run, unless they fail.
         fleet: Starts and stops the connected vehicles, if there are any.
         handles_incidents: Whether the agents detect and clear incidents. If
             not, the conventional response does.
+        controllers: The controller agent of each intersection, among
+            ``agents``.
+        new_controller: Creates the controller of an intersection again, given
+            how many times it has restarted, after a failure.
     """
 
     agents: list[SimAgent] = field(default_factory=list)
     fleet: ConnectedFleet | None = None
     handles_incidents: bool = False
+    controllers: dict[str, SimAgent] = field(default_factory=dict)
+    new_controller: dict[str, ControllerFactory] = field(default_factory=dict)
+
+
+def _with_controllers(
+    before: list[SimAgent],
+    new_controller: dict[str, ControllerFactory],
+    after: list[SimAgent] | None = None,
+) -> Deployment:
+    """Create the first controller of each intersection and add it to the agents.
+
+    Args:
+        before: Agents that come before the controllers.
+        new_controller: Creates the controller of each intersection.
+        after: Agents that come after the controllers.
+
+    Returns:
+        The deployment, without a connected fleet.
+    """
+    controllers = {node: factory(0) for node, factory in new_controller.items()}
+    return Deployment(
+        before + list(controllers.values()) + (after or []),
+        controllers=controllers,
+        new_controller=new_controller,
+    )
+
+
+class Outages:
+    """Takes failing controllers out of the run and starts them again.
+
+    While a controller is down, its signal cabinet follows the fixed plan. Like
+    the world, this belongs to the environment: it decides nothing for the
+    agents and passes nothing between them.
+    """
+
+    def __init__(self, scenario: Scenario, sim: Simulation, deployment: Deployment) -> None:
+        """Prepare the failures of a run.
+
+        Args:
+            scenario: Scenario being run.
+            sim: The simulation the agents live in.
+            deployment: The agents of the run, whose controllers fail.
+        """
+        self._sim = sim
+        self._deployment = deployment
+        self._cabinet = SignalCabinet(
+            scenario.controller_failures,
+            scenario.fixed_plans[FALLBACK_PLAN],
+        ) if scenario.controller_failures else None
+        self._restarts: dict[str, int] = defaultdict(int)
+
+    async def update(self) -> None:
+        """Fail or restart the controllers due now, then run the cabinets.
+
+        Call it once per second, before the simulation steps.
+        """
+        if self._cabinet is None:
+            return
+        deployment = self._deployment
+        for kind, node in transitions(self._cabinet.failures, self._sim.now):
+            self._sim.log(kind, node=node)
+            if kind == "controller_failed":
+                agent = deployment.controllers.pop(node)
+                deployment.agents.remove(agent)
+                self._sim.disable(agent)
+                await agent.stop()
+            else:
+                self._restarts[node] += 1
+                agent = deployment.new_controller[node](self._restarts[node])
+                deployment.controllers[node] = agent
+                deployment.agents.append(agent)
+                await agent.start()
+        self._cabinet.act(self._sim.world)
 
 
 AgentFactory = Callable[[Scenario, Simulation, str, str], Deployment]
@@ -113,12 +201,15 @@ def fixed_plan_agents(
         KeyError: If the scenario has no plan with that name.
     """
     plan = scenario.fixed_plans[plan_name]
-    return Deployment([
-        FixedPlanController(
+
+    def factory(node: str) -> ControllerFactory:
+        return lambda _: FixedPlanController(
             agent_jid(prefix, f"ctrl_{node}"), PASSWORD, sim, node, plan
         )
-        for node in sim.world.network.intersections
-    ])
+
+    return _with_controllers(
+        [], {node: factory(node) for node in sim.world.network.intersections}
+    )
 
 
 def _signal_agents(
@@ -127,7 +218,7 @@ def _signal_agents(
     prefix: str,
     config: ControllerConfig,
     with_incidents: bool,
-) -> list[SimAgent]:
+) -> Deployment:
     """Create the sensors and the max-pressure controllers, and the units if asked.
 
     Args:
@@ -151,7 +242,7 @@ def _signal_agents(
     } if with_incidents else None
 
     sensors: list[SimAgent] = []
-    controllers: list[SimAgent] = []
+    new_controller: dict[str, ControllerFactory] = {}
     for node in network.intersections:
         entering = [link.id for link in network.in_links[node]]
         for link_id in entering:
@@ -164,24 +255,35 @@ def _signal_agents(
             for link in network.out_links[node]
             if not network.is_terminal(link.target)
         }
-        controllers.append(
-            MaxPressureController(
-                controller_jid(prefix, node),
-                PASSWORD,
-                sim,
-                node,
-                sensors={link_id: sensor_jid(prefix, network, link_id) for link_id in entering},
-                neighbours=neighbours,
-                fallback=fallback,
-                config=config,
-                units=units,
-            )
+        new_controller[node] = _controller_factory(
+            sim,
+            node,
+            controller_jid(prefix, node),
+            sensors={link_id: sensor_jid(prefix, network, link_id) for link_id in entering},
+            neighbours=neighbours,
+            fallback=fallback,
+            config=config,
+            units=units,
         )
     responders: list[SimAgent] = [
         ResponseUnit(unit_jid(prefix, unit.name), PASSWORD, sim, unit)
         for unit in scenario.units
     ] if with_incidents else []
-    return sensors + controllers + responders
+    return _with_controllers(sensors, new_controller, responders)
+
+
+def _controller_factory(sim: Simulation, node: str, jid: str, **options) -> ControllerFactory:
+    """Return a function that creates the controller of an intersection.
+
+    Args:
+        sim: The simulation the agent lives in.
+        node: The intersection.
+        jid: The controller's JID, the same in every life.
+        **options: The other arguments of ``MaxPressureController``.
+    """
+    return lambda incarnation: MaxPressureController(
+        jid, PASSWORD, sim, node, incarnation=incarnation, **options
+    )
 
 
 def sensor_jid(prefix: str, network: RoadNetwork, link_id: str) -> str:
@@ -267,7 +369,7 @@ def max_pressure_agents(
         ValueError: If the period is not a positive whole number.
     """
     config = ControllerConfig(reading_period_s=int(period) if period else 1)
-    return Deployment(_signal_agents(scenario, sim, prefix, config, with_incidents=False))
+    return _signal_agents(scenario, sim, prefix, config, with_incidents=False)
 
 
 def system_agents(
@@ -320,11 +422,13 @@ def system_agents(
         scenario.conventional_response.report_after_s,
         verifier_for=lambda link: controller_jid(prefix, network.links[link].target),
     )
-    agents = _signal_agents(scenario, sim, prefix, config, with_incidents=True)
-    agents.append(hotline)
+    deployment = _signal_agents(scenario, sim, prefix, config, with_incidents=True)
+    deployment.agents.append(hotline)
     if variant != "nocorridor":
-        agents += emergency_agents(scenario, sim, prefix)
-    return Deployment(agents, fleet=fleet, handles_incidents=True)
+        deployment.agents += emergency_agents(scenario, sim, prefix)
+    deployment.fleet = fleet
+    deployment.handles_incidents = True
+    return deployment
 
 
 POLICIES: dict[str, AgentFactory] = {
@@ -375,6 +479,7 @@ async def simulate_with_agents(
     sim = Simulation(world, seed, scenario.network, sink)
     deployment = factory(scenario, sim, prefix, argument)
     dispatch = None if deployment.handles_incidents else conventional_dispatch(scenario, world)
+    outages = Outages(scenario, sim, deployment)
     try:
         for agent in deployment.agents:
             await agent.start()
@@ -383,6 +488,7 @@ async def simulate_with_agents(
                 await deployment.fleet.update()
             if dispatch is not None:
                 dispatch.act(world)
+            await outages.update()
             await sim.step()
     finally:
         if deployment.fleet is not None:
@@ -419,7 +525,36 @@ async def run_with_agents(
             }
         )
         await simulate_with_agents(scenario, policy, seed, log, prefix)
-    return compute_metrics(read_events(events_path), scenario.warmup_s)
+    return compute_metrics(
+        read_events(events_path), scenario.warmup_s, scenario.event_zone
+    )
+
+
+def with_connected(
+    scenario: Scenario, share: float | None, compliance: float | None
+) -> tuple[Scenario, str]:
+    """Replace the shares of connected vehicles and of drivers who follow advice.
+
+    Args:
+        scenario: Scenario to change.
+        share: New share of connected vehicles, or None to keep it.
+        compliance: New share of drivers who follow advice, or None to keep it.
+
+    Returns:
+        The scenario, and the suffix for the results folder, empty if nothing
+        changed.
+    """
+    changes, suffix = {}, ""
+    if share is not None:
+        changes["share"] = share
+        suffix += f"_share{round(share * 100)}"
+    if compliance is not None:
+        changes["compliance"] = compliance
+        suffix += f"_compliance{round(compliance * 100)}"
+    if not changes:
+        return scenario, ""
+    connected = dataclasses.replace(scenario.connected, **changes)
+    return dataclasses.replace(scenario, connected=connected), suffix
 
 
 def main() -> None:
@@ -435,11 +570,17 @@ def main() -> None:
     parser.add_argument(
         "--output", type=Path, default=Path("results"), help="results folder"
     )
+    parser.add_argument("--share", type=float, help="share of connected vehicles")
+    parser.add_argument(
+        "--compliance", type=float, help="share of drivers who follow route advice"
+    )
     args = parser.parse_args()
 
-    scenario = load_scenario(args.scenario)
+    scenario, suffix = with_connected(
+        load_scenario(args.scenario), args.share, args.compliance
+    )
     parse_policy(args.policy)
-    label = "agents_" + args.policy.replace(":", "_")
+    label = "agents_" + args.policy.replace(":", "_") + suffix
     folder = args.output / scenario.name / label
 
     async def run_all() -> None:

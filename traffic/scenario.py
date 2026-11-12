@@ -11,7 +11,9 @@ from traffic.demand import (
     EmergencyVehicle,
     Flow,
     emergency_trips,
+    flow_destinations,
 )
+from traffic.failures import FALLBACK_PLAN, ControllerFailure
 from traffic.incidents import ConventionalResponse, UnitConfig
 from traffic.netsim import NetworkConfig
 from traffic.network import GridConfig, RoadNetwork
@@ -41,6 +43,9 @@ class Scenario:
         conventional_response: How incidents are handled by the references,
             which have no agents to detect them.
         emergency: Emergency vehicles and how they treat a red light.
+        controller_failures: Controllers that go down during the run.
+        event_zone: Intersections around an event, whose traffic the metrics
+            report apart.
     """
 
     name: str
@@ -61,9 +66,11 @@ class Scenario:
         default_factory=ConventionalResponse
     )
     emergency: EmergencyConfig = field(default_factory=EmergencyConfig)
+    controller_failures: tuple[ControllerFailure, ...] = ()
+    event_zone: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
-        """Reject inconsistent times and plans the signals could not follow."""
+        """Reject inconsistent times, places and plans the signals could not follow."""
         if not 0 <= self.warmup_s < self.duration_s:
             raise ValueError("The warm-up must end before the run does")
         if any(window.end_s > self.duration_s for window in self.demand):
@@ -79,10 +86,32 @@ class Scenario:
             for vehicle in self.emergency.vehicles
         ):
             raise ValueError("Emergency vehicles must depart within the run")
-        emergency_trips(RoadNetwork(self.grid), self.emergency)
+        network = RoadNetwork(self.grid)
+        emergency_trips(network, self.emergency)
+        for window in self.demand:
+            for flow in window.flows:
+                flow_destinations(network, flow)
+        if not self.event_zone <= set(network.intersections):
+            raise ValueError("The event zone must be made of intersections")
+        self._check_failures(network)
         for name, plan in self.fixed_plans.items():
             if min(plan.ns_green_s, plan.ew_green_s) < self.signals.min_green_s:
                 raise ValueError(f"Fixed plan {name!r} breaks the minimum green")
+
+    def _check_failures(self, network: RoadNetwork) -> None:
+        failures = sorted(self.controller_failures, key=lambda f: (f.node, f.start_s))
+        if failures and FALLBACK_PLAN not in self.fixed_plans:
+            raise ValueError(f"Controller failures need a {FALLBACK_PLAN!r} plan")
+        for failure in failures:
+            if failure.node not in network.intersections:
+                raise ValueError(f"{failure.node!r} is not an intersection")
+            if failure.start_s >= self.duration_s:
+                raise ValueError("Controller failures must start within the run")
+        for first, second in zip(failures, failures[1:]):
+            if first.node == second.node and (
+                first.end_s is None or second.start_s < first.end_s
+            ):
+                raise ValueError(f"Failures of {first.node} overlap")
 
 
 def _sensor_config(data: dict) -> SensorConfig:
@@ -137,6 +166,10 @@ def load_scenario(path: Path) -> Scenario:
                 **data.get("conventional_response", {})
             ),
             emergency=_emergency_config(data.get("emergency_vehicles", {})),
+            controller_failures=tuple(
+                ControllerFailure(**item) for item in data.get("controller_failures", [])
+            ),
+            event_zone=frozenset(data.get("event_zone", [])),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc

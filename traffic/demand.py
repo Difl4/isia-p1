@@ -14,25 +14,33 @@ from traffic.network import SIDES, RoadNetwork, Side
 
 @dataclass(frozen=True)
 class Flow:
-    """Vehicles travelling from one side of the grid to another.
+    """Vehicles travelling from one side of the grid to another, or to one place.
 
     Attributes:
         origin: Side where vehicles enter.
-        destination: Side where vehicles leave.
+        destination: Side where vehicles leave, or one terminal, such as
+            ``T_east_2``, for traffic bound for a single place like a stadium.
+            Origin terminals that are the destination itself send nobody.
         veh_per_hour: Mean arrival rate at each terminal on the origin side.
+        group: Name that the metrics use to report these vehicles apart, such
+            as ``event`` or ``background``; None to report them only overall.
     """
 
     origin: Side
-    destination: Side
+    destination: Side | str
     veh_per_hour: float
+    group: str | None = None
 
     def __post_init__(self) -> None:
-        """Reject unknown sides and non-positive rates."""
-        for side in (self.origin, self.destination):
-            if side not in SIDES:
-                raise ValueError(f"Unknown side: {side!r}")
+        """Reject unknown sides, malformed terminals and non-positive rates."""
+        if self.origin not in SIDES:
+            raise ValueError(f"Unknown side: {self.origin!r}")
+        if self.destination not in SIDES and not self.destination.startswith("T_"):
+            raise ValueError(f"Unknown side or terminal: {self.destination!r}")
         if self.veh_per_hour <= 0:
             raise ValueError("A flow needs a positive rate")
+        if self.group is not None and not self.group.isidentifier():
+            raise ValueError(f"A group name must be a plain word: {self.group!r}")
 
 
 @dataclass(frozen=True)
@@ -63,11 +71,13 @@ class Trip:
         vehicle_id: Unique identifier, in order of departure.
         depart_s: Second at which the vehicle wants to enter the network.
         route: Identifiers of the links it will traverse.
+        group: Group of the flow that produced it, if the flow has one.
     """
 
     vehicle_id: int
     depart_s: int
     route: tuple[str, ...]
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -172,26 +182,53 @@ def generate_trips(
 
     Returns:
         Trips sorted by departure time.
+
+    Raises:
+        ValueError: If a flow goes to a terminal the network does not have.
     """
     rng = random.Random(seed)
-    pending: list[tuple[int, tuple[str, ...]]] = []
+    pending: list[tuple[int, tuple[str, ...], str | None]] = []
     for window in windows:
         for flow in window.flows:
             rate_per_s = flow.veh_per_hour / 3600
             for origin in network.terminals(flow.origin):
                 destinations = [
                     terminal
-                    for terminal in network.terminals(flow.destination)
+                    for terminal in flow_destinations(network, flow)
                     if terminal != origin
                 ]
+                if not destinations:
+                    continue
                 time = window.start_s + rng.expovariate(rate_per_s)
                 while time < window.end_s:
                     destination = rng.choice(destinations)
                     route = network.route(origin, destination, rng)
-                    pending.append((math.ceil(time), route))
+                    pending.append((math.ceil(time), route, flow.group))
                     time += rng.expovariate(rate_per_s)
     pending.sort(key=lambda trip: trip[0])
     return [
-        Trip(vehicle_id=index, depart_s=depart_s, route=route)
-        for index, (depart_s, route) in enumerate(pending)
+        Trip(vehicle_id=index, depart_s=depart_s, route=route, group=group)
+        for index, (depart_s, route, group) in enumerate(pending)
     ]
+
+
+def flow_destinations(network: RoadNetwork, flow: Flow) -> tuple[str, ...]:
+    """Return the terminals a flow can end at.
+
+    Args:
+        network: Network the flow runs on.
+        flow: The flow.
+
+    Returns:
+        Every terminal on the destination side, or the one terminal named.
+
+    Raises:
+        ValueError: If the flow names a terminal the network does not have.
+    """
+    if flow.destination in SIDES:
+        return network.terminals(flow.destination)
+    if flow.destination not in network.out_links or not network.is_terminal(
+        flow.destination
+    ):
+        raise ValueError(f"{flow.destination!r} is not a terminal of the network")
+    return (flow.destination,)
