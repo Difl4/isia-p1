@@ -448,6 +448,7 @@ class World:
             )
             self._vehicles[vehicle.id] = vehicle
             self._backlogs.setdefault(origin, deque()).append(vehicle)
+            group = {} if trip.group is None else {"group": trip.group}
             self._emit(
                 "vehicle_spawned",
                 vehicle=trip.vehicle_id,
@@ -455,6 +456,8 @@ class World:
                 destination=destination,
                 depart_s=trip.depart_s,
                 free_flow_s=vehicle.free_flow_s,
+                route=list(trip.route),
+                **group,
             )
 
     def _enter_network(self) -> None:

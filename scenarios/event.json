@@ -1,0 +1,195 @@
+{
+  "name": "event",
+  "description": "Chegada a um evento junto a T_east_2 (90 veículos/h por terminal, de todos os lados, durante 15 min) sobre tráfego de fundo de 150 veículos/h em todos os sentidos.",
+  "duration_s": 2100,
+  "warmup_s": 300,
+  "snapshot_every_s": 10,
+  "grid": {
+    "rows": 5,
+    "cols": 5,
+    "free_flow_s": 25,
+    "capacity": 40,
+    "saturation_veh_s": 0.5
+  },
+  "signals": {
+    "min_green_s": 10,
+    "clearance_s": 3
+  },
+  "network": {
+    "latency_s": 1,
+    "jitter_s": 0,
+    "loss": 0.0
+  },
+  "sensors": {
+    "noise_sd": 1.0
+  },
+  "connected_vehicles": {
+    "share": 0.3,
+    "observe_s": 10,
+    "compliance": 1.0,
+    "max_detour_links": 2
+  },
+  "fixed_plans": {
+    "equal": {
+      "ns_green_s": 27,
+      "ew_green_s": 27
+    },
+    "tuned": {
+      "ns_green_s": 18,
+      "ew_green_s": 36
+    }
+  },
+  "event_zone": [
+    "I_1_3",
+    "I_1_4",
+    "I_2_3",
+    "I_2_4",
+    "I_3_3",
+    "I_3_4"
+  ],
+  "demand": [
+    {
+      "start_s": 0,
+      "end_s": 300,
+      "flows": [
+        {
+          "origin": "west",
+          "destination": "east",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "east",
+          "destination": "west",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "north",
+          "destination": "south",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "south",
+          "destination": "north",
+          "veh_per_hour": 150,
+          "group": "background"
+        }
+      ]
+    },
+    {
+      "start_s": 300,
+      "end_s": 1200,
+      "flows": [
+        {
+          "origin": "west",
+          "destination": "east",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "east",
+          "destination": "west",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "north",
+          "destination": "south",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "south",
+          "destination": "north",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "west",
+          "destination": "T_east_2",
+          "veh_per_hour": 90,
+          "group": "event"
+        },
+        {
+          "origin": "north",
+          "destination": "T_east_2",
+          "veh_per_hour": 90,
+          "group": "event"
+        },
+        {
+          "origin": "south",
+          "destination": "T_east_2",
+          "veh_per_hour": 90,
+          "group": "event"
+        },
+        {
+          "origin": "east",
+          "destination": "T_east_2",
+          "veh_per_hour": 90,
+          "group": "event"
+        }
+      ]
+    },
+    {
+      "start_s": 1200,
+      "end_s": 1500,
+      "flows": [
+        {
+          "origin": "west",
+          "destination": "east",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "east",
+          "destination": "west",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "north",
+          "destination": "south",
+          "veh_per_hour": 150,
+          "group": "background"
+        },
+        {
+          "origin": "south",
+          "destination": "north",
+          "veh_per_hour": 150,
+          "group": "background"
+        }
+      ]
+    }
+  ],
+  "emergency_vehicles": {
+    "red_crossing_s": 15,
+    "vehicles": [
+      {
+        "name": "amb_1",
+        "origin": "T_west_2",
+        "destination": "T_east_2",
+        "depart_s": 700
+      },
+      {
+        "name": "amb_2",
+        "origin": "T_west_0",
+        "destination": "T_east_0",
+        "depart_s": 800
+      },
+      {
+        "name": "amb_3",
+        "origin": "T_north_4",
+        "destination": "T_south_4",
+        "depart_s": 900
+      },
+      {
+        "name": "amb_4",
+        "origin": "T_south_3",
+        "destination": "T_north_3",
+        "depart_s": 1100
+      }
+    ]
+  }
+}

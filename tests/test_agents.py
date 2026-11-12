@@ -102,6 +102,18 @@ def test_repeated_subscription_does_not_double_the_readings():
     assert logic.subscribers == 1
 
 
+def test_subscription_in_a_new_conversation_replaces_the_old_one():
+    logic = sensor(world_with_queue())
+    subscribe(logic, now=40, thread="life-1")
+    [reply] = subscribe(logic, now=60, thread="life-2")
+    assert isinstance(reply.payload, SubscriptionAgreed)
+    assert logic.subscribers == 1
+    assert {item.thread for item in logic.readings_due(62)} == {"life-2"}
+    request = ReadingSubscription(sim_time=61, links=(WEST_IN,), period_s=2)
+    logic.handle(request, "other@localhost", "other-1", 61)
+    assert logic.subscribers == 2
+
+
 def test_cancel_ends_the_readings():
     logic = sensor(world_with_queue())
     subscribe(logic, now=40)
@@ -213,6 +225,15 @@ def test_controller_subscribes_to_each_sensor_in_its_own_conversation():
         assert item.payload.period_s == 2
         assert item.payload.reply_by == 3
         assert item.payload.links == (next(k for k, v in SENSORS.items() if v == item.to),)
+
+
+def test_restarted_controller_subscribes_in_new_conversations():
+    first = set(started(controller()).values())
+    again = ControllerLogic(
+        CONTROLLER, TWO_BY_ONE, NODE, SENSORS, {"I_0_1": NEIGHBOUR},
+        FALLBACK_PLAN, incarnation=1,
+    )
+    assert first.isdisjoint(started(again, now=500).values())
 
 
 def test_controller_needs_a_sensor_for_every_entering_link():

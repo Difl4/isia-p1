@@ -19,7 +19,7 @@ and neighbours.
 """
 
 import statistics
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from traffic.network import Axis, Link, RoadNetwork
@@ -174,14 +174,15 @@ class PerfectInformationMaxPressure:
         """
         self.config = config or MaxPressureConfig()
 
-    def act(self, world: World) -> None:
+    def act(self, world: World, nodes: Iterable[str] | None = None) -> None:
         """Switch every signal the rule says should switch.
 
         Args:
             world: The world whose signals are controlled.
+            nodes: The intersections to control; every one if omitted.
         """
         network = world.network
-        for node in network.intersections:
+        for node in network.intersections if nodes is None else nodes:
             pressure = {
                 phase: phase_pressure(network, node, phase, world.queue_length)
                 for phase in ("NS", "EW")

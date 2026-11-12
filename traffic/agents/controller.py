@@ -36,6 +36,11 @@ confirmed:
 When the unit reports back, the controller updates the reputation of the sources
 and tells the neighbours that the link is clear.
 
+A controller that starts again after a failure remembers nothing: it subscribes
+to its sensors again, in new conversations, and follows the fixed plan until
+the readings come in. Its neighbours left it out of the pressure while it was
+silent and count it again as soon as its ``NeighbourState`` resumes.
+
 Every controller also takes part in the green corridors of emergency vehicles
 (``traffic.agents.corridors``). A corridor it has granted prevails over
 max-pressure and over the fixed plan (rule R2). The controller sees the vehicle
@@ -168,6 +173,7 @@ class ControllerLogic:
         config: ControllerConfig | None = None,
         units: Mapping[str, str] | None = None,
         log: Log = _no_log,
+        incarnation: int = 0,
     ) -> None:
         """Set up a controller that has not yet heard from anyone.
 
@@ -182,6 +188,8 @@ class ControllerLogic:
             units: JID of each response unit, by name. Without units the
                 controller ignores incident reports and only sets its signal.
             log: Records the controller's decisions about incidents.
+            incarnation: How many times the controller has restarted after a
+                failure. It keeps the conversations of each life apart.
 
         Raises:
             ValueError: If some entering link has no sensor.
@@ -197,7 +205,7 @@ class ControllerLogic:
         self._neighbours = dict(neighbours)
         self._nodes_by_jid = {jid_: node_ for node_, jid_ in neighbours.items()}
         self._fallback = fallback
-        self._ids = ConversationIds(jid)
+        self._ids = ConversationIds(jid if incarnation == 0 else f"{jid}#{incarnation}")
         self._subscriptions: dict[str, _Subscription] = {}
         self._readings: dict[str, SensorReading] = {}
         self._neighbour_states: dict[str, NeighbourState] = {}
@@ -602,6 +610,7 @@ class MaxPressureController(SimAgent):
         fallback: FixedPlan,
         config: ControllerConfig | None = None,
         units: Mapping[str, str] | None = None,
+        incarnation: int = 0,
     ) -> None:
         """Create the controller of one intersection.
 
@@ -616,12 +625,14 @@ class MaxPressureController(SimAgent):
             config: How it gathers information and decides.
             units: JID of each response unit, by name, for a controller that
                 also handles incidents.
+            incarnation: How many times the controller has restarted after a
+                failure.
         """
         super().__init__(jid, password, sim)
         self.signal = SignalControl(sim.world, node)
         self.logic = ControllerLogic(
             jid, sim.world.network, node, sensors, neighbours, fallback, config,
-            units=units, log=sim.log,
+            units=units, log=sim.log, incarnation=incarnation,
         )
 
     class Control(SteppedBehaviour):

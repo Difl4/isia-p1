@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from traffic.demand import emergency_trips, generate_trips
+from traffic.failures import FALLBACK_PLAN, WithFailures
 from traffic.incidents import CentralDispatch
 from traffic.max_pressure import PerfectInformationMaxPressure
 from traffic.metrics import EventLog, compute_metrics, read_events, summarise
@@ -24,6 +25,10 @@ REPORTED_METRICS = (
     "mean_delay_s",
     "mean_delay_from_west_s",
     "mean_delay_from_north_s",
+    "mean_delay_event_s",
+    "mean_delay_background_s",
+    "mean_delay_background_in_zone_s",
+    "mean_delay_background_off_zone_s",
     "throughput_veh_h",
     "mean_total_queue",
     "longest_link_queue",
@@ -31,6 +36,7 @@ REPORTED_METRICS = (
     "unfinished",
     "longest_stall_s",
     "messages_per_vehicle",
+    "messages_lost",
     "mean_incident_s",
     "uncleared_incidents",
     "mean_detection_s",
@@ -112,7 +118,9 @@ def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> 
     """Run the whole scenario under a policy that needs no agents.
 
     Incidents are handled by the conventional response: phone reports and a
-    central dispatcher (see ``traffic.incidents``).
+    central dispatcher (see ``traffic.incidents``). An intersection whose
+    controller is down follows the ``tuned`` plan meanwhile, as with agents
+    (see ``traffic.failures``).
 
     Args:
         scenario: Scenario to run.
@@ -125,6 +133,13 @@ def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> 
     """
     world = new_world(scenario, seed, sink)
     dispatch = conventional_dispatch(scenario, world)
+    if scenario.controller_failures:
+        policy = WithFailures(
+            policy,
+            scenario.controller_failures,
+            scenario.fixed_plans[FALLBACK_PLAN],
+            sink,
+        )
     for _ in range(scenario.duration_s):
         dispatch.act(world)
         policy.act(world)
@@ -177,7 +192,9 @@ def run_policy(
             }
         )
         simulate(scenario, policy, seed, log)
-    return compute_metrics(read_events(events_path), scenario.warmup_s)
+    return compute_metrics(
+        read_events(events_path), scenario.warmup_s, scenario.event_zone
+    )
 
 
 def run_fixed_plan(

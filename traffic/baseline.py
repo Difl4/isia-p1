@@ -1,5 +1,6 @@
 """Fixed-time signal plan: the reference every adaptive policy is compared with."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from traffic.network import Axis
@@ -35,13 +36,14 @@ class FixedPlan:
             return None
         return "EW" if signal.phase == "NS" else "NS"
 
-    def act(self, world: World) -> None:
+    def act(self, world: World, nodes: Iterable[str] | None = None) -> None:
         """Switch every signal whose green time has run out.
 
         Args:
             world: The world whose signals are controlled.
+            nodes: The intersections to control; every one if omitted.
         """
-        for node in world.network.intersections:
+        for node in world.network.intersections if nodes is None else nodes:
             phase = self.next_phase(world.signal(node), world.time)
             if phase is not None:
                 world.request_phase(node, phase)
