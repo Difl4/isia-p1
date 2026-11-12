@@ -85,7 +85,7 @@ button:disabled { opacity: .4; cursor: default; }
 .chartkey span { display: inline-flex; align-items: center; gap: 6px; }
 #chart { width: 100%; height: 200px; display: block; cursor: crosshair; }
 .side { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 96px); min-height: 420px; }
-@media (max-width: 1150px) { .side { position: static; max-height: none; } }
+@media (max-width: 1150px) { .side { position: static; max-height: none; min-height: 0; } .main > aside { order: -1; } .side .body { max-height: 45vh; } }
 .side .head { padding: 10px 12px 0; border-bottom: 1px solid var(--line); }
 .side .head .tabs { margin-bottom: 0; gap: 2px; }
 .side .head .tabs button { border: none; border-radius: 8px 8px 0 0; padding: 7px 10px; background: transparent; color: var(--muted); }
@@ -130,6 +130,24 @@ select { padding: 4px 8px; font-size: 13px; max-width: 100%; }
 #scrub { flex: 1 1 240px; accent-color: var(--accent); min-width: 160px; }
 .speeds { display: flex; gap: 4px; }
 .speeds button { padding: 4px 8px; font-size: 12.5px; }
+.tour { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 12px 12px 0 0; flex: none; }
+.tour-top { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.tour-top .link { margin-left: auto; border: none; background: none; color: var(--accent); padding: 0; font-size: 13px; }
+.side .tour-title { font-size: 16px; margin: 6px 0 4px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.tour-text { margin: 0 0 12px; font-size: 14px; line-height: 1.5; max-height: 34vh; overflow: auto; }
+.tour-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tour-dots { display: flex; gap: 5px; margin: 0 6px; flex-wrap: wrap; }
+.tdot { width: 10px; height: 10px; padding: 0; border-radius: 50%; background: var(--line); border: none; }
+.tdot.on { background: var(--accent); }
+.tdot.seen { background: var(--muted); }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+button.primary.ready { animation: ready 1.2s ease-in-out infinite; }
+@keyframes ready { 50% { box-shadow: 0 0 0 5px rgba(47, 91, 211, 0.3); } }
+.keystrip { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
+.keystrip span { display: inline-flex; align-items: center; gap: 6px; }
+.keystrip i { display: inline-block; flex: none; }
+.score { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--green); white-space: nowrap; }
+.what .tech { opacity: .75; font-size: 11px; }
 .nodata { padding: 40px; text-align: center; color: var(--muted); }
 </style>
 </head>
@@ -145,6 +163,7 @@ select { padding: 4px 8px; font-size: 13px; max-width: 100%; }
   <div class="main">
     <div>
       <div class="toolbar" id="toolbar"></div>
+      <div class="keystrip" id="keystrip"></div>
       <div class="maps" id="maps"></div>
       <div class="card pane chartcard">
         <h3>Ao longo da corrida</h3>
@@ -155,6 +174,7 @@ select { padding: 4px 8px; font-size: 13px; max-width: 100%; }
       <div class="card legend" id="legend"></div>
     </div>
     <aside class="card side">
+      <div class="tour" id="tour" style="display:none"></div>
       <div class="head"><div class="tabs" id="sideTabs"></div></div>
       <div class="body" id="sideBody"></div>
     </aside>
@@ -254,6 +274,22 @@ const DATA = /*__REPLAY_DATA__*/null;
   };
   const catOf = schema => SCHEMA_CAT[schema] || "other";
   const catColor = cat => palette[CATS[cat][1]];
+  // What each message says, in plain words.
+  const SCHEMA_PT = {
+    ReadingSubscription: "pede leituras", SubscriptionAgreed: "aceita enviar leituras", SubscriptionRefused: "recusa enviar leituras",
+    SensorReading: "leitura", SubscriptionFailed: "deixa de enviar leituras", SubscriptionCancel: "cancela as leituras",
+    SubscriptionCancelled: "leituras canceladas", NeighbourState: "estado ao vizinho",
+    IncidentReport: "relata um incidente", IncidentConfirmed: "avisa: incidente confirmado", IncidentCleared: "avisa: via livre",
+    CallForProposals: "pede propostas", Proposal: "faz uma proposta", ProposalDeclined: "não concorre",
+    ProposalAccepted: "aceita a proposta", ProposalRejected: "rejeita a proposta", TaskDone: "trabalho feito",
+    TaskFailed: "trabalho falhou", TaskCancel: "cancela o trabalho", TaskCancelled: "trabalho cancelado",
+    CorridorRequest: "pede corredor verde", CorridorGranted: "concede o corredor", CorridorRefused: "recusa o corredor",
+    CorridorDone: "corredor terminado", CorridorFailed: "corredor falhou", CorridorCancel: "cancela o corredor",
+    CorridorCancelled: "corredor cancelado", VehicleApproaching: "avisa que se aproxima", RouteAdvice: "sugere um desvio",
+    NotUnderstood: "não percebeu",
+  };
+  const plain = schema => SCHEMA_PT[schema] || schema;
+  const cap = text => text ? text[0].toUpperCase() + text.slice(1) : text;
   const STATUS_TEXT = ["", "perdida na rede", "não entregue: destinatário ausente", "não entregue: ninguém a esperava"];
   // Agent names inside contents carry the run prefix and the XMPP domain.
   const cleanNames = text => String(text).replace(/\bs\d+_([A-Za-z0-9_]+)@localhost/g, "$1");
@@ -427,16 +463,21 @@ const DATA = /*__REPLAY_DATA__*/null;
   }
 
   // ---------- layout ----------
-  document.getElementById("title").textContent = `Reprodução: ${S.name}`;
+  const SCENARIO_TITLES = {
+    incident: "Acidente numa via central", incident_stress: "Acidente com um só reboque e sensores avariados",
+    event: "Chegada a um evento", event_stress: "Evento com mensagens perdidas e um controlador avariado", rush_hour: "Hora de ponta",
+  };
+  document.getElementById("title").textContent = SCENARIO_TITLES[S.name] || S.name;
+  document.title = `${SCENARIO_TITLES[S.name] || S.name} · reprodução`;
   document.getElementById("subtitle").textContent =
-    `${S.description} Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
+    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
   const mapsEl = document.getElementById("maps");
   mapsEl.style.setProperty("--runs", RUNS.length);
-  const STAT_DEFS = [["active", "Veículos na rede"], ["queue", "Em fila"], ["finished", "Terminados"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
+  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
   RUNS.forEach(run => {
     const el = document.createElement("section");
     el.className = "card run";
-    el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${esc(run.label)}</h2>
+    el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${esc(run.label)}<span class="score" data-score></span></h2>
       <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
       <div class="map"><canvas></canvas><div class="tip"></div></div>`;
     mapsEl.appendChild(el);
@@ -448,18 +489,24 @@ const DATA = /*__REPLAY_DATA__*/null;
   });
 
   // ---------- layers and view ----------
-  const layers = { vehicles: anyVehicles, messages: anyMessages, periodic: false, sensors: true, names: false };
+  const layers = { vehicles: anyVehicles, messages: anyMessages, periodic: false, sensors: false, names: false };
   const LAYER_DEFS = [
-    ["vehicles", "Veículos", anyVehicles, "Cada veículo, na via e no lugar da fila em que está"],
+    ["vehicles", "Carros", anyVehicles, "Cada veículo, na via e no lugar da fila em que está"],
     ["messages", "Mensagens", anyMessages, "Mensagens dos protocolos a viajar entre agentes"],
-    ["periodic", "Leituras e vizinhos", anyMessages, "Mensagens periódicas: leituras dos sensores e estado dos vizinhos"],
+    ["periodic", "Mensagens periódicas", anyMessages, "Mensagens periódicas: leituras dos sensores e estado dos vizinhos"],
     ["sensors", "Sensores", true, "Os sensores de via, ao lado de cada linha de paragem"],
     ["names", "Nomes", true, "Nomes dos cruzamentos e dos agentes"],
   ];
   const view = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
   const toolbar = document.getElementById("toolbar");
+  const tourBtn = document.createElement("button");
+  tourBtn.textContent = "▶ Visita guiada"; tourBtn.className = "primary"; tourBtn.style.display = "none";
+  toolbar.appendChild(tourBtn);
+  const layerButtons = {};
+  const setLayer = (key, on) => { layers[key] = on; if (layerButtons[key]) layerButtons[key].classList.toggle("on", on); };
   LAYER_DEFS.forEach(([key, label, available, title]) => {
     const b = document.createElement("button");
+    layerButtons[key] = b;
     b.textContent = label; b.title = available ? title : "Esta corrida não registou estes dados";
     b.disabled = !available;
     b.classList.toggle("on", layers[key] && available);
@@ -467,9 +514,9 @@ const DATA = /*__REPLAY_DATA__*/null;
     toolbar.appendChild(b);
   });
   toolbar.insertAdjacentHTML("beforeend", '<span class="sep"></span>');
-  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); }]]
+  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); }]]
     .forEach(([label, fn]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; toolbar.appendChild(b); });
-  toolbar.insertAdjacentHTML("beforeend", '<span class="hint">roda do rato para aproximar, arrastar para mover, clicar num agente para o seguir</span>');
+  toolbar.insertAdjacentHTML("beforeend", '<span class="hint">roda do rato: aproximar · arrastar: mover · clicar num agente: ver o que faz</span>');
   const zoomBy = (f, gx = view.cx, gy = view.cy) => {
     const s = clamp(view.scale * f, 1, 6), real = s / view.scale;
     view.cx = gx + (view.cx - gx) / real; view.cy = gy + (view.cy - gy) / real; view.scale = s;
@@ -478,6 +525,8 @@ const DATA = /*__REPLAY_DATA__*/null;
 
   // ---------- state ----------
   let t = 0, playing = false, speed = 5, last = null;
+  let follow = null, camAnim = null;
+  let tourOn = false, tourIndex = 0, atNext = false;
   let selection = null;          // {kind: "agent", name} or {kind: "vehicle", id}
   let selectedThread = null;     // {k, thread}
   const scrub = document.getElementById("scrub");
@@ -485,7 +534,15 @@ const DATA = /*__REPLAY_DATA__*/null;
   const playBtn = document.getElementById("play");
   const setPlaying = p => { playing = p; playBtn.textContent = p ? "❚❚ Pausa" : "▶ Play"; last = null; if (p) requestAnimationFrame(tick); };
   playBtn.onclick = () => { if (!playing && t >= DURATION) t = 0; setPlaying(!playing); };
-  const seek = v => { t = clamp(v, 0, DURATION); drawAll(); };
+  const seek = v => {
+    t = clamp(v, 0, DURATION);
+    // Moving the time by hand moves the guided tour with it, instead of pulling it back.
+    if (tourOn) {
+      const i = Math.max(0, lastAtOrBefore(tour, t, st => st.t));
+      if (i !== tourIndex || atNext) { tourIndex = i; atNext = false; renderTour(); }
+    }
+    drawAll();
+  };
   document.getElementById("back").onclick = () => seek(t - 30);
   document.getElementById("fwd").onclick = () => seek(t + 30);
   scrub.oninput = () => seek(+scrub.value);
@@ -494,10 +551,14 @@ const DATA = /*__REPLAY_DATA__*/null;
     const b = document.createElement("button");
     b.textContent = (s < 1 ? String(s).replace(".", ",") : s) + "×";
     b.title = s < 1 ? "Devagar, para seguir as mensagens" : "";
-    b.onclick = () => { speed = s; [...speedsEl.children].forEach(c => c.classList.toggle("on", c === b)); };
+    b.onclick = () => setSpeed(s);
     if (s === speed) b.classList.add("on");
     speedsEl.appendChild(b);
   });
+  function setSpeed(s) {
+    speed = s;
+    [...speedsEl.children].forEach((c, i) => c.classList.toggle("on", SPEEDS[i] === s));
+  }
   document.addEventListener("keydown", e => {
     if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
     if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
@@ -510,6 +571,8 @@ const DATA = /*__REPLAY_DATA__*/null;
     if (last != null) {
       t += Math.min(0.25, (now - last) / 1000) * speed;
       if (t >= DURATION) { t = DURATION; setPlaying(false); }
+      const next = tourOn && tour[tourIndex + 1];
+      if (next && t >= next.t && tour[tourIndex].t < next.t) { t = next.t; setPlaying(false); atNext = true; renderTour(); }
     }
     last = now;
     drawAll();
@@ -957,7 +1020,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, dotR + (isThread ? 1.5 : 0), 0, Math.PI * 2); ctx.fill(); }
       if ((layers.names || isThread) && f < 1 && base > 0.5) {
         ctx.globalAlpha = base * fade;
-        tag(ctx, m.schema, x + dotR + 3, y - dotR - 6, color, geo.u);
+        tag(ctx, plain(m.schema), x + dotR + 3, y - dotR - 6, color, geo.u);
       }
       ctx.globalAlpha = 1;
     }
@@ -1077,6 +1140,7 @@ const DATA = /*__REPLAY_DATA__*/null;
         if (Math.hypot(dx, dy) > 4) drag.moved = true;
         if (drag.moved && run.geo) {
           run.mapEl.classList.add("dragging");
+          follow = null;
           view.cx = drag.cx - dx / run.geo.u; view.cy = drag.cy - dy / run.geo.u;
           drawAll(true);
         }
@@ -1097,9 +1161,10 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (!run.geo) return;
       ev.preventDefault();
       const rect = c.getBoundingClientRect(), [gx, gy] = run.geo.G(ev.clientX - rect.left, ev.clientY - rect.top);
+      follow = null;
       zoomBy(Math.exp(-ev.deltaY * 0.0015), gx, gy);
     }, { passive: false });
-    c.addEventListener("dblclick", () => { view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); });
+    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); });
   }
   function hover(run, mx, my) {
     if (!run.geo) return;
@@ -1134,6 +1199,12 @@ const DATA = /*__REPLAY_DATA__*/null;
     run.statEls.finished.textContent = num(f.finished[fr.i]);
     run.statEls.delay.textContent = f.delay[fr.i] == null ? "—" : num(f.delay[fr.i]) + " s";
     run.statEls.delay.title = "Média dos veículos que já terminaram, sem o aquecimento";
+    const scoreEl = run.canvas.closest(".run").querySelector("[data-score]");
+    scoreEl.textContent = "";
+    if (RUNS.length === 2 && t >= S.warmup_s + 60) {
+      const other = RUNS[1 - run.k], d = f.delay[fr.i], o = other.frames.delay[frameAt(other, t).i];
+      if (d != null && o != null && d < o * 0.97) scoreEl.textContent = `${num((1 - d / o) * 100)}% menos atraso`;
+    }
     run.statEls.msgs.textContent = run.msgRate.length ? num(run.msgRate[Math.min(b, run.msgRate.length - 1)] || 0) : "0";
   }
 
@@ -1288,7 +1359,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     return `<li class="msg${m.status ? " bad" : ""}${m.t > t ? " future" : ""}" data-k="${run.k}" data-i="${m.i}">
       <time title="${when}">${fmt(m.t)}</time><span class="dot" style="background:${catColor(m.cat)}"></span>
       <span>${runTag}<span class="who">${esc(s)}</span> → <span class="who">${esc(r)}</span><br>
-      <span class="what">${esc(m.perf)} · ${esc(m.schema)}${m.status ? " · " + STATUS_TEXT[m.status] : ""}</span>
+      <span class="what">${esc(cap(plain(m.schema)))} <span class="tech">(${esc(m.perf)} · ${esc(m.schema)})</span>${m.status ? " · " + STATUS_TEXT[m.status] : ""}</span>
       ${m.content && !compact ? `<span class="content">${esc(summarize(m.content))}</span>` : ""}</span></li>`;
   }
   function bindMessageRows(container) {
@@ -1520,7 +1591,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       const future = m.t > t, op = future ? 0.3 : 1, dir = x2 >= x1 ? 1 : -1;
       const endX = m.status === 1 ? (x1 + x2) / 2 : x2 - dir * 4;
       svg += `<g opacity="${op}">`;
-      svg += `<text x="${(x1 + x2) / 2}" y="${y - 6}" text-anchor="middle" font-size="11" fill="${palette.ink}">${esc(m.perf)} · ${esc(m.schema)}</text>`;
+      svg += `<text x="${(x1 + x2) / 2}" y="${y - 6}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${palette.ink}">${esc(plain(m.schema))}<title>${esc(m.perf)} · ${esc(m.schema)}</title></text>`;
       svg += `<line x1="${x1}" y1="${y}" x2="${endX}" y2="${y}" stroke="${color}" stroke-width="2" ${m.status ? 'stroke-dasharray="4 3"' : ""}/>`;
       if (m.status === 1) svg += `<path d="M${endX - 4} ${y - 4} l8 8 M${endX + 4} ${y - 4} l-8 8" stroke="${palette.red}" stroke-width="2"/>`;
       else svg += `<path d="M${endX} ${y} l${-dir * 7} -4 v8 z" fill="${color}"/>`;
@@ -1557,10 +1628,26 @@ const DATA = /*__REPLAY_DATA__*/null;
     anyMessages && ['<i style="color:var(--red);font-style:normal;font-weight:700">✕</i>', "Mensagem perdida na rede ou não entregue"],
   ].filter(Boolean);
   document.getElementById("legend").innerHTML = legend.map(([icon, text]) => `<div>${icon}<span>${text}</span></div>`).join("");
+  const keyItems = [
+    anyVehicles && ['<i style="width:8px;height:8px;border-radius:50%;background:var(--car)"></i>', "carro"],
+    RUNS.some(r => r.veh.some(v => v.agent)) && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--vehicle)"></i>', "carro ligado (agente)"],
+    ['<i style="width:4px;height:12px;background:var(--green)"></i><i style="width:4px;height:12px;background:var(--red)"></i>', "semáforo"],
+    RUNS.some(r => r.incidents.length) && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--incident)"></i>', "acidente"],
+    Object.keys(S.units).length && ['<i style="width:11px;height:11px;border-radius:3px;background:var(--tow)"></i>', "reboque"],
+    RUNS.some(r => r.emergencies.length) && ['<i style="width:9px;height:9px;transform:rotate(45deg);background:var(--emergency)"></i>', "ambulância"],
+    RUNS.some(r => r.corridors.length) && ['<i style="width:11px;height:11px;border-radius:3px;border:2px solid var(--corridor)"></i>', "corredor verde"],
+    anyMessages && ['<i style="width:18px;height:3px;background:var(--vehicle)"></i>', "mensagem entre agentes"],
+    ['', '<a href="#legend" style="color:var(--accent)">legenda completa</a>'],
+  ].filter(Boolean);
+  document.getElementById("keystrip").innerHTML = keyItems.map(([icon, text]) => `<span>${icon}${text}</span>`).join("");
 
   // ---------- draw ----------
   let raf = null;
   function drawAll(force) {
+    if (follow && !camAnim) {
+      const p = followPoint();
+      if (p) { view.cx += (p[0] - view.cx) * 0.25; view.cy += (p[1] - view.cy) * 0.25; }
+    }
     scrub.value = Math.round(t);
     document.getElementById("clock").innerHTML = `${fmt(t)} <small>/ ${fmt(DURATION)}${t < S.warmup_s ? " · aquecimento" : ""}</small>`;
     RUNS.forEach(run => { drawMap(run); updateStats(run); });
@@ -1568,10 +1655,202 @@ const DATA = /*__REPLAY_DATA__*/null;
     renderSide(force === true && sideTab !== "events");
   }
   window.addEventListener("resize", () => { if (raf) cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawAll(true)); });
-  const firstNotable = Math.min(...RUNS.flatMap(r => [...r.incidents.map(i => i.start), ...r.emergencies.map(e => e.depart)]), Infinity);
-  t = Number.isFinite(firstNotable) ? Math.max(0, firstNotable - 60) : S.warmup_s;
-  showTab("events");
-  drawAll(true);
+  // ---------- guided tour ----------
+  // The run with agents tells the story; the other one is the comparison.
+  const SYS = RUNS.find(r => r.msgs.length || r.periodic.length) || RUNS[RUNS.length - 1];
+  const REF = RUNS.find(r => r !== SYS) || null;
+  const sideOf = run => RUNS.length < 2 ? "" : run.k === 0 ? "à esquerda" : "à direita";
+  const linkMid = id => { const l = linkById[id], a = nodePos(l.source), b = nodePos(l.target); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  const ALL = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const ctrlOf = node => ({ kind: "agent", name: `ctrl_${node.toLowerCase()}` });
+
+  function buildTour() {
+    const steps = [];
+    const add = step => steps.push(step);
+    const who = REF
+      ? `${cap(sideOf(REF))}, <b>${esc(REF.label)}</b>; ${sideOf(SYS)}, <b>${esc(SYS.label)}</b>. As duas cidades recebem exatamente os mesmos carros, à mesma hora, por isso a diferença vem só do controlo.`
+      : `<b>${esc(SYS.label)}</b>.`;
+    add({ t: Math.min(S.warmup_s, DURATION), title: "O que estás a ver", view: ALL,
+      text: `${esc(S.description)} ${who} ${anyVehicles ? "Cada ponto é um carro." : ""} A cor da estrada diz quão cheia está, de verde (vazia) a vermelho (cheia), e o traço no fim de cada estrada é o semáforo.` });
+
+    const inc = SYS.incidents[0] || (REF && REF.incidents[0]);
+    if (inc) {
+      const node = linkById[inc.link].target, mid = linkMid(inc.link);
+      const near = { scale: 2.6, cx: mid[0], cy: mid[1] };
+      add({ t: inc.start, title: "Um acidente bloqueia a estrada", view: near,
+        text: `Às ${fmt(inc.start)} um acidente fecha a via ${arrow(inc.link)}. O círculo vermelho pisca enquanto ninguém sabe dele. Os carros que querem passar começam a fazer fila.` });
+      const rep = SYS.reports.find(r => r.t >= inc.start && r.node === node && !r.lost);
+      const conf = SYS.confirmations.find(c => c.real && c.link === inc.link);
+      if (rep) add({ t: Math.max(inc.start + 1, rep.t - 1), title: "Os carros dão o alarme", view: near, select: ctrlOf(node), tab: "messages",
+        text: `Os carros ligados (a azul) que ficam presos na fila avisam o controlador do cruzamento ${node}: é a linha que vai do carro ao cruzamento. Os sensores da estrada também podem avisar. Um relato sozinho não chega, porque pode ser um engano.` });
+      if (conf) {
+        const call = REF && (REF.calls || []).find(c => c.link === inc.link);
+        add({ t: conf.t, title: "O controlador confirma o acidente", view: near, select: ctrlOf(node), tab: "agent",
+          text: `Com ${conf.persistent ? "a paragem a persistir" : `${conf.sources.length} relatos de fontes diferentes`}, o controlador de ${node} confirma o acidente às ${fmt(conf.t)}, ${num(conf.t - inc.start)} s depois de acontecer.${call ? ` ${cap(sideOf(REF))}, sem agentes, só se sabe pela chamada telefónica, às ${fmt(call.t)}.` : ""}` });
+        const cnp = Object.entries(SYS.threads).find(([, ms]) => ms.some(m => m.schema === "CallForProposals") && ms[0].t >= conf.t);
+        if (cnp) {
+          const [thread, ms] = cnp;
+          const name = i => prettyAgent(SYS.agentNames[i]);
+          const offers = ms.filter(m => m.schema === "Proposal").map(m => `${name(m.s)} promete chegar em ${m.content && m.content.eta_s != null ? num(m.content.eta_s) : "?"} s`);
+          const won = ms.find(m => m.schema === "ProposalAccepted");
+          add({ t: ms[0].t, title: "Um concurso para o reboque (Contract Net)", view: { scale: 1.4, cx: mid[0], cy: mid[1] }, thread: { k: SYS.k, thread }, tab: "conversation",
+            text: `Não há despachante central: é o próprio controlador que pede propostas aos reboques. ${offers.join("; ")}.${won ? ` Ganha ${name(won.r)}, o que chega primeiro.` : ""} O diagrama ao lado mostra a conversa, mensagem a mensagem.` });
+        }
+      }
+      const trip = SYS.units.find(u => u.route[u.route.length - 1] === inc.link);
+      if (trip) add({ t: trip.depart, title: "O reboque vai a caminho", view: { scale: 2 }, follow: { kind: "unit", id: trip.unit }, select: { kind: "agent", name: `unit_${trip.unit}` }, tab: "agent",
+        text: `${trip.unit} (o quadrado laranja) chega ao local em ${num(trip.arrive - trip.depart)} s. Depois precisa de ${num(inc.work_s)} s para desimpedir a via.` });
+      const sysInc = SYS.incidents.find(i => i.link === inc.link), refInc = REF && REF.incidents.find(i => i.link === inc.link);
+      if (sysInc && sysInc.cleared != null) add({ t: sysInc.cleared, title: "A estrada reabre", view: ALL,
+        text: `${REF ? cap(sideOf(SYS)) + ", a" : "A"} via fica livre às ${fmt(sysInc.cleared)}, ${fmt(sysInc.cleared - inc.start)} min depois do acidente.${refInc && refInc.cleared != null && refInc.cleared > sysInc.cleared ? ` ${cap(sideOf(REF))}, só às ${fmt(refInc.cleared)}: a fila continua a crescer durante mais ${fmt(refInc.cleared - sysInc.cleared)} min.` : ""}` });
+    }
+    const falseAlarm = SYS.confirmations.find(c => !c.real);
+    if (falseAlarm) {
+      const mid = linkMid(falseAlarm.link), l = linkById[falseAlarm.link];
+      add({ t: falseAlarm.t, title: "Um falso alarme", view: { scale: 2.4, cx: mid[0], cy: mid[1] }, select: { kind: "agent", name: `sens_${l.source}_${l.target}`.toLowerCase() }, tab: "agent",
+        text: `O sensor avariado em ${arrow(falseAlarm.link)} insiste numa paragem que não existe, e o controlador acaba por confirmar. O reboque não encontra nada, e o controlador desfaz o alarme. A partir daí, a reputação do sensor cai para metade e ele deixa de confirmar incidentes sozinho.` });
+    }
+    const amb = SYS.emergencies.find(e => SYS.corridors.some(c => c.vehicle === e.id && c.kind === "granted"))
+      || SYS.emergencies[0];
+    if (amb) {
+      const refAmb = REF && REF.emergencyById[amb.id];
+      const withCorridor = SYS.corridors.some(c => c.vehicle === amb.id && c.kind === "granted");
+      add({ t: amb.depart, title: withCorridor ? "Uma ambulância pede caminho" : "Uma ambulância atravessa a cidade", view: { scale: 2.2 }, follow: { kind: "emergency", id: amb.id }, select: { kind: "agent", name: `emerg_${amb.id}` }, tab: "agent",
+        text: withCorridor
+          ? `A ambulância ${amb.id} vai de ${amb.origin} para ${amb.destination}. Antes de cada cruzamento, pede um corredor verde ao controlador; a moldura rosa marca os cruzamentos que o concederam, e o semáforo fica verde a tempo. Chega com ${num(amb.delay)} s de atraso.${refAmb && refAmb.delay != null ? ` ${cap(sideOf(REF))} não há corredor: a mesma ambulância espera nos vermelhos e chega com ${num(refAmb.delay)} s de atraso.` : ""}`
+          : `A ambulância ${amb.id} vai de ${amb.origin} para ${amb.destination}. Sem corredor, espera nos vermelhos até 15 s antes de atravessar com cuidado.` });
+    }
+    // How the signals decide, at the busiest moment of the comparison run.
+    const peakRun = REF || SYS;
+    const peakIdx = peakRun.totalQueue.reduce((best, q, i) => q > peakRun.totalQueue[best] ? i : best, 0);
+    const peakT = peakRun.frames.t[peakIdx];
+    if (peakT > S.warmup_s) {
+      const sysQ = SYS.totalQueue[clamp(lastAtOrBefore(SYS.frames.t, peakT), 0, SYS.frames.t.length - 1)];
+      add({ t: peakT, title: "O pico do trânsito", view: ALL,
+        text: REF
+          ? `Às ${fmt(peakT)} há ${num(peakRun.totalQueue[peakIdx])} carros parados em fila ${sideOf(REF)} e ${num(sysQ)} ${sideOf(SYS)}. Repara nas estradas a laranja e vermelho: são as que estão quase cheias.`
+          : `Às ${fmt(peakT)} há ${num(sysQ)} carros parados em fila. As estradas a laranja e vermelho estão quase cheias.` });
+      if (SYS.periodic.length) {
+        const fr = frameAt(SYS, peakT);
+        const busiest = intersections.reduce((best, node) => {
+          const q = (inLinks[node] || []).reduce((a, l) => a + linkValue(SYS, "queue", l.index, fr), 0);
+          return q > best[1] ? [node, q] : best;
+        }, [intersections[0], -1])[0];
+        const p = nodePos(busiest);
+        add({ t: peakT + 1, title: "Como um semáforo decide", view: { scale: 2.6, cx: p[0], cy: p[1] }, select: ctrlOf(busiest), tab: "agent", layers: { periodic: true },
+          text: `O controlador de ${busiest} recebe a cada segundo as leituras dos quatro sensores das suas entradas (pontos verdes) e o estado dos quatro vizinhos (pontos lilás). Dá verde à direção com mais pressão: muitos carros à espera e espaço para onde vão. Ao lado vês as filas que ele está a ver.${REF ? ` ${cap(sideOf(REF))}, o semáforo segue um plano fixo, haja ou não carros.` : ""}` });
+      }
+    }
+    const reroute = SYS.reroutes[0];
+    if (reroute) {
+      const [rt, link, extra, id] = reroute;
+      add({ t: Math.max(0, rt - 4), title: "Um desvio sugerido", view: { scale: 2.6 }, follow: { kind: "vehicle", id }, select: { kind: "vehicle", id }, tab: "agent",
+        text: `O controlador de ${linkById[link].target} sabe pelos vizinhos que uma das suas saídas está cheia ou bloqueada, e sugere aos carros ligados que se aproximam que a evitem. O carro ${id} aceita e muda de rota (passa a ciano), com mais ${extra} vias de caminho. Ninguém o obriga: cada condutor decide.` });
+    }
+    const fail = SYS.failureSpans[0];
+    if (fail) {
+      const p = nodePos(fail.node);
+      add({ t: fail.from, title: "Um controlador avaria", view: { scale: 2.2, cx: p[0], cy: p[1] }, select: ctrlOf(fail.node), tab: "agent",
+        text: `O controlador de ${fail.node} avaria durante ${fmt(fail.to - fail.from)} min. O semáforo não se apaga: segue o plano afinado. Os vizinhos deixam de receber o seu estado e este cruzamento deixa de sugerir desvios.${REF ? ` Para a comparação ser justa, o mesmo cruzamento segue o mesmo plano ${sideOf(REF)}.` : ""}` });
+    }
+    steps.sort((a, b) => a.t - b.t);
+    add({ t: DURATION, title: "Resultado", view: ALL, text: resultText(), tab: "events" });
+    return steps;
+  }
+  function resultText() {
+    const ms = SYS.metrics || {}, mr = REF ? REF.metrics || {} : null;
+    const parts = [];
+    if (mr && mr.mean_delay_s != null && ms.mean_delay_s != null) {
+      const diff = (1 - ms.mean_delay_s / mr.mean_delay_s) * 100;
+      parts.push(`Cada carro perdeu em média <b>${num(mr.mean_delay_s)} s</b> com ${esc(REF.label.toLowerCase())} e <b>${num(ms.mean_delay_s)} s</b> com ${esc(SYS.label.toLowerCase())}${diff > 0 ? `: ${num(diff)}% menos` : ""}.`);
+    } else if (ms.mean_delay_s != null) parts.push(`Cada carro perdeu em média <b>${num(ms.mean_delay_s)} s</b>.`);
+    if (ms.mean_detection_s != null) parts.push(`O acidente foi confirmado ${num(ms.mean_detection_s)} s depois de acontecer${REF && REF.calls && REF.calls.length ? `, contra ${num(REF.calls[0].t - REF.incidents[0].start)} s pela chamada telefónica` : ""}.`);
+    if (ms.mean_emergency_delay_s != null) parts.push(`As ambulâncias chegaram com ${num(ms.mean_emergency_delay_s, 1)} s de atraso em média${mr && mr.mean_emergency_delay_s != null ? `, contra ${num(mr.mean_emergency_delay_s, 1)} s` : ""}.`);
+    if (ms.messages_per_vehicle) parts.push(`O custo da coordenação foi de ${num(ms.messages_per_vehicle)} mensagens por carro.`);
+    return parts.join(" ") + " Podes agora explorar sozinho: clica num agente, recua no tempo ou abre as conversas ao lado.";
+  }
+
+  const tour = buildTour();
+  const tourEl = document.getElementById("tour");
+  const speedFor = gap => SPEEDS.reduce((best, s) => Math.abs(Math.log(s * 14 / gap)) < Math.abs(Math.log(best * 14 / gap)) ? s : best, SPEEDS[0]);
+  function followPoint() {
+    if (!follow) return null;
+    for (const run of [SYS, ...RUNS.filter(r => r !== SYS)]) {
+      if (follow.kind === "emergency") {
+        const e = run.emergencyById[follow.id], p = e && pointAt(e.points, t);
+        if (p) return p;
+      } else if (follow.kind === "unit") {
+        const { pos, state } = unitAt(run, follow.id, t);
+        if (pos && state !== "na base") return pos;
+      } else if (follow.kind === "vehicle") {
+        const v = run.vehById.get(follow.id);
+        if (v && t >= v.start && t < v.finish) {
+          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / FF, 0, 1);
+          const a = nodePos(l.source), b = nodePos(l.target);
+          return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)];
+        }
+      }
+    }
+    return null;
+  }
+  function animateView(target) {
+    const from = { ...view }, start = performance.now();
+    if (camAnim) cancelAnimationFrame(camAnim);
+    const step = now => {
+      const f = Math.min(1, (now - start) / 800), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+      view.scale = lerp(from.scale, target.scale, e); view.cx = lerp(from.cx, target.cx, e); view.cy = lerp(from.cy, target.cy, e);
+      camAnim = f < 1 ? requestAnimationFrame(step) : null;
+      if (!playing) drawAll();
+    };
+    camAnim = requestAnimationFrame(step);
+  }
+  function goToStep(i, autoplay = true) {
+    tourIndex = clamp(i, 0, tour.length - 1);
+    const st = tour[tourIndex], next = tour[tourIndex + 1];
+    setPlaying(false);
+    t = st.t;
+    atNext = false;
+    selection = st.select || null;
+    selectedThread = st.thread || null;
+    follow = st.follow || null;
+    setLayer("periodic", Boolean(st.layers && st.layers.periodic) && anyMessages);
+    const target = { ...view, ...(st.view || {}) };
+    const p = followPoint();
+    if (p) { target.cx = p[0]; target.cy = p[1]; }
+    animateView(target);
+    showTab(st.tab || "events");
+    renderTour();
+    if (next) setSpeed(speedFor(Math.max(1, next.t - st.t)));
+    drawAll(true);
+    if (autoplay && next) setPlaying(true);
+  }
+  function renderTour() {
+    tourBtn.style.display = tourOn ? "none" : "";
+    tourEl.style.display = tourOn ? "" : "none";
+    if (!tourOn) return;
+    const st = tour[tourIndex], last = tourIndex === tour.length - 1;
+    tourEl.innerHTML = `<div class="tour-top"><span class="pill">Visita guiada · ${tourIndex + 1} de ${tour.length}</span><span>${fmt(st.t)}</span><button class="link" id="tourClose">Explorar sozinho ✕</button></div>
+      <h3 class="tour-title">${st.title}</h3><p class="tour-text">${st.text}</p>
+      <div class="tour-nav">
+        <button id="tourPrev" ${tourIndex ? "" : "disabled"}>◀ Anterior</button>
+        <div class="tour-dots">${tour.map((s, i) => `<button class="tdot ${i === tourIndex ? "on" : i < tourIndex ? "seen" : ""}" data-i="${i}" title="${esc(s.title)}" aria-label="${esc(s.title)}"></button>`).join("")}</div>
+        <button id="tourReplay" title="Ver este momento outra vez">↺ Repetir</button>
+        <button id="tourNext" class="primary ${atNext || tourIndex === 0 ? "ready" : ""}" ${last ? "disabled" : ""}>${tourIndex === 0 ? "Começar ▶" : "Seguinte ▶"}</button>
+      </div>`;
+    tourEl.querySelector("#tourClose").onclick = () => { tourOn = false; follow = null; renderTour(); };
+    tourEl.querySelector("#tourPrev").onclick = () => goToStep(tourIndex - 1);
+    tourEl.querySelector("#tourNext").onclick = () => goToStep(tourIndex + 1);
+    tourEl.querySelector("#tourReplay").onclick = () => goToStep(tourIndex);
+    tourEl.querySelectorAll(".tdot").forEach(b => b.onclick = () => goToStep(+b.dataset.i));
+  }
+  tourBtn.onclick = () => { tourOn = true; goToStep(tourIndex, false); };
+
+  if (tour.length > 1) { tourOn = true; goToStep(0, false); }
+  else {
+    t = S.warmup_s;
+    showTab("events");
+    drawAll(true);
+  }
 })();
 </script>
 </body>

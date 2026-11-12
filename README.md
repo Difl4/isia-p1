@@ -132,6 +132,8 @@ No mapa aparecem:
 - o incidente, a piscar enquanto ninguém sabe dele, os falsos alarmes e o reboque a caminho;
 - as ambulâncias, os cruzamentos com corredor concedido e os controladores avariados.
 
+A página abre numa **visita guiada**, que conta a corrida em passos: o acidente, os relatos, a confirmação, o concurso do reboque, a ambulância com corredor, os desvios, as avarias e o resultado. Cada passo leva o mapa ao sítio certo, segue a ambulância ou o carro de que fala, e para quando chega ao passo seguinte. Os passos saem do registo, por isso mudam com o cenário. "Explorar sozinho" fecha a visita.
+
 A roda do rato aproxima, arrastar move o mapa e clicar num agente seleciona-o. O painel ao lado tem quatro separadores:
 
 - **Acontecimentos:** a lista do que aconteceu; clicar salta para esse instante.
