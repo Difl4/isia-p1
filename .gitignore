@@ -14,6 +14,7 @@ server.db*
 # Ficheiros gerados
 docs/api/
 results/
+demo/
 
 # Sistema e editores
 .DS_Store

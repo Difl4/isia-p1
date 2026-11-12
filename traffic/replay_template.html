@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprodução de tráfego</title>
+<style>
+:root {
+  --bg: #f6f5f1;
+  --panel: #ffffff;
+  --ink: #1d1f24;
+  --muted: #6a6f7a;
+  --line: #e2e0d9;
+  --road: #d9d6cd;
+  --node: #f0eee8;
+  --node-edge: #b9b5aa;
+  --zone: rgba(120, 110, 220, 0.08);
+  --accent: #2f5bd3;
+  --run-a: #c4561b;
+  --run-b: #2f5bd3;
+  --green: #1f9d55;
+  --red: #d33a2c;
+  --amber: #e2a400;
+  --incident: #d33a2c;
+  --false: #8a8f99;
+  --tow: #e07b00;
+  --emergency: #b4219b;
+  --corridor: #b4219b;
+  --reroute: #0b9bb5;
+  --sensor: #0b9bb5;
+  --vehicle: #2f5bd3;
+  --call: #e07b00;
+  --failed: #6a6f7a;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --panel: #1e2126; --ink: #eceae4; --muted: #9ba0aa; --line: #2e3238;
+    --road: #3a3e45; --node: #262a30; --node-edge: #50555e; --zone: rgba(150, 140, 255, 0.10);
+    --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
+    --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
+    --corridor: #f257d6; --reroute: #34d0ea; --sensor: #34d0ea; --vehicle: #7b9cff; --call: #ff9d2e;
+    --failed: #9ba0aa; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171b; --panel: #1e2126; --ink: #eceae4; --muted: #9ba0aa; --line: #2e3238;
+  --road: #3a3e45; --node: #262a30; --node-edge: #50555e; --zone: rgba(150, 140, 255, 0.10);
+  --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
+  --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
+  --corridor: #f257d6; --reroute: #34d0ea; --sensor: #34d0ea; --vehicle: #7b9cff; --call: #ff9d2e;
+  --failed: #9ba0aa; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px 16px 120px; }
+header { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -0.01em; }
+.sub { color: var(--muted); max-width: 820px; }
+.tools { display: flex; gap: 8px; }
+button, select {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.maps { display: grid; gap: 14px; grid-template-columns: repeat(var(--runs, 1), minmax(0, 1fr)); }
+@media (max-width: 900px) { .maps { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.run { padding: 12px 12px 8px; min-width: 0; }
+.run h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.stat { background: var(--bg); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat span { color: var(--muted); font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map { position: relative; width: 100%; aspect-ratio: 1 / 1; }
+.map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); font-size: 12px;
+  padding: 5px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); display: none; z-index: 2;
+}
+.below { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+@media (max-width: 900px) { .below { grid-template-columns: 1fr; } }
+.pane { padding: 12px; min-width: 0; }
+.pane h3 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs button { padding: 3px 9px; font-size: 12.5px; border-radius: 999px; }
+.chartkey { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: -2px 0 6px; }
+.chartkey span { display: inline-flex; align-items: center; gap: 6px; }
+#chart { width: 100%; height: 220px; display: block; cursor: crosshair; }
+.events { max-height: 330px; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.events li { display: grid; grid-template-columns: 46px 10px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.events li:hover { background: var(--bg); }
+.events li.future { opacity: .38; }
+.events li.now { background: var(--bg); }
+.events time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.events .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.events .who { color: var(--muted); }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin-top: 14px; padding: 12px; }
+.legend div { display: flex; align-items: center; gap: 8px; }
+.legend i { flex: none; display: inline-block; }
+.ramp { width: 44px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #8fd19e, #f2d14b, #f08a3c, #d33a2c); }
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line);
+  padding: 10px 16px; box-shadow: 0 -4px 14px rgba(0,0,0,.05);
+}
+.bar .in { max-width: 1480px; margin: 0 auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#play { width: 84px; font-weight: 600; }
+#clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 112px; }
+#clock small { color: var(--muted); font-weight: 400; }
+#scrub { flex: 1 1 240px; accent-color: var(--accent); min-width: 160px; }
+.speeds { display: flex; gap: 4px; }
+.speeds button { padding: 4px 8px; font-size: 12.5px; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">Reprodução</h1>
+      <div class="sub" id="subtitle"></div>
+    </div>
+    <div class="tools">
+      <button id="theme" title="Mudar o tema">Tema</button>
+    </div>
+  </header>
+  <div class="maps" id="maps"></div>
+  <div class="below">
+    <div class="card pane">
+      <h3>Ao longo da corrida</h3>
+      <div class="tabs" id="chartTabs"></div>
+      <div class="chartkey" id="chartKey"></div>
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="card pane">
+      <h3>Acontecimentos</h3>
+      <div class="tabs" id="filters"></div>
+      <ul class="events" id="events"></ul>
+    </div>
+  </div>
+  <div class="card legend" id="legend"></div>
+</div>
+<div class="bar">
+  <div class="in">
+    <button id="play">▶ Play</button>
+    <button id="back" title="Recuar 30 s (←)">−30 s</button>
+    <button id="fwd" title="Avançar 30 s (→)">+30 s</button>
+    <div id="clock">0:00</div>
+    <input id="scrub" type="range" min="0" max="100" step="1" value="0" aria-label="Tempo simulado">
+    <div class="speeds" id="speeds"></div>
+  </div>
+</div>
+<script>
+const DATA = /*__REPLAY_DATA__*/null;
+
+(() => {
+  if (!DATA) {
+    document.getElementById("maps").innerHTML = '<div class="card empty">Sem dados. Gera esta página com <code>python -m traffic.replay</code>.</div>';
+    return;
+  }
+  const S = DATA.scenario, N = DATA.network, RUNS = DATA.runs;
+  const RUN_COLORS = ["--run-a", "--run-b"];
+  const SPEEDS = [1, 5, 10, 30, 60];
+  const STEP = S.snapshot_every_s;
+  const DURATION = S.duration_s;
+
+  // ---------- theme ----------
+  const root = document.documentElement;
+  let palette = {};
+  const readPalette = () => {
+    const cs = getComputedStyle(root);
+    const names = ["bg", "panel", "ink", "muted", "line", "road", "node", "node-edge", "zone", "green", "red", "amber",
+      "incident", "false", "tow", "emergency", "corridor", "reroute", "sensor", "vehicle", "call", "failed", "run-a", "run-b"];
+    palette = Object.fromEntries(names.map(n => [n, cs.getPropertyValue("--" + n).trim()]));
+  };
+  const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.getElementById("theme").onclick = () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("replay-theme", root.dataset.theme); } catch (e) {}
+    readPalette(); drawAll(true);
+  };
+  try { const saved = localStorage.getItem("replay-theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readPalette(); drawAll(true); });
+  readPalette();
+
+  // ---------- helpers ----------
+  const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const num = (v, d = 0) => v == null || Number.isNaN(v) ? "—" : v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d });
+  const arrow = id => id.replace(">", " → ");
+  const lerp = (a, b, f) => a + (b - a) * f;
+  // Upper bound: last index with arr[i] <= t, or -1.
+  const lastAtOrBefore = (arr, t, key = x => x) => {
+    let lo = 0, hi = arr.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (key(arr[mid]) <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans;
+  };
+  const occColor = r => {
+    // green → yellow → orange → red, by how full the link is.
+    const stops = [[0, [143, 209, 158]], [0.35, [242, 209, 75]], [0.7, [240, 138, 60]], [1, [211, 58, 44]]];
+    r = Math.min(1, Math.max(0, r));
+    for (let i = 1; i < stops.length; i++) {
+      if (r <= stops[i][0]) {
+        const [p0, c0] = stops[i - 1], [p1, c1] = stops[i], f = (r - p0) / (p1 - p0);
+        return `rgb(${c0.map((c, k) => Math.round(lerp(c, c1[k], f))).join(",")})`;
+      }
+    }
+    return "rgb(211,58,44)";
+  };
+
+  // ---------- geometry ----------
+  const linkIds = N.links.map(l => l[0]);
+  const links = N.links.map(([id, source, target, axis], index) => ({ id, source, target, axis, index }));
+  const linkById = Object.fromEntries(links.map(l => [l.id, l]));
+  const inLinks = {};
+  links.forEach(l => (inLinks[l.target] ||= []).push(l));
+  const nodePos = node => {
+    let m = node.match(/^I_(\d+)_(\d+)$/);
+    if (m) return [+m[2], +m[1]];
+    m = node.match(/^T_(north|south|west|east)_(\d+)$/);
+    const i = +m[2], e = 0.78;
+    return { north: [i, -e], south: [i, N.rows - 1 + e], west: [-e, i], east: [N.cols - 1 + e, i] }[m[1]];
+  };
+  const isTerminal = node => node.startsWith("T_");
+
+  // ---------- per-run derived data ----------
+  RUNS.forEach((run, k) => {
+    run.color = RUN_COLORS[k];
+    run.phaseTimes = {};
+    for (const [node, changes] of Object.entries(run.phases)) run.phaseTimes[node] = changes.map(c => c[0]);
+    // Emergency waypoints: [t, x, y]; a wait at a red light holds the vehicle at the stop line.
+    run.emergencies.forEach(e => {
+      const pts = [[e.depart, ...nodePos(e.origin)]];
+      for (const [t, node, waited] of e.crossings) {
+        const p = nodePos(node);
+        if (waited > 0) pts.push([t - waited, ...p]);
+        pts.push([t, ...p]);
+      }
+      if (e.finish != null) pts.push([e.finish, ...nodePos(e.destination)]);
+      e.points = pts;
+    });
+    // Corridors held at a node: from granted to done, failed or cancelled.
+    run.corridorSpans = [];
+    const open = {};
+    for (const c of run.corridors) {
+      const key = c.node + "|" + c.vehicle;
+      if (c.kind === "granted") open[key] = { node: c.node, vehicle: c.vehicle, from: c.t, to: null };
+      else if (open[key]) { open[key].to = c.t; run.corridorSpans.push(open[key]); delete open[key]; }
+    }
+    Object.values(open).forEach(s => { s.to = DURATION; run.corridorSpans.push(s); });
+    // Failure spans.
+    run.failureSpans = [];
+    const down = {};
+    for (const [t, node, failed] of run.failures) {
+      if (failed) down[node] = t;
+      else if (down[node] != null) { run.failureSpans.push({ node, from: down[node], to: t }); delete down[node]; }
+    }
+    Object.entries(down).forEach(([node, from]) => run.failureSpans.push({ node, from, to: DURATION }));
+    // Confirmations, with their outcome.
+    const outcome = Object.fromEntries(run.resolutions.map(r => [r.id, r]));
+    run.confirmations.forEach(c => { const r = outcome[c.id]; c.resolvedAt = r ? r.t : null; c.real = r ? r.real : run.incidents.some(i => i.link === c.link); });
+    run.totalQueue = run.frames.queue.map(q => q.reduce((a, b) => a + b, 0));
+    run.msgRate = (() => {
+      const groups = Object.values(run.messages.groups);
+      if (!groups.length) return [];
+      return groups[0].map((_, b) => groups.reduce((a, g) => a + (g[b] || 0), 0) / run.messages.bucket_s);
+    })();
+    run.events = buildEvents(run);
+  });
+
+  function buildEvents(run) {
+    const ev = [];
+    const add = (t, cat, text, who) => ev.push({ t, cat, text, who });
+    run.incidents.forEach(i => {
+      add(i.start, "incident", `Bloqueio em ${arrow(i.link)}`, "ambiente");
+      if (i.cleared != null) add(i.cleared, "incident", `Via ${arrow(i.link)} desimpedida, ${fmt(i.cleared - i.start)} min depois`, "ambiente");
+    });
+    (run.calls || []).forEach(c => add(c.t, "incident", `Chamada telefónica: o despachante central é avisado`, "referência"));
+    run.reports.forEach(r => {
+      const src = { sensor: "sensor", vehicle: "veículo ligado", call: "chamada telefónica" }[r.source];
+      add(r.t, "report", `Relato de ${src} (${r.sender}) a ${r.node}${r.lost ? " — perdido" : ""}`, r.source);
+    });
+    run.confirmations.forEach(c => {
+      const why = c.persistent ? "paragem persistente" : `${c.sources.length} fontes`;
+      add(c.t, "incident", `${c.node} confirma incidente em ${arrow(c.link)} (${why})${c.real ? "" : " — falso alarme"}`, "controlador");
+      if (!c.real && c.resolvedAt != null) add(c.resolvedAt, "incident", `${c.node} desfaz o falso alarme em ${arrow(c.link)}`, "controlador");
+    });
+    run.dispatches.forEach(d => add(d.t, "incident", `Contract Net: ${d.unit} ganha o contrato`, "controlador"));
+    run.units.forEach(u => {
+      add(u.depart, "incident", `${u.unit} parte para ${arrow(u.route[u.route.length - 1])}`, "unidade");
+      add(u.arrive, "incident", `${u.unit} chega ao local`, "unidade");
+    });
+    run.emergencies.forEach(e => {
+      add(e.depart, "emergency", `${e.id} parte de ${e.origin} para ${e.destination}`, "emergência");
+      if (e.finish != null) add(e.finish, "emergency", `${e.id} chega, com ${num(e.delay)} s de atraso`, "emergência");
+      e.crossings.filter(c => c[3]).forEach(c => add(c[0], "emergency", `${e.id} atravessa ${c[1]} no vermelho, depois de esperar ${c[2]} s`, "emergência"));
+    });
+    run.corridors.forEach(c => {
+      if (c.kind === "granted") add(c.t, "corridor", `${c.node} concede corredor a ${c.vehicle}`, "controlador");
+      else if (c.kind === "refused") add(c.t, "corridor", `${c.node} recusa corredor a ${c.vehicle}${c.reason ? ": " + c.reason : ""}`, "controlador");
+      else if (c.kind === "failed") add(c.t, "corridor", `Corredor de ${c.vehicle} em ${c.node} falhou`, "controlador");
+    });
+    run.reroutes.forEach(([t, link, extra]) => add(t, "route", `Veículo evita ${arrow(link)} (+${extra} vias)`, "veículo"));
+    run.failures.forEach(([t, node, failed]) => add(t, "failure", failed ? `Controlador de ${node} avaria; o semáforo segue o plano afinado` : `Controlador de ${node} volta, sem memória`, "ambiente"));
+    ev.sort((a, b) => a.t - b.t);
+    return ev;
+  }
+
+  // ---------- layout ----------
+  document.getElementById("title").textContent = `Reprodução: ${S.name}`;
+  document.getElementById("subtitle").textContent =
+    `${S.description} Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
+  const mapsEl = document.getElementById("maps");
+  mapsEl.style.setProperty("--runs", RUNS.length);
+  const STAT_DEFS = [
+    ["active", "Veículos na rede"],
+    ["queue", "Em fila"],
+    ["finished", "Terminados"],
+    ["delay", "Atraso médio"],
+    ["msgs", "Mensagens/s"],
+  ];
+  RUNS.forEach((run, k) => {
+    const el = document.createElement("section");
+    el.className = "card run";
+    el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${run.label}</h2>
+      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
+      <div class="map"><canvas></canvas><div class="tip"></div></div>`;
+    mapsEl.appendChild(el);
+    run.el = el;
+    run.canvas = el.querySelector("canvas");
+    run.tip = el.querySelector(".tip");
+    run.statEls = Object.fromEntries([...el.querySelectorAll("[data-k]")].map(b => [b.dataset.k, b]));
+    attachHover(run);
+  });
+
+  // ---------- state ----------
+  let t = 0, playing = false, speed = 10, last = null;
+  const scrub = document.getElementById("scrub");
+  scrub.max = DURATION;
+  const playBtn = document.getElementById("play");
+  const setPlaying = p => { playing = p; playBtn.textContent = p ? "❚❚ Pausa" : "▶ Play"; last = null; if (p) requestAnimationFrame(tick); };
+  playBtn.onclick = () => { if (!playing && t >= DURATION) t = 0; setPlaying(!playing); };
+  const seek = v => { t = Math.max(0, Math.min(DURATION, v)); drawAll(); };
+  document.getElementById("back").onclick = () => seek(t - 30);
+  document.getElementById("fwd").onclick = () => seek(t + 30);
+  scrub.oninput = () => seek(+scrub.value);
+  const speedsEl = document.getElementById("speeds");
+  SPEEDS.forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = s + "×";
+    b.onclick = () => { speed = s; [...speedsEl.children].forEach(c => c.classList.toggle("on", c === b)); };
+    if (s === speed) b.classList.add("on");
+    speedsEl.appendChild(b);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+    if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+    else if (e.code === "ArrowLeft") { e.preventDefault(); seek(t - 30); }
+    else if (e.code === "ArrowRight") { e.preventDefault(); seek(t + 30); }
+  });
+  function tick(now) {
+    if (!playing) return;
+    if (last != null) {
+      t += (now - last) / 1000 * speed;
+      if (t >= DURATION) { t = DURATION; setPlaying(false); }
+    }
+    last = now;
+    drawAll();
+    if (playing) requestAnimationFrame(tick);
+  }
+
+  // ---------- values at time t ----------
+  function frameAt(run, time) {
+    const f = run.frames;
+    const i = Math.max(0, Math.min(f.t.length - 1, lastAtOrBefore(f.t, time)));
+    const j = Math.min(f.t.length - 1, i + 1);
+    const span = f.t[j] - f.t[i];
+    const w = span > 0 ? Math.min(1, Math.max(0, (time - f.t[i]) / span)) : 0;
+    return { i, j, w };
+  }
+  const linkValue = (run, key, idx, fr) => lerp(run.frames[key][fr.i][idx], run.frames[key][fr.j][idx], fr.w);
+  function phaseAt(run, node, time) {
+    const changes = run.phases[node];
+    if (!changes) return undefined;
+    const i = lastAtOrBefore(run.phaseTimes[node], time);
+    return i >= 0 ? changes[i][1] : null;
+  }
+  function pointAt(points, time) {
+    if (!points.length || time < points[0][0]) return null;
+    const lastP = points[points.length - 1];
+    if (time > lastP[0]) return null;
+    const i = Math.max(0, lastAtOrBefore(points, time, p => p[0]));
+    const a = points[i], b = points[Math.min(points.length - 1, i + 1)];
+    const f = b[0] > a[0] ? (time - a[0]) / (b[0] - a[0]) : 0;
+    return [lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+  }
+  function unitAt(u, time) {
+    if (time < u.depart || time > u.done) return null;
+    const nodes = [linkById[u.route[0]].source, ...u.route.map(id => linkById[id].target)];
+    const pts = nodes.map(nodePos);
+    // The unit stops at the blockage, just before the end of the last link.
+    const lastA = pts[pts.length - 2], lastB = pts[pts.length - 1];
+    pts[pts.length - 1] = [lerp(lastA[0], lastB[0], 0.62), lerp(lastA[1], lastB[1], 0.62)];
+    if (time >= u.arrive) return pts[pts.length - 1];
+    const f = (time - u.depart) / Math.max(1, u.arrive - u.depart) * (pts.length - 1);
+    const i = Math.min(pts.length - 2, Math.floor(f));
+    return [lerp(pts[i][0], pts[i + 1][0], f - i), lerp(pts[i][1], pts[i + 1][1], f - i)];
+  }
+
+  // ---------- map drawing ----------
+  function project(run) {
+    const c = run.canvas, rect = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const W = rect.width, H = rect.height;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const span = Math.max(N.cols, N.rows) - 1 + 2 * 0.95;
+    const u = Math.min(W, H) / span;
+    const ox = (W - (N.cols - 1) * u) / 2, oy = (H - (N.rows - 1) * u) / 2;
+    return { dpr, W, H, u, P: ([x, y]) => [ox + x * u, oy + y * u] };
+  }
+  function linkGeom(geo, l) {
+    const [x1, y1] = geo.P(nodePos(l.source)), [x2, y2] = geo.P(nodePos(l.target));
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const off = geo.u * 0.075, nx = -uy * off, ny = ux * off;
+    const trimS = isTerminal(l.source) ? geo.u * 0.06 : geo.u * 0.17;
+    const trimE = isTerminal(l.target) ? geo.u * 0.06 : geo.u * 0.17;
+    return { ax: x1 + ux * trimS + nx, ay: y1 + uy * trimS + ny, bx: x2 - ux * trimE + nx, by: y2 - uy * trimE + ny, ux, uy, nx, ny };
+  }
+  function drawMap(run) {
+    const geo = project(run), ctx = run.canvas.getContext("2d"), u = geo.u;
+    run.geo = geo;
+    ctx.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+    ctx.clearRect(0, 0, geo.W, geo.H);
+    const fr = frameAt(run, t);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+
+    // Event zone; its label goes on top of the roads, further down.
+    let zoneLabel = null;
+    if (N.zone.length) {
+      const ps = N.zone.map(n => geo.P(nodePos(n)));
+      const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), pad = u * 0.42;
+      ctx.fillStyle = palette.zone;
+      roundRect(ctx, Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad, u * 0.2);
+      ctx.fill();
+      zoneLabel = [Math.min(...xs) - pad + 6, Math.min(...ys) - pad];
+    }
+
+    // Links: colour by how full they are, dark bar for the queue at the stop line.
+    const width = Math.max(3, u * 0.085);
+    ctx.lineCap = "round";
+    for (const l of links) {
+      const g = linkGeom(geo, l);
+      l._g = g;
+      const occ = linkValue(run, "occupancy", l.index, fr), q = linkValue(run, "queue", l.index, fr);
+      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / N.capacity);
+      ctx.lineWidth = width;
+      ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
+      if (q >= 0.5) {
+        const len = Math.hypot(g.bx - g.ax, g.by - g.ay), ql = Math.min(1, q / N.capacity) * len;
+        ctx.strokeStyle = "rgba(20,20,30,0.55)";
+        ctx.lineWidth = width * 0.42;
+        ctx.beginPath(); ctx.moveTo(g.bx, g.by); ctx.lineTo(g.bx - g.ux * ql, g.by - g.uy * ql); ctx.stroke();
+      }
+    }
+
+    // Reroutes: a mark on the link the vehicle avoided, fading over 20 s.
+    for (const [rt, link] of run.reroutes) {
+      if (rt > t || t - rt > 20) continue;
+      const g = linkById[link]._g, a = 1 - (t - rt) / 20;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = palette.reroute; ctx.lineWidth = Math.max(2, u * 0.03);
+      const mx = g.ax + (g.bx - g.ax) * 0.2, my = g.ay + (g.by - g.ay) * 0.2;
+      ctx.beginPath(); ctx.arc(mx + g.nx * 1.6, my + g.ny * 1.6, u * 0.07, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Intersections, with the stop line of each entering link in its signal colour.
+    const box = u * 0.27;
+    const failedNow = new Set(run.failureSpans.filter(s => s.from <= t && t < s.to).map(s => s.node));
+    const failedLabels = [];
+    const corridorNow = new Set(run.corridorSpans.filter(s => s.from <= t && t < s.to).map(s => s.node));
+    for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) {
+      const node = `I_${r}_${c}`, [x, y] = geo.P([c, r]);
+      ctx.fillStyle = palette.node;
+      ctx.strokeStyle = failedNow.has(node) ? palette.failed : palette["node-edge"];
+      ctx.lineWidth = 1;
+      ctx.setLineDash(failedNow.has(node) ? [3, 3] : []);
+      roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      if (corridorNow.has(node)) {
+        ctx.strokeStyle = palette.corridor; ctx.lineWidth = Math.max(2, u * 0.035);
+        ctx.globalAlpha = 0.55 + 0.45 * pulse;
+        roundRect(ctx, x - box / 2 - u * 0.05, y - box / 2 - u * 0.05, box + u * 0.1, box + u * 0.1, u * 0.08); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const phase = phaseAt(run, node, t);
+      for (const l of inLinks[node] || []) {
+        const g = l._g;
+        const col = phase === undefined ? palette.muted : phase === null ? palette.amber : phase === l.axis ? palette.green : palette.red;
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, u * 0.04); ctx.lineCap = "butt";
+        const half = width * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(g.bx - g.uy * half + g.ux * 2, g.by + g.ux * half + g.uy * 2);
+        ctx.lineTo(g.bx + g.uy * half + g.ux * 2, g.by - g.ux * half + g.uy * 2);
+        ctx.stroke();
+        ctx.lineCap = "round";
+      }
+      if (failedNow.has(node)) {
+        ctx.strokeStyle = palette.failed; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x - box * 0.25, y - box * 0.25); ctx.lineTo(x + box * 0.25, y + box * 0.25);
+        ctx.moveTo(x + box * 0.25, y - box * 0.25); ctx.lineTo(x - box * 0.25, y + box * 0.25); ctx.stroke();
+        failedLabels.push([x, y - box / 2 - u * 0.12]);
+      }
+    }
+
+    // Terminals.
+    for (const l of links) for (const node of [l.source, l.target]) {
+      if (!isTerminal(node)) continue;
+      const [x, y] = geo.P(nodePos(node));
+      ctx.fillStyle = palette["node-edge"];
+      ctx.beginPath(); ctx.arc(x, y, Math.max(2, u * 0.035), 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (zoneLabel) tag(ctx, "zona do evento", zoneLabel[0], zoneLabel[1], palette.muted, u);
+    failedLabels.forEach(([x, y]) => tag(ctx, "controlador avariado", x, y, palette.failed, u, "center"));
+
+    // Reports reaching a controller: a ripple for 8 s.
+    for (const rep of run.reports) {
+      if (rep.t > t || t - rep.t > 8 || rep.lost) continue;
+      const [x, y] = geo.P(nodePos(rep.node)), f = (t - rep.t) / 8;
+      ctx.globalAlpha = 1 - f;
+      ctx.strokeStyle = palette[rep.source] || palette.sensor; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, box * 0.6 + f * u * 0.35, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Incidents.
+    for (const inc of run.incidents) {
+      if (t < inc.start || (inc.cleared != null && t >= inc.cleared)) continue;
+      const g = linkById[inc.link]._g;
+      const conf = run.confirmations.find(c => c.link === inc.link && c.real && c.t <= t && c.t >= inc.start);
+      const called = (run.calls || []).find(c => c.link === inc.link && c.t <= t);
+      const known = conf || called;
+      const x = lerp(g.ax, g.bx, 0.62) + g.nx * 2.2, y = lerp(g.ay, g.by, 0.62) + g.ny * 2.2;
+      const rad = u * 0.085;
+      if (!known) { ctx.globalAlpha = 0.35 + 0.65 * pulse; }
+      ctx.fillStyle = palette.incident;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${rad * 1.3}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("!", x, y + 1);
+      tag(ctx, known ? (conf ? "confirmado" : "conhecido por chamada") : "por detetar", x + rad + 4, y, palette.incident, u);
+    }
+    // False alarms, from confirmation until undone.
+    for (const c of run.confirmations) {
+      if (c.real || t < c.t || (c.resolvedAt != null && t >= c.resolvedAt)) continue;
+      const g = linkById[c.link]._g;
+      const x = lerp(g.ax, g.bx, 0.62) + g.nx * 2.2, y = lerp(g.ay, g.by, 0.62) + g.ny * 2.2, rad = u * 0.075;
+      ctx.strokeStyle = palette.false; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      tag(ctx, "falso alarme", x + rad + 4, y, palette.false, u);
+    }
+
+    // Tow trucks.
+    for (const unit of run.units) {
+      const p = unitAt(unit, t);
+      if (!p) continue;
+      const [x, y] = geo.P(p), s = u * 0.15;
+      ctx.fillStyle = palette.tow;
+      roundRect(ctx, x - s / 2, y - s / 2, s, s, s * 0.25); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${s * 0.62}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("R", x, y + 1);
+    }
+
+    // Emergency vehicles.
+    for (const e of run.emergencies) {
+      const p = pointAt(e.points, t);
+      if (!p) continue;
+      const [x, y] = geo.P(p), s = u * 0.1;
+      ctx.fillStyle = palette.emergency;
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = palette.panel; ctx.lineWidth = 1.5; ctx.stroke();
+      tag(ctx, e.id, x + s + 3, y - s, palette.emergency, u);
+    }
+  }
+  // A label on a pill of the panel colour, so it stays legible over the roads.
+  function tag(ctx, text, x, y, color, u, align = "left") {
+    ctx.font = `600 ${Math.max(10, Math.min(13, u * 0.12))}px system-ui, sans-serif`;
+    const w = ctx.measureText(text).width, h = Math.max(15, Math.min(19, u * 0.17)), px = 5;
+    const W = ctx.canvas.width / (window.devicePixelRatio || 1);
+    let left = align === "center" ? x - w / 2 - px : x;
+    // Keep it inside the map: past the right edge, it goes to the other side of the point.
+    if (left + w + 2 * px > W - 2) left = align === "center" ? W - w - 2 * px - 2 : x - w - 2 * px - 24;
+    left = Math.max(2, left);
+    ctx.fillStyle = palette.panel; ctx.globalAlpha = 0.92;
+    roundRect(ctx, left, y - h / 2, w + 2 * px, h, h / 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(text, left + px, y + 0.5);
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  // ---------- hover ----------
+  function attachHover(run) {
+    const c = run.canvas;
+    c.addEventListener("mousemove", ev => {
+      if (!run.geo) return;
+      const rect = c.getBoundingClientRect(), mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+      let text = null;
+      for (let r = 0; r < N.rows && !text; r++) for (let col = 0; col < N.cols && !text; col++) {
+        const [x, y] = run.geo.P([col, r]);
+        if (Math.abs(mx - x) < run.geo.u * 0.16 && Math.abs(my - y) < run.geo.u * 0.16) {
+          const node = `I_${r}_${col}`, ph = phaseAt(run, node, t);
+          text = `${node} · ${ph === undefined ? "sem registo" : ph === null ? "vermelho geral" : "verde " + ph}`;
+        }
+      }
+      if (!text) {
+        let best = null, bestD = run.geo.u * 0.08;
+        for (const l of links) {
+          const g = l._g; if (!g) continue;
+          const vx = g.bx - g.ax, vy = g.by - g.ay, len2 = vx * vx + vy * vy;
+          const f = Math.max(0, Math.min(1, ((mx - g.ax) * vx + (my - g.ay) * vy) / len2));
+          const d = Math.hypot(mx - (g.ax + f * vx), my - (g.ay + f * vy));
+          if (d < bestD) { bestD = d; best = l; }
+        }
+        if (best) {
+          const fr = frameAt(run, t);
+          text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${N.capacity})`;
+        }
+      }
+      run.tip.style.display = text ? "block" : "none";
+      if (text) { run.tip.textContent = text; run.tip.style.left = mx + "px"; run.tip.style.top = my + "px"; }
+    });
+    c.addEventListener("mouseleave", () => { run.tip.style.display = "none"; });
+  }
+
+  // ---------- stats ----------
+  function updateStats(run) {
+    const fr = frameAt(run, t), f = run.frames;
+    const active = lerp(f.active[fr.i], f.active[fr.j], fr.w);
+    const queue = lerp(run.totalQueue[fr.i], run.totalQueue[fr.j], fr.w);
+    const b = Math.floor(t / run.messages.bucket_s);
+    run.statEls.active.textContent = num(active);
+    run.statEls.queue.textContent = num(queue);
+    run.statEls.finished.textContent = num(f.finished[fr.i]);
+    run.statEls.delay.textContent = f.delay[fr.i] == null ? "—" : num(f.delay[fr.i]) + " s";
+    run.statEls.msgs.textContent = run.msgRate.length ? num(run.msgRate[Math.min(b, run.msgRate.length - 1)] || 0) : "0";
+    run.statEls.delay.title = "Média dos veículos que já terminaram, sem o aquecimento";
+  }
+
+  // ---------- chart ----------
+  const CHARTS = {
+    queue: { label: "Veículos em fila", series: run => run.frames.t.map((x, i) => [x, run.totalQueue[i]]) },
+    active: { label: "Veículos na rede", series: run => run.frames.t.map((x, i) => [x, run.frames.active[i]]) },
+    delay: { label: "Atraso médio (s)", series: run => run.frames.t.map((x, i) => [x, run.frames.delay[i]]).filter(p => p[1] != null) },
+    msgs: { label: "Mensagens/s", series: run => run.msgRate.map((v, i) => [i * run.messages.bucket_s, v]) },
+  };
+  let chartKey = "queue";
+  const tabsEl = document.getElementById("chartTabs");
+  Object.entries(CHARTS).forEach(([key, def]) => {
+    const b = document.createElement("button");
+    b.textContent = def.label;
+    b.onclick = () => { chartKey = key; [...tabsEl.children].forEach(c => c.classList.toggle("on", c === b)); drawChart(); };
+    if (key === chartKey) b.classList.add("on");
+    tabsEl.appendChild(b);
+  });
+  document.getElementById("chartKey").innerHTML =
+    RUNS.map(run => `<span><i class="swatch" style="background:var(${run.color})"></i>${run.label}</span>`).join("") +
+    `<span><i class="swatch" style="background:var(--zone);outline:1px solid var(--line)"></i>aquecimento, fora das métricas</span>` +
+    (RUNS[0].incidents.length ? `<span><i class="swatch" style="background:var(--incident);width:2px"></i>início do incidente</span>` : "") +
+    (RUNS[0].emergencies.length ? `<span><i class="swatch" style="background:var(--emergency);border-radius:50%"></i>partida de uma ambulância</span>` : "") +
+    (RUNS[0].failureSpans.length ? `<span><i class="swatch" style="background:rgba(128,128,128,.3)"></i>avaria</span>` : "");
+  const chart = document.getElementById("chart");
+  const chartPad = { l: 44, r: 12, t: 10, b: 24 };
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1, rect = chart.getBoundingClientRect(), W = rect.width, H = rect.height;
+    if (chart.width !== Math.round(W * dpr)) { chart.width = Math.round(W * dpr); chart.height = Math.round(H * dpr); }
+    const ctx = chart.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const series = RUNS.map(run => CHARTS[chartKey].series(run));
+    const maxY = Math.max(1, ...series.flat().map(p => p[1])) * 1.08;
+    const X = x => chartPad.l + x / DURATION * (W - chartPad.l - chartPad.r);
+    const Y = y => H - chartPad.b - y / maxY * (H - chartPad.t - chartPad.b);
+    // Warm-up.
+    ctx.fillStyle = palette.zone; ctx.fillRect(X(0), chartPad.t, X(S.warmup_s) - X(0), H - chartPad.t - chartPad.b);
+    // Grid and axes.
+    ctx.strokeStyle = palette.line; ctx.fillStyle = palette.muted; ctx.lineWidth = 1;
+    ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    const yStep = niceStep(maxY / 4);
+    for (let v = 0; v <= maxY; v += yStep) {
+      ctx.beginPath(); ctx.moveTo(chartPad.l, Y(v)); ctx.lineTo(W - chartPad.r, Y(v)); ctx.stroke();
+      ctx.fillText(num(v), chartPad.l - 6, Y(v));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const xStep = niceStep(DURATION / 7, [60, 120, 300, 600, 900, 1200]);
+    for (let v = 0; v <= DURATION; v += xStep) ctx.fillText(fmt(v), X(v), H - chartPad.b + 6);
+    // Markers shared by the scenario: incidents and emergency departures from the first run.
+    const ref = RUNS[0];
+    ref.incidents.forEach(i => { ctx.strokeStyle = palette.incident; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(i.start), chartPad.t); ctx.lineTo(X(i.start), H - chartPad.b); ctx.stroke(); ctx.setLineDash([]); });
+    ref.failureSpans.forEach(s => { ctx.fillStyle = "rgba(128,128,128,0.12)"; ctx.fillRect(X(s.from), chartPad.t, X(s.to) - X(s.from), H - chartPad.t - chartPad.b); });
+    ref.emergencies.forEach(e => { ctx.fillStyle = palette.emergency; ctx.beginPath(); ctx.arc(X(e.depart), H - chartPad.b - 3, 3, 0, Math.PI * 2); ctx.fill(); });
+    // Lines.
+    series.forEach((pts, k) => {
+      ctx.strokeStyle = palette[RUN_COLORS[k].slice(2)]; ctx.lineWidth = 2; ctx.lineJoin = "round";
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.stroke();
+    });
+    // Cursor.
+    ctx.strokeStyle = palette.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(t), chartPad.t); ctx.lineTo(X(t), H - chartPad.b); ctx.stroke();
+    series.forEach((pts, k) => {
+      const i = lastAtOrBefore(pts, t, p => p[0]); if (i < 0) return;
+      ctx.fillStyle = palette[RUN_COLORS[k].slice(2)];
+      ctx.beginPath(); ctx.arc(X(pts[i][0]), Y(pts[i][1]), 3.5, 0, Math.PI * 2); ctx.fill();
+    });
+    chart._X = X;
+  }
+  function niceStep(raw, options) {
+    if (options) return options.find(o => o >= raw) || options[options.length - 1];
+    const p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  }
+  const chartSeek = ev => {
+    const rect = chart.getBoundingClientRect(), x = ev.clientX - rect.left;
+    seek((x - chartPad.l) / (rect.width - chartPad.l - chartPad.r) * DURATION);
+  };
+  chart.addEventListener("mousedown", ev => { chartSeek(ev); const move = e => chartSeek(e); window.addEventListener("mousemove", move); window.addEventListener("mouseup", () => window.removeEventListener("mousemove", move), { once: true }); });
+
+  // ---------- events list ----------
+  const CATS = {
+    incident: ["Incidentes", "--incident"],
+    report: ["Relatos", "--sensor"],
+    emergency: ["Emergência", "--emergency"],
+    corridor: ["Corredores", "--corridor"],
+    route: ["Desvios", "--reroute"],
+    failure: ["Avarias", "--failed"],
+  };
+  const presentCats = Object.keys(CATS).filter(cat => RUNS.some(r => r.events.some(e => e.cat === cat)));
+  const shown = new Set(presentCats.filter(c => c !== "report" && c !== "corridor"));
+  const filtersEl = document.getElementById("filters");
+  presentCats.forEach(cat => {
+    const b = document.createElement("button");
+    b.textContent = CATS[cat][0];
+    b.classList.toggle("on", shown.has(cat));
+    b.onclick = () => { shown.has(cat) ? shown.delete(cat) : shown.add(cat); b.classList.toggle("on", shown.has(cat)); renderEvents(); };
+    filtersEl.appendChild(b);
+  });
+  const eventsEl = document.getElementById("events");
+  let eventItems = [];
+  function renderEvents() {
+    const all = RUNS.flatMap((run, k) => run.events.filter(e => shown.has(e.cat)).map(e => ({ ...e, k })));
+    all.sort((a, b) => a.t - b.t || a.k - b.k);
+    eventsEl.innerHTML = "";
+    if (!all.length) { eventsEl.innerHTML = '<li style="cursor:default"><span></span><span></span><span class="who">Nada a mostrar com estes filtros.</span></li>'; eventItems = []; return; }
+    eventItems = all.map(e => {
+      const li = document.createElement("li");
+      const runTag = RUNS.length > 1 ? `<span class="swatch" style="background:var(${RUNS[e.k].color});margin-right:6px"></span>` : "";
+      li.innerHTML = `<time>${fmt(e.t)}</time><span class="dot" style="background:var(${CATS[e.cat][1]})"></span><span>${runTag}${e.text}</span>`;
+      li.onclick = () => seek(e.t);
+      eventsEl.appendChild(li);
+      return { li, t: e.t };
+    });
+    lastScrolled = -1;
+    markEvents();
+  }
+  let lastScrolled = -1;
+  function markEvents() {
+    let current = -1;
+    eventItems.forEach((it, i) => { const fut = it.t > t; it.li.classList.toggle("future", fut); if (!fut) current = i; });
+    eventItems.forEach((it, i) => it.li.classList.toggle("now", i === current && t - it.t < 30));
+    if (current !== lastScrolled && current >= 0) {
+      const li = eventItems[current].li;
+      const top = li.offsetTop - eventsEl.offsetTop;
+      if (top < eventsEl.scrollTop || top > eventsEl.scrollTop + eventsEl.clientHeight - 30) eventsEl.scrollTop = top - eventsEl.clientHeight / 2;
+      lastScrolled = current;
+    }
+  }
+
+  // ---------- legend ----------
+  const legend = [
+    ['<i class="ramp"></i>', `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
+    ['<i style="width:22px;height:4px;background:rgba(20,20,30,.55);border-radius:2px"></i>', "Barra escura: fila à espera no fim da via"],
+    ['<i style="width:4px;height:14px;background:var(--green)"></i><i style="width:4px;height:14px;background:var(--red)"></i><i style="width:4px;height:14px;background:var(--amber)"></i>', "Linha de paragem: verde, vermelho, vermelho geral"],
+    ['<i style="width:14px;height:14px;border-radius:50%;background:var(--incident)"></i>', "Incidente (a piscar enquanto ninguém sabe dele)"],
+    ['<i style="width:14px;height:14px;border-radius:50%;border:2px dashed var(--false)"></i>', "Falso alarme confirmado"],
+    ['<i style="width:14px;height:14px;border-radius:50%;border:2px solid var(--sensor)"></i>', "Relato a chegar a um controlador"],
+    ['<i style="width:14px;height:14px;border-radius:3px;background:var(--tow)"></i>', "Reboque a caminho ou a trabalhar"],
+    ['<i style="width:12px;height:12px;transform:rotate(45deg);background:var(--emergency)"></i>', "Veículo de emergência"],
+    ['<i style="width:16px;height:16px;border-radius:4px;border:2px solid var(--corridor)"></i>', "Cruzamento com corredor verde concedido"],
+    ['<i style="width:14px;height:14px;border-radius:50%;border:2px solid var(--reroute)"></i>', "Via evitada por um veículo que mudou de rota"],
+    ['<i style="width:16px;height:16px;border-radius:4px;border:1px dashed var(--failed)"></i>', "Controlador avariado"],
+  ];
+  document.getElementById("legend").innerHTML = legend.map(([icon, text]) => `<div>${icon}<span>${text}</span></div>`).join("");
+
+  // ---------- draw ----------
+  let raf = null;
+  function drawAll(force) {
+    scrub.value = Math.round(t);
+    document.getElementById("clock").innerHTML = `${fmt(t)} <small>/ ${fmt(DURATION)}${t < S.warmup_s ? " · aquecimento" : ""}</small>`;
+    RUNS.forEach(run => { drawMap(run); updateStats(run); });
+    drawChart();
+    markEvents();
+  }
+  window.addEventListener("resize", () => { if (raf) cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawAll(true)); });
+  renderEvents();
+  // Start where something happens, if anything does.
+  const firstNotable = Math.min(...RUNS.flatMap(r => [...r.incidents.map(i => i.start), ...r.emergencies.map(e => e.depart)]), Infinity);
+  t = Number.isFinite(firstNotable) ? Math.max(0, firstNotable - 60) : S.warmup_s;
+  drawAll(true);
+})();
+</script>
+</body>
+</html>

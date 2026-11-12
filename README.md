@@ -116,6 +116,27 @@ if __name__ == "__main__":
 
 O `spade.run` termina com código 0 mesmo quando `main` lança uma exceção, o que esconderia falhas nos scripts de cenários. Sem servidor XMPP, os agentes ficam à espera sem qualquer mensagem. O `run_checked` propaga a exceção, aceita um limite de tempo e escolhe o servidor: usa o que estiver à escuta na porta 5222 (por exemplo, `spade run` noutro terminal) e, se não houver nenhum, arranca o embebido.
 
+## Ver uma corrida
+
+```bash
+python -m traffic.replay results/incident/fixed_plan_tuned/seed_1 results/incident/agents_system/seed_1 -o demo/incident.html
+```
+
+Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e no mesmo relógio. Para comparar, usa a mesma semente nas duas. A página não precisa de servidor nem de internet: abre-se diretamente no browser e os dados vão dentro dela (cerca de 0,5 MB por corrida).
+
+No mapa, a cor de cada via mostra a ocupação e a barra escura no fim da via mostra a fila. A linha de paragem tem a cor do sinal. Aparecem também:
+
+- o incidente, a piscar enquanto ninguém sabe dele;
+- os relatos a chegar ao controlador e os falsos alarmes;
+- o reboque a caminho;
+- as ambulâncias e os cruzamentos com corredor concedido;
+- as vias que os veículos evitam ao mudar de rota;
+- os controladores avariados.
+
+Por baixo do mapa há um gráfico ao longo da corrida (fila total, veículos na rede, atraso médio e mensagens por segundo) e a lista dos acontecimentos. Clicar num acontecimento ou no gráfico salta para esse instante. A barra de espaço pausa e as setas andam 30 s.
+
+Tudo vem do registo de eventos, como as métricas. Só a viagem do reboque é reconstruída: a chegada é a hora em que a via fica livre menos o tempo de trabalho, e o caminho é um dos mais curtos. Nas referências, o reboque é o que o despachante escolheria. O mapa só mostra o reboque dos incidentes verdadeiros, mesmo quando também foi a um falso alarme. As filas vêm das fotografias do simulador, de 10 em 10 s (`snapshot_every_s`), e a página interpola entre elas. As fases dos sinais e os outros acontecimentos ficam ao segundo.
+
 ## Notas sobre o SPADE
 
 - Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP, e o `Agent.dispatch` põe-nas na caixa do comportamento através de duas tarefas encadeadas. Por isso, as nossas mensagens passam pela rede simulada (`traffic/netsim.py`), que lhes aplica a latência, a variação e as perdas do cenário e as entrega no segundo certo.
@@ -156,6 +177,8 @@ traffic/      código do sistema
   failures.py         avarias dos controladores e o plano de recurso dos semáforos
   run_baseline.py     corre os planos fixos num cenário
   run_agents.py       corre um cenário com agentes
+  replay.py           escreve a página que reproduz uma ou duas corridas
+  replay_template.html  a página, sem os dados
   tune_fixed_plan.py  procura a melhor divisão do verde
   tune_max_pressure.py  procura a melhor margem e o melhor vermelho máximo
   runtime.py  arranque com deteção de falhas
@@ -169,6 +192,7 @@ scenarios/    definição dos cenários de teste
   event_stress.json  o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
 docs/         documentação de desenho (desenho.md)
 results/      resultados das simulações (gerado, fora do git)
+demo/         páginas de reprodução (geradas, fora do git)
 ```
 
 ## Convenções
