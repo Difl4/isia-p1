@@ -76,6 +76,18 @@ MESSAGE_GROUPS = {
 }
 _GROUP_OF = {schema: group for group, schemas in MESSAGE_GROUPS.items() for schema in schemas}
 
+#: Schemas sent periodically between the same two agents. The page draws them
+#: from runs of regular sends instead of one record per message, because they
+#: are nearly all the messages of a run.
+PERIODIC_SCHEMAS = frozenset({"SensorReading", "NeighbourState"})
+
+#: Fields of a message's content that the page never shows.
+_HIDDEN_CONTENT = frozenset({"msg_id", "sim_time"})
+
+#: Delivery status of a message, as the page reads it.
+DELIVERED, LOST, UNREACHABLE, UNMATCHED = 0, 1, 2, 3
+
+
 #: Names shown for the policies written by ``run_baseline`` and ``run_agents``.
 POLICY_LABELS = {
     "fixed_plan_equal": "Plano igual",
@@ -231,6 +243,53 @@ def _unit_trips(
     return trips
 
 
+def _regular_runs(times: list[int]) -> list[list[int]]:
+    """Compress sorted send times into ``[start, step, count]`` runs.
+
+    A sensor that reports every second for ten minutes becomes one run. A gap,
+    such as a controller that fails and comes back, starts a new one.
+    """
+    runs: list[list[int]] = []
+    for t in times:
+        if runs:
+            start, step, count = runs[-1]
+            last = start + step * (count - 1)
+            if count == 1 and t > last:
+                runs[-1] = [start, t - start, 2]
+                continue
+            if t - last == step:
+                runs[-1][2] += 1
+                continue
+        runs.append([t, 1, 1])
+    return runs
+
+
+class _Index:
+    """Gives each distinct string a number, so the page data repeats numbers."""
+
+    def __init__(self) -> None:
+        self.items: list[str] = []
+        self._numbers: dict[str, int] = {}
+
+    def __call__(self, item: str) -> int:
+        number = self._numbers.get(item)
+        if number is None:
+            number = self._numbers[item] = len(self.items)
+            self.items.append(item)
+        return number
+
+
+def _content(event: dict) -> dict | None:
+    content = event.get("content")
+    if not content:
+        return None
+    return {
+        key: value
+        for key, value in content.items()
+        if key not in _HIDDEN_CONTENT and value is not None
+    }
+
+
 def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     """Read one event log and keep what the page needs.
 
@@ -262,6 +321,15 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
         "failures": [],
         "dispatches": [],
     }
+    agents, schemas, performatives, threads = _Index(), _Index(), _Index(), _Index()
+    # Occasional messages, one record each: [sent, delivered or -1, sender,
+    # recipient, schema, performative, thread or -1, status, content].
+    records: list[list] = []
+    pending: dict[tuple, list[int]] = defaultdict(list)
+    periodic: dict[tuple[int, int, int], dict[str, list[int]]] = defaultdict(
+        lambda: {"sent": [], "latency": [], "lost": [], "dropped": []}
+    )
+    vehicles: dict[int, dict] = {}
     messages: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     lost: dict[int, int] = defaultdict(int)
     reported_units: list[tuple[int, str]] = []
@@ -276,6 +344,32 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
         if kind == "message_sent":
             schema = event.get("schema")
             bucket = t // MESSAGE_BUCKET_S
+            sender = agents(_short_name(event["sender"]))
+            recipient = agents(_short_name(event["to"]))
+            if schema in PERIODIC_SCHEMAS:
+                pair = periodic[(sender, recipient, schemas(schema))]
+                pair["sent"].append(t)
+                if event.get("lost"):
+                    pair["lost"].append(t)
+                else:
+                    pair["latency"].append(event["deliver_at"] - t)
+            else:
+                thread = event.get("thread")
+                key = (sender, recipient, schema, thread, event.get("deliver_at"))
+                pending[key].append(len(records))
+                records.append(
+                    [
+                        t,
+                        -1 if event.get("lost") else event["deliver_at"],
+                        sender,
+                        recipient,
+                        schemas(schema),
+                        performatives(event.get("performative") or ""),
+                        threads(thread) if thread else -1,
+                        LOST if event.get("lost") else DELIVERED,
+                        _content(event),
+                    ]
+                )
             messages[_GROUP_OF.get(schema, "other")][bucket] += 1
             if event.get("lost"):
                 lost[bucket] += 1
@@ -302,6 +396,28 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                 )
         elif kind == "message_dropped":
             lost[t // MESSAGE_BUCKET_S] += 1
+            sender = agents(_short_name(event["sender"]))
+            recipient = agents(_short_name(event["to"]))
+            schema = event.get("schema")
+            status = UNREACHABLE if event.get("reason") == "unreachable" else UNMATCHED
+            if schema in PERIODIC_SCHEMAS:
+                periodic[(sender, recipient, schemas(schema))]["dropped"].append(t)
+            else:
+                waiting = pending.get((sender, recipient, schema, event.get("thread"), t))
+                if waiting:
+                    records[waiting.pop(0)][7] = status
+        elif kind == "vehicle_spawned":
+            vehicles[event["vehicle"]] = {
+                "group": event.get("group"),
+                "links": [],
+                "times": [],
+                "finish": None,
+            }
+        elif kind == "vehicle_entered":
+            vehicle = vehicles.get(event["vehicle"])
+            if vehicle is not None:
+                vehicle["links"].append(link_index[event["link"]])
+                vehicle["times"].append(t)
         elif kind == "snapshot":
             frames["t"].append(t)
             frames["occupancy"].append([0] * len(link_index))
@@ -315,6 +431,8 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
             frames["delay"].append(round(delay_sum / measured, 1) if measured else None)
         elif kind == "vehicle_finished":
             finished += 1
+            if event["vehicle"] in vehicles:
+                vehicles[event["vehicle"]]["finish"] = t
             if event["depart_s"] >= scenario.warmup_s:
                 measured += 1
                 delay_sum += event["delay_s"]
@@ -387,7 +505,7 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                 }
             )
         elif kind == "vehicle_rerouted":
-            run["reroutes"].append([t, event["link"], event["extra_links"]])
+            run["reroutes"].append([t, event["link"], event["extra_links"], event["vehicle"]])
         elif kind in ("controller_failed", "controller_recovered"):
             run["failures"].append([t, event["node"], kind == "controller_failed"])
         elif kind == "run_ended":
@@ -412,6 +530,44 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
             for group, counts in messages.items()
         },
         "lost": [lost.get(b, 0) for b in range(buckets)],
+    }
+    groups = _Index()
+    # Each vehicle as [id, group, finish or -1, links entered, times entered].
+    # Logs from before ``vehicle_entered`` existed give no vehicles.
+    run["vehicles"] = {
+        "groups": groups.items,
+        "list": [
+            [
+                vehicle_id,
+                groups(vehicle["group"] or ""),
+                -1 if vehicle["finish"] is None else vehicle["finish"],
+                vehicle["links"],
+                vehicle["times"],
+            ]
+            for vehicle_id, vehicle in sorted(vehicles.items())
+            if vehicle["links"]
+        ],
+    }
+    run["agents"] = agents.items
+    run["conversation"] = {
+        "schemas": schemas.items,
+        "performatives": performatives.items,
+        "threads": threads.items,
+        "messages": records,
+        # Periodic messages as [sender, recipient, schema, latency, runs of
+        # [start, step, count], lost times, dropped times].
+        "periodic": [
+            [
+                sender,
+                recipient,
+                schema,
+                max(set(pair["latency"]), key=pair["latency"].count) if pair["latency"] else 1,
+                _regular_runs(sorted(pair["sent"])),
+                pair["lost"],
+                pair["dropped"],
+            ]
+            for (sender, recipient, schema), pair in periodic.items()
+        ],
     }
     run["phases"] = dict(run["phases"])
     run["emergencies"] = list(run["emergencies"].values())
@@ -468,6 +624,8 @@ def build_replay(
             "warmup_s": scenario.warmup_s,
             "snapshot_every_s": scenario.snapshot_every_s,
             "units": {unit.name: unit.depot for unit in scenario.units},
+            "faulty_sensors": [sensor.link for sensor in scenario.sensors.faulty],
+            "latency_s": scenario.network.latency_s,
         },
         "network": network_data(scenario, network),
         "runs": replay_runs,

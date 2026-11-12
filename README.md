@@ -124,18 +124,29 @@ python -m traffic.replay results/incident/fixed_plan_tuned/seed_1 results/incide
 
 Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e no mesmo relógio. Para comparar, usa a mesma semente nas duas. A página não precisa de servidor nem de internet: abre-se diretamente no browser e os dados vão dentro dela (cerca de 0,5 MB por corrida).
 
-No mapa, a cor de cada via mostra a ocupação e a barra escura no fim da via mostra a fila. A linha de paragem tem a cor do sinal. Aparecem também:
+No mapa aparecem:
 
-- o incidente, a piscar enquanto ninguém sabe dele;
-- os relatos a chegar ao controlador e os falsos alarmes;
-- o reboque a caminho;
-- as ambulâncias e os cruzamentos com corredor concedido;
-- as vias que os veículos evitam ao mudar de rota;
-- os controladores avariados.
+- cada veículo, na sua via, a circular ou no seu lugar da fila (os ligados a azul, os que mudaram de rota a ciano);
+- a cor do sinal na linha de paragem e os sensores ao lado de cada uma;
+- as mensagens entre agentes, a viajar do emissor ao destinatário com a cor do protocolo, e as perdidas;
+- o incidente, a piscar enquanto ninguém sabe dele, os falsos alarmes e o reboque a caminho;
+- as ambulâncias, os cruzamentos com corredor concedido e os controladores avariados.
 
-Por baixo do mapa há um gráfico ao longo da corrida (fila total, veículos na rede, atraso médio e mensagens por segundo) e a lista dos acontecimentos. Clicar num acontecimento ou no gráfico salta para esse instante. A barra de espaço pausa e as setas andam 30 s.
+A roda do rato aproxima, arrastar move o mapa e clicar num agente seleciona-o. O painel ao lado tem quatro separadores:
 
-Tudo vem do registo de eventos, como as métricas. Só a viagem do reboque é reconstruída: a chegada é a hora em que a via fica livre menos o tempo de trabalho, e o caminho é um dos mais curtos. Nas referências, o reboque é o que o despachante escolheria. O mapa só mostra o reboque dos incidentes verdadeiros, mesmo quando também foi a um falso alarme. As filas vêm das fotografias do simulador, de 10 em 10 s (`snapshot_every_s`), e a página interpola entre elas. As fases dos sinais e os outros acontecimentos ficam ao segundo.
+- **Acontecimentos:** a lista do que aconteceu; clicar salta para esse instante.
+- **Mensagens:** as mensagens dos protocolos no último minuto, com o conteúdo.
+- **Agente:** o estado do agente selecionado e as mensagens que trocou.
+- **Conversa:** uma conversa FIPA (Contract Net, pedido de corredor, subscrição) como diagrama de sequência.
+
+Por baixo do mapa há um gráfico ao longo da corrida: fila total, veículos na rede, atraso médio e mensagens por segundo. A barra de espaço pausa, as setas andam 30 s (1 s com Shift) e as velocidades de 0,25× e 0,5× deixam seguir as mensagens.
+
+Tudo vem do registo de eventos, como as métricas:
+
+- **Veículos:** a posição vem de `vehicle_entered`, que o simulador escreve quando um veículo entra numa via. Um veículo percorre a via no tempo de fluxo livre e depois espera na fila, pela ordem de chegada, até entrar na via seguinte.
+- **Mensagens:** o registo guarda o conteúdo de todas, menos as leituras dos sensores e os estados dos vizinhos, que são quase todas as mensagens de uma corrida. Destas, a página só sabe quem envia, a quem e quando.
+- **Registos antigos:** os que vêm de antes destas alterações não têm veículos nem conteúdos, e a página mostra só as filas e as mensagens sem conteúdo.
+- **Reboque:** é a única coisa reconstruída. A chegada é a hora em que a via fica livre menos o tempo de trabalho, e o caminho é um dos mais curtos. Nas referências, o reboque é o que o despachante escolheria. O mapa só mostra a viagem do reboque aos incidentes verdadeiros; as idas aos falsos alarmes aparecem nas mensagens.
 
 ## Notas sobre o SPADE
 

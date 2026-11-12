@@ -8,6 +8,9 @@ import pytest
 from traffic.network import RoadNetwork
 from traffic.replay import (
     DATA_MARKER,
+    DELIVERED,
+    UNREACHABLE,
+    _regular_runs,
     build_replay,
     extract_run,
     policy_label,
@@ -98,9 +101,96 @@ def test_agent_events_are_kept_for_the_page(tmp_path):
     (ambulance,) = run["emergencies"]
     assert ambulance["crossings"] == [[45, "I_2_0", 0, False]]
     assert [c["kind"] for c in run["corridors"]] == ["granted", "done"]
-    assert run["reroutes"] == [[50, "I_2_2>I_2_3", 2]]
+    assert run["reroutes"] == [[50, "I_2_2>I_2_3", 2, 4]]
     assert run["failures"] == [[60, "I_2_3", True], [90, "I_2_3", False]]
     assert "calls" not in run
+
+
+def test_vehicles_keep_the_links_they_entered_and_when(tmp_path):
+    network = RoadNetwork(INCIDENT.grid)
+    links = list(network.links)
+    route = ["T_west_2>I_2_0", "I_2_0>I_2_1"]
+    log = write_log(
+        tmp_path / "events.jsonl",
+        [
+            {"t": 0, "type": "run_started", "scenario": "incident", "policy": "x", "seed": 1},
+            {"t": 1, "type": "vehicle_spawned", "vehicle": 7, "origin": "T_west_2", "destination": "T_east_2",
+             "depart_s": 1, "free_flow_s": 150, "route": route, "group": "event"},
+            {"t": 1, "type": "vehicle_entered", "vehicle": 7, "link": route[0]},
+            {"t": 40, "type": "vehicle_entered", "vehicle": 7, "link": route[1]},
+            {"t": 2, "type": "vehicle_spawned", "vehicle": 8, "origin": "T_west_2", "destination": "T_east_2",
+             "depart_s": 2, "free_flow_s": 150, "route": route},
+            {"t": 160, "type": "vehicle_finished", "vehicle": 7, "depart_s": 1, "travel_s": 159, "delay_s": 9},
+        ],
+    )
+
+    vehicles = extract_run(log, INCIDENT, network)["vehicles"]
+
+    # Vehicle 8 never entered the network, so there is nothing to draw.
+    (vehicle,) = vehicles["list"]
+    assert vehicle == [7, vehicles["groups"].index("event"), 160, [links.index(route[0]), links.index(route[1])], [1, 40]]
+
+
+def test_messages_keep_their_content_and_what_happened_to_them(tmp_path):
+    network = RoadNetwork(INCIDENT.grid)
+
+    def sent(t, sender, to, schema, **fields):
+        return {"t": t, "type": "message_sent", "sender": f"s1_{sender}@localhost", "to": f"s1_{to}@localhost",
+                "performative": "inform", "protocol": None, "schema": schema, "thread": None,
+                "lost": False, "deliver_at": t + 1, **fields}
+
+    log = write_log(
+        tmp_path / "events.jsonl",
+        [
+            {"t": 0, "type": "run_started", "scenario": "incident", "policy": "agents_system", "seed": 1},
+            *[sent(t, "sens_i_0_1_i_0_0", "ctrl_i_0_0", "SensorReading") for t in (1, 2, 3, 6, 7)],
+            sent(4, "sens_i_0_1_i_0_0", "ctrl_i_0_0", "SensorReading", lost=True, deliver_at=None),
+            sent(5, "ctrl_i_2_2", "unit_tow_1", "CallForProposals", thread="s1_ctrl_i_2_2@localhost/cnp/1",
+                 content={"sim_time": 5, "msg_id": "ab", "incident_id": "i1", "link": "I_2_1>I_2_2", "reply_by": None}),
+            sent(8, "ctrl_i_2_3", "veh_3", "RouteAdvice", content={"sim_time": 8, "avoid_links": ["I_2_3>I_2_4"]}),
+            {"t": 9, "type": "message_dropped", "sender": "s1_ctrl_i_2_3@localhost", "to": "s1_veh_3@localhost",
+             "performative": "inform", "protocol": None, "schema": "RouteAdvice", "thread": None, "reason": "unreachable"},
+        ],
+    )
+
+    run = extract_run(log, INCIDENT, network)
+    conversation = run["conversation"]
+    agents = run["agents"]
+
+    cfp, advice = conversation["messages"]
+    assert agents[cfp[2]] == "ctrl_i_2_2" and agents[cfp[3]] == "unit_tow_1"
+    assert conversation["schemas"][cfp[4]] == "CallForProposals"
+    assert conversation["threads"][cfp[6]] == "s1_ctrl_i_2_2@localhost/cnp/1"
+    assert cfp[7] == DELIVERED
+    assert cfp[8] == {"incident_id": "i1", "link": "I_2_1>I_2_2"}
+    assert advice[6] == -1 and advice[7] == UNREACHABLE
+    (readings,) = conversation["periodic"]
+    sender, recipient, schema, latency, runs, lost, dropped = readings
+    assert (agents[sender], agents[recipient], conversation["schemas"][schema]) == (
+        "sens_i_0_1_i_0_0",
+        "ctrl_i_0_0",
+        "SensorReading",
+    )
+    assert latency == 1
+    # The lost reading at 4 s was still sent; the gap at 5 s starts a new run.
+    assert runs == [[1, 1, 4], [6, 1, 2]]
+    assert lost == [4] and dropped == []
+
+
+@pytest.mark.parametrize(
+    ("times", "runs"),
+    [
+        ([], []),
+        ([5], [[5, 1, 1]]),
+        ([1, 2, 3, 4], [[1, 1, 4]]),
+        ([2, 4, 6, 7, 8], [[2, 2, 3], [7, 1, 2]]),
+        ([1, 2, 10, 11, 12], [[1, 1, 2], [10, 1, 3]]),
+    ],
+)
+def test_regular_sends_are_compressed_into_runs(times, runs):
+    assert _regular_runs(times) == runs
+    expanded = [start + step * i for start, step, count in runs for i in range(count)]
+    assert expanded == times
 
 
 def test_runs_of_different_scenarios_are_not_compared(tmp_path, baseline_run):
