@@ -2,9 +2,11 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
-- **Estado:** simulador, planos fixos de referência, métricas, esquemas de mensagens, execução em passos sincronizados, controlo de sinais por agentes (sensores e controladores max-pressure), resposta a incidentes (deteção por sensores e veículos ligados, verificação com reputação, Contract Net com reboques) veículos de emergência com corredor verde (FIPA-Request) e sugestões de rota aos veículos ligados prontos, com os cenários `rush_hour`, `incident` e `event` (pico de chegadas a um evento; no `event_stress`, também perdas de mensagens e um controlador avariado).
-- **Entrega e apresentação:** 19–20 de novembro de 2026, segundo os slides de introdução (confirmar no Moodle).
-- **Autores:** `[nomes dos três elementos do grupo]`
+- **Apresentação:** 26 e 27 de novembro de 2026.
+- **Autores:**
+  - Duarte Meneses dos Santos Sousa Gomes (up202409386)
+  - José Paulo Pacheco de Sousa (up202405046)
+  - Tiago Braga da Cruz Frada de Sousa (up202405406)
 
 ## Instalação
 
@@ -147,7 +149,6 @@ Tudo vem do registo de eventos, como as métricas:
 
 - **Veículos:** a posição vem de `vehicle_entered`, que o simulador escreve quando um veículo entra numa via. Um veículo percorre a via no tempo de fluxo livre e depois espera na fila, pela ordem de chegada, até entrar na via seguinte.
 - **Mensagens:** o registo guarda o conteúdo de todas, menos as leituras dos sensores e os estados dos vizinhos, que são quase todas as mensagens de uma corrida. Destas, a página só sabe quem envia, a quem e quando.
-- **Registos antigos:** os que vêm de antes destas alterações não têm veículos nem conteúdos, e a página mostra só as filas e as mensagens sem conteúdo.
 - **Reboque:** é a única coisa reconstruída. A chegada é a hora em que a via fica livre menos o tempo de trabalho, e o caminho é um dos mais curtos. Nas referências, o reboque é o que o despachante escolheria. O mapa só mostra a viagem do reboque aos incidentes verdadeiros; as idas aos falsos alarmes aparecem nas mensagens.
 
 ## Notas sobre o SPADE
@@ -212,13 +213,3 @@ demo/         páginas de reprodução (geradas, fora do git)
 
 - Código, nomes e docstrings em inglês, com docstrings no estilo Google.
 - A documentação da API gera-se com `pdoc ./traffic -o docs/api`.
-- Os PDF da cadeira ficam fora do repositório, porque incluem material com direitos de autor.
-
-## Entregáveis
-
-- [ ] Código SPADE com instruções para correr as simulações
-- [ ] Documentação do desenho: justificação, agentes, esquemas de mensagens e protocolos, incluída na apresentação final
-- [ ] Documentação do código
-- [ ] Relatório de desempenho: pelo menos três cenários contrastantes, análise de métricas e discussão de compromissos
-- [ ] Demonstração visual (interativa ou gravada) e slides
-- [ ] Opcional: testes ou scripts automáticos que reproduzam as experiências
