@@ -1,0 +1,1857 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprodução de tráfego</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1f24; --muted: #6a6f7a; --line: #e2e0d9;
+  --road: #dedbd2; --node: #f0eee8; --node-edge: #b9b5aa; --zone: rgba(120, 110, 220, 0.08);
+  --accent: #2f5bd3; --run-a: #c4561b; --run-b: #2f5bd3;
+  --green: #1f9d55; --red: #d33a2c; --amber: #e2a400;
+  --incident: #d33a2c; --false: #8a8f99; --tow: #e07b00; --emergency: #b4219b; --corridor: #b4219b;
+  --reroute: #0b9bb5; --sensor: #12927f; --neighbour: #7a6fd0; --vehicle: #2f5bd3; --call: #e07b00;
+  --car: #8b8f98; --event-car: #9a6b2f; --failed: #6a6f7a; --select: #111317;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --panel: #1e2126; --ink: #eceae4; --muted: #9ba0aa; --line: #2e3238;
+    --road: #353940; --node: #262a30; --node-edge: #50555e; --zone: rgba(150, 140, 255, 0.10);
+    --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
+    --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
+    --corridor: #f257d6; --reroute: #34d0ea; --sensor: #3fd6b8; --neighbour: #a79cff; --vehicle: #7b9cff;
+    --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171b; --panel: #1e2126; --ink: #eceae4; --muted: #9ba0aa; --line: #2e3238;
+  --road: #353940; --node: #262a30; --node-edge: #50555e; --zone: rgba(150, 140, 255, 0.10);
+  --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
+  --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
+  --corridor: #f257d6; --reroute: #34d0ea; --sensor: #3fd6b8; --neighbour: #a79cff; --vehicle: #7b9cff;
+  --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.wrap { max-width: 1680px; margin: 0 auto; padding: 18px 16px 110px; }
+header { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -0.01em; }
+.sub { color: var(--muted); max-width: 900px; }
+button, select {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button:disabled { opacity: .4; cursor: default; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 14px; align-items: start; }
+@media (max-width: 1150px) { .main { grid-template-columns: 1fr; } }
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.toolbar .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.toolbar button { padding: 4px 10px; font-size: 12.5px; border-radius: 999px; }
+.toolbar .hint { color: var(--muted); font-size: 12px; margin-left: 4px; }
+.maps { display: grid; gap: 14px; grid-template-columns: repeat(var(--runs, 1), minmax(0, 1fr)); }
+@media (max-width: 900px) { .maps { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.run { padding: 12px 12px 8px; min-width: 0; }
+.run h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.stat { background: var(--bg); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat span { color: var(--muted); font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map { position: relative; width: 100%; aspect-ratio: 1 / 1; cursor: grab; touch-action: pan-y; }
+.map.dragging { cursor: grabbing; }
+.map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); font-size: 12px;
+  padding: 5px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); display: none; z-index: 2;
+}
+.pane { padding: 12px; min-width: 0; }
+.pane h3, .side h3 { font-size: 12px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.chartcard { margin-top: 14px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs button { padding: 3px 9px; font-size: 12.5px; border-radius: 999px; }
+.chartkey { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: -2px 0 6px; }
+.chartkey span { display: inline-flex; align-items: center; gap: 6px; }
+#chart { width: 100%; height: 200px; display: block; cursor: crosshair; }
+.side { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 96px); min-height: 420px; }
+@media (max-width: 1150px) { .side { position: static; max-height: none; min-height: 0; } .main > aside { order: -1; } .side .body { max-height: 45vh; } }
+.side .head { padding: 10px 12px 0; border-bottom: 1px solid var(--line); }
+.side .head .tabs { margin-bottom: 0; gap: 2px; }
+.side .head .tabs button { border: none; border-radius: 8px 8px 0 0; padding: 7px 10px; background: transparent; color: var(--muted); }
+.side .head .tabs button.on { background: var(--bg); color: var(--ink); font-weight: 600; }
+.side .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+.chips button { padding: 2px 8px; font-size: 12px; border-radius: 999px; }
+.list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.list li { display: grid; grid-template-columns: 42px 10px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.list li:hover { background: var(--bg); }
+.list li.future { opacity: .38; }
+.list li.now { background: var(--bg); }
+.list time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.muted { color: var(--muted); }
+.msg .who { font-weight: 600; }
+.msg .what { color: var(--muted); font-size: 12px; }
+.msg .content { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.msg.bad .what { color: var(--red); }
+.empty { padding: 18px 6px; color: var(--muted); font-size: 13px; }
+.agent h4 { margin: 0 0 2px; font-size: 16px; display: flex; gap: 8px; align-items: center; }
+.agent .role { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 13px; margin: 0 0 12px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.runblock { border-left: 3px solid var(--line); padding-left: 10px; margin-bottom: 14px; }
+.pill { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11.5px; background: var(--bg); color: var(--muted); }
+.links { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 10px; font-size: 12.5px; margin-bottom: 12px; }
+.links .h { color: var(--muted); font-size: 11.5px; }
+.seq { display: block; max-width: 100%; height: auto; }
+.seq text { font-family: inherit; }
+select { padding: 4px 8px; font-size: 13px; max-width: 100%; }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin-top: 14px; padding: 12px; }
+.legend div { display: flex; align-items: center; gap: 8px; }
+.legend i { flex: none; display: inline-block; }
+.ramp { width: 44px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #8fd19e, #f2d14b, #f08a3c, #d33a2c); }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; box-shadow: 0 -4px 14px rgba(0,0,0,.05); }
+.bar .in { max-width: 1680px; margin: 0 auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#play { width: 84px; font-weight: 600; }
+#clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 112px; }
+#clock small { color: var(--muted); font-weight: 400; }
+#scrub { flex: 1 1 240px; accent-color: var(--accent); min-width: 160px; }
+.speeds { display: flex; gap: 4px; }
+.speeds button { padding: 4px 8px; font-size: 12.5px; }
+.tour { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 12px 12px 0 0; flex: none; }
+.tour-top { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.tour-top .link { margin-left: auto; border: none; background: none; color: var(--accent); padding: 0; font-size: 13px; }
+.side .tour-title { font-size: 16px; margin: 6px 0 4px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.tour-text { margin: 0 0 12px; font-size: 14px; line-height: 1.5; max-height: 34vh; overflow: auto; }
+.tour-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tour-dots { display: flex; gap: 5px; margin: 0 6px; flex-wrap: wrap; }
+.tdot { width: 10px; height: 10px; padding: 0; border-radius: 50%; background: var(--line); border: none; }
+.tdot.on { background: var(--accent); }
+.tdot.seen { background: var(--muted); }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+button.primary.ready { animation: ready 1.2s ease-in-out infinite; }
+@keyframes ready { 50% { box-shadow: 0 0 0 5px rgba(47, 91, 211, 0.3); } }
+.keystrip { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
+.keystrip span { display: inline-flex; align-items: center; gap: 6px; }
+.keystrip i { display: inline-block; flex: none; }
+.score { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--green); white-space: nowrap; }
+.what .tech { opacity: .75; font-size: 11px; }
+.nodata { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">Reprodução</h1>
+      <div class="sub" id="subtitle"></div>
+    </div>
+    <button id="theme" title="Mudar o tema">Tema</button>
+  </header>
+  <div class="main">
+    <div>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="keystrip" id="keystrip"></div>
+      <div class="maps" id="maps"></div>
+      <div class="card pane chartcard">
+        <h3>Ao longo da corrida</h3>
+        <div class="tabs" id="chartTabs"></div>
+        <div class="chartkey" id="chartKey"></div>
+        <canvas id="chart"></canvas>
+      </div>
+      <div class="card legend" id="legend"></div>
+    </div>
+    <aside class="card side">
+      <div class="tour" id="tour" style="display:none"></div>
+      <div class="head"><div class="tabs" id="sideTabs"></div></div>
+      <div class="body" id="sideBody"></div>
+    </aside>
+  </div>
+</div>
+<div class="bar">
+  <div class="in">
+    <button id="play">▶ Play</button>
+    <button id="back" title="Recuar 30 s (←)">−30 s</button>
+    <button id="fwd" title="Avançar 30 s (→)">+30 s</button>
+    <div id="clock">0:00</div>
+    <input id="scrub" type="range" min="0" max="100" step="1" value="0" aria-label="Tempo simulado">
+    <div class="speeds" id="speeds"></div>
+  </div>
+</div>
+<script>
+const DATA = /*__REPLAY_DATA__*/null;
+
+(() => {
+  if (!DATA) {
+    document.getElementById("maps").innerHTML = '<div class="card nodata">Sem dados. Gera esta página com <code>python -m traffic.replay</code>.</div>';
+    return;
+  }
+  const S = DATA.scenario, N = DATA.network, RUNS = DATA.runs;
+  const RUN_COLORS = ["--run-a", "--run-b"];
+  const SPEEDS = [0.25, 0.5, 1, 5, 10, 30, 60];
+  const DURATION = S.duration_s;
+  const FF = N.free_flow_s;
+  const FADE_S = 2.5;            // seconds a delivered message stays drawn
+  const HOTLINE_POS = [-0.82, -0.82];
+
+  // ---------- theme ----------
+  const root = document.documentElement;
+  let palette = {};
+  const TOKENS = ["bg", "panel", "ink", "muted", "line", "road", "node", "node-edge", "zone", "green", "red", "amber",
+    "incident", "false", "tow", "emergency", "corridor", "reroute", "sensor", "neighbour", "vehicle", "call", "car",
+    "event-car", "failed", "select", "run-a", "run-b"];
+  const readPalette = () => {
+    const cs = getComputedStyle(root);
+    palette = Object.fromEntries(TOKENS.map(n => [n, cs.getPropertyValue("--" + n).trim()]));
+  };
+  const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.getElementById("theme").onclick = () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("replay-theme", root.dataset.theme); } catch (e) {}
+    readPalette(); drawAll(true);
+  };
+  try { const saved = localStorage.getItem("replay-theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readPalette(); drawAll(true); });
+  readPalette();
+
+  // ---------- helpers ----------
+  const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const num = (v, d = 0) => v == null || Number.isNaN(v) ? "—" : v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d });
+  const arrow = id => id.replace(">", " → ");
+  const lerp = (a, b, f) => a + (b - a) * f;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Last index with key(arr[i]) <= t, or -1.
+  const lastAtOrBefore = (arr, t, key = x => x) => {
+    let lo = 0, hi = arr.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (key(arr[mid]) <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans;
+  };
+  const occColor = r => {
+    const stops = [[0, [143, 209, 158]], [0.35, [242, 209, 75]], [0.7, [240, 138, 60]], [1, [211, 58, 44]]];
+    r = clamp(r, 0, 1);
+    for (let i = 1; i < stops.length; i++) {
+      if (r <= stops[i][0]) {
+        const [p0, c0] = stops[i - 1], [p1, c1] = stops[i], f = (r - p0) / (p1 - p0);
+        return `rgb(${c0.map((c, k) => Math.round(lerp(c, c1[k], f))).join(",")})`;
+      }
+    }
+    return "rgb(211,58,44)";
+  };
+
+  // ---------- messages: categories and wording ----------
+  const SCHEMA_CAT = {
+    SensorReading: "sensor", ReadingSubscription: "sensor", SubscriptionAgreed: "sensor", SubscriptionRefused: "sensor",
+    SubscriptionFailed: "sensor", SubscriptionCancel: "sensor", SubscriptionCancelled: "sensor",
+    NeighbourState: "neighbour",
+    IncidentReport: "incident", IncidentConfirmed: "incident", IncidentCleared: "incident",
+    CallForProposals: "contract", Proposal: "contract", ProposalDeclined: "contract", ProposalAccepted: "contract",
+    ProposalRejected: "contract", TaskDone: "contract", TaskFailed: "contract", TaskCancel: "contract", TaskCancelled: "contract",
+    CorridorRequest: "corridor", CorridorGranted: "corridor", CorridorRefused: "corridor", CorridorDone: "corridor",
+    CorridorFailed: "corridor", CorridorCancel: "corridor", CorridorCancelled: "corridor",
+    VehicleApproaching: "route", RouteAdvice: "route",
+  };
+  const CATS = {
+    sensor: ["Leituras", "sensor", "FIPA-Subscribe"],
+    neighbour: ["Vizinhos", "neighbour", "inform"],
+    incident: ["Incidentes", "incident", "inform"],
+    contract: ["Contract Net", "tow", "FIPA-Contract-Net"],
+    corridor: ["Corredores", "corridor", "FIPA-Request"],
+    route: ["Rotas", "reroute", "inform"],
+    other: ["Outras", "muted", ""],
+  };
+  const catOf = schema => SCHEMA_CAT[schema] || "other";
+  const catColor = cat => palette[CATS[cat][1]];
+  // What each message says, in plain words.
+  const SCHEMA_PT = {
+    ReadingSubscription: "pede leituras", SubscriptionAgreed: "aceita enviar leituras", SubscriptionRefused: "recusa enviar leituras",
+    SensorReading: "leitura", SubscriptionFailed: "deixa de enviar leituras", SubscriptionCancel: "cancela as leituras",
+    SubscriptionCancelled: "leituras canceladas", NeighbourState: "estado ao vizinho",
+    IncidentReport: "relata um incidente", IncidentConfirmed: "avisa: incidente confirmado", IncidentCleared: "avisa: via livre",
+    CallForProposals: "pede propostas", Proposal: "faz uma proposta", ProposalDeclined: "não concorre",
+    ProposalAccepted: "aceita a proposta", ProposalRejected: "rejeita a proposta", TaskDone: "trabalho feito",
+    TaskFailed: "trabalho falhou", TaskCancel: "cancela o trabalho", TaskCancelled: "trabalho cancelado",
+    CorridorRequest: "pede corredor verde", CorridorGranted: "concede o corredor", CorridorRefused: "recusa o corredor",
+    CorridorDone: "corredor terminado", CorridorFailed: "corredor falhou", CorridorCancel: "cancela o corredor",
+    CorridorCancelled: "corredor cancelado", VehicleApproaching: "avisa que se aproxima", RouteAdvice: "sugere um desvio",
+    NotUnderstood: "não percebeu",
+  };
+  const plain = schema => SCHEMA_PT[schema] || schema;
+  const cap = text => text ? text[0].toUpperCase() + text.slice(1) : text;
+  const STATUS_TEXT = ["", "perdida na rede", "não entregue: destinatário ausente", "não entregue: ninguém a esperava"];
+  // Agent names inside contents carry the run prefix and the XMPP domain.
+  const cleanNames = text => String(text).replace(/\bs\d+_([A-Za-z0-9_]+)@localhost/g, "$1");
+  const fmtValue = v => Array.isArray(v) ? (v.length ? v.map(fmtValue).join(", ") : "—")
+    : typeof v === "number" ? num(v, Number.isInteger(v) ? 0 : 2)
+    : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k}: ${fmtValue(x)}`).join("; ")
+    : cleanNames(v).replace(">", " → ");
+  const CONTENT_LABELS = { link: "via", kind: "tipo", confidence: "confiança", eta_s: "chega em (s)", incident_id: "incidente",
+    reason: "motivo", vehicle: "veículo", from_link: "vem de", green_at: "verde aos (s)", avoid_links: "evitar", sources: "fontes",
+    links: "vias", period_s: "período (s)", capability: "serviço", ttl_s: "validade (s)", reply_by: "responder até (s)" };
+  const summarize = content => {
+    if (!content) return "";
+    return Object.entries(content).filter(([k]) => k !== "ttl_s" && k !== "reply_by")
+      .map(([k, v]) => `${CONTENT_LABELS[k] || k}: ${fmtValue(v)}`).join(" · ");
+  };
+
+  // ---------- geometry ----------
+  const links = N.links.map(([id, source, target, axis], index) => ({ id, source, target, axis, index }));
+  const linkById = Object.fromEntries(links.map(l => [l.id, l]));
+  const inLinks = {}, outLinks = {};
+  links.forEach(l => { (inLinks[l.target] ||= []).push(l); (outLinks[l.source] ||= []).push(l); });
+  const nodePos = node => {
+    let m = node.match(/^I_(\d+)_(\d+)$/);
+    if (m) return [+m[2], +m[1]];
+    m = node.match(/^T_(north|south|west|east)_(\d+)$/);
+    if (!m) return [0, 0];
+    const i = +m[2], e = 0.78;
+    return { north: [i, -e], south: [i, N.rows - 1 + e], west: [-e, i], east: [N.cols - 1 + e, i] }[m[1]];
+  };
+  const isTerminal = node => node.startsWith("T_");
+  const sensorLinkByName = Object.fromEntries(links.map(l => [`sens_${l.source}_${l.target}`.toLowerCase(), l.id]));
+  const intersections = [];
+  for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) intersections.push(`I_${r}_${c}`);
+
+  // ---------- per-run data ----------
+  RUNS.forEach((run, k) => {
+    run.k = k;
+    run.color = RUN_COLORS[k];
+    run.phaseTimes = {};
+    for (const [node, changes] of Object.entries(run.phases)) run.phaseTimes[node] = changes.map(c => c[0]);
+    // Emergency waypoints: [t, x, y]; a wait at a red light holds the vehicle at the stop line.
+    run.emergencies.forEach(e => {
+      const pts = [[e.depart, ...nodePos(e.origin)]];
+      for (const [t, node, waited] of e.crossings) {
+        const p = nodePos(node);
+        if (waited > 0) pts.push([t - waited, ...p]);
+        pts.push([t, ...p]);
+      }
+      if (e.finish != null) pts.push([e.finish, ...nodePos(e.destination)]);
+      e.points = pts;
+    });
+    run.emergencyById = Object.fromEntries(run.emergencies.map(e => [e.id, e]));
+    run.corridorSpans = [];
+    const open = {};
+    for (const c of run.corridors) {
+      const key = c.node + "|" + c.vehicle;
+      if (c.kind === "granted") open[key] = { node: c.node, vehicle: c.vehicle, from: c.t, to: null };
+      else if (open[key]) { open[key].to = c.t; run.corridorSpans.push(open[key]); delete open[key]; }
+    }
+    Object.values(open).forEach(s => { s.to = DURATION; run.corridorSpans.push(s); });
+    run.failureSpans = [];
+    const down = {};
+    for (const [t, node, failed] of run.failures) {
+      if (failed) down[node] = t;
+      else if (down[node] != null) { run.failureSpans.push({ node, from: down[node], to: t }); delete down[node]; }
+    }
+    Object.entries(down).forEach(([node, from]) => run.failureSpans.push({ node, from, to: DURATION }));
+    const outcome = Object.fromEntries(run.resolutions.map(r => [r.id, r]));
+    run.confirmations.forEach(c => { const r = outcome[c.id]; c.resolvedAt = r ? r.t : null; c.real = r ? r.real : run.incidents.some(i => i.link === c.link); });
+    run.totalQueue = run.frames.queue.map(q => q.reduce((a, b) => a + b, 0));
+    run.msgRate = (() => {
+      const groups = Object.values(run.messages.groups);
+      if (!groups.length) return [];
+      return groups[0].map((_, b) => groups.reduce((a, g) => a + (g[b] || 0), 0) / run.messages.bucket_s);
+    })();
+
+    // Vehicles.
+    const vehData = run.vehicles || { groups: [], list: [] };
+    run.veh = vehData.list.map(([id, g, finish, ls, times]) => ({
+      id, group: vehData.groups[g], finish: finish < 0 ? Infinity : finish,
+      links: ls.map(i => links[i]), times, start: times[0], rerouteAt: null, extra: 0,
+    }));
+    run.vehById = new Map(run.veh.map(v => [v.id, v]));
+    run.reroutes.forEach(([t, link, extra, id]) => {
+      const v = run.vehById.get(id);
+      if (v && v.rerouteAt == null) { v.rerouteAt = t; v.extra = extra; }
+    });
+    run.hasVehicles = run.veh.length > 0;
+
+    // Agents and their messages.
+    const conv = run.conversation || { schemas: [], performatives: [], threads: [], messages: [], periodic: [] };
+    run.agentNames = run.agents || [];
+    run.agentIndex = new Map(run.agentNames.map((n, i) => [n, i]));
+    run.agentInfo = run.agentNames.map(name => describeAgent(name));
+    run.agentInfo.forEach(a => { if (a.kind === "vehicle" && run.vehById.has(a.vehicle)) run.vehById.get(a.vehicle).agent = a.name; });
+    run.msgs = conv.messages.map(([t, deliver, s, r, schema, perf, thread, status, content], i) => ({
+      i, t, deliver: deliver < 0 ? null : deliver, s, r, schema: conv.schemas[schema], perf: conv.performatives[perf],
+      thread: thread < 0 ? null : conv.threads[thread], status, content, cat: catOf(conv.schemas[schema]),
+    }));
+    run.periodic = conv.periodic.map(([s, r, schema, latency, runs, lost, dropped]) => ({
+      s, r, schema: conv.schemas[schema], latency, runs, lost, dropped, cat: catOf(conv.schemas[schema]),
+      count: runs.reduce((a, x) => a + x[2], 0),
+    }));
+    run.threads = {};
+    run.msgs.forEach(m => { if (m.thread) (run.threads[m.thread] ||= []).push(m); });
+    run.maxLatency = Math.max(1, ...run.msgs.filter(m => m.deliver != null).map(m => m.deliver - m.t), ...run.periodic.map(p => p.latency));
+    run.events = buildEvents(run);
+  });
+  const anyVehicles = RUNS.some(r => r.hasVehicles);
+  const anyMessages = RUNS.some(r => r.msgs.length || r.periodic.length);
+
+  function describeAgent(name) {
+    let m;
+    if ((m = name.match(/^ctrl_i_(\d+)_(\d+)$/))) return { name, kind: "controller", node: `I_${m[1]}_${m[2]}` };
+    if (name.startsWith("sens_")) return { name, kind: "sensor", link: sensorLinkByName[name] };
+    if ((m = name.match(/^veh_(\d+)$/))) return { name, kind: "vehicle", vehicle: +m[1] };
+    if (name.startsWith("unit_")) return { name, kind: "unit", unit: name.slice(5) };
+    if (name.startsWith("emerg_")) return { name, kind: "emergency", emergency: name.slice(6) };
+    if (name === "hotline") return { name, kind: "hotline" };
+    return { name, kind: "other" };
+  }
+  const prettyAgent = name => {
+    const a = describeAgent(name);
+    if (a.kind === "controller") return `controlador ${a.node}`;
+    if (a.kind === "sensor") return a.link ? `sensor ${arrow(a.link)}` : name;
+    if (a.kind === "vehicle") return `veículo ${a.vehicle}`;
+    if (a.kind === "unit") return a.unit;
+    if (a.kind === "emergency") return a.emergency;
+    if (a.kind === "hotline") return "linha telefónica";
+    return name;
+  };
+
+  function buildEvents(run) {
+    const ev = [];
+    const add = (t, cat, text, sel) => ev.push({ t, cat, text, sel });
+    run.incidents.forEach(i => {
+      add(i.start, "incident", `Bloqueio em ${arrow(i.link)}`);
+      if (i.cleared != null) add(i.cleared, "incident", `Via ${arrow(i.link)} desimpedida, ${fmt(i.cleared - i.start)} min depois`);
+    });
+    (run.calls || []).forEach(c => add(c.t, "incident", `Chamada telefónica: o despachante central é avisado`));
+    run.reports.forEach(r => {
+      const src = { sensor: "sensor", vehicle: "veículo ligado", call: "chamada telefónica" }[r.source];
+      add(r.t, "report", `Relato de ${src} (${r.sender}) a ${r.node}${r.lost ? " — perdido" : ""}`, { kind: "agent", name: r.sender });
+    });
+    run.confirmations.forEach(c => {
+      const why = c.persistent ? "paragem persistente" : `${c.sources.length} fontes`;
+      add(c.t, "incident", `${c.node} confirma incidente em ${arrow(c.link)} (${why})${c.real ? "" : " — falso alarme"}`, { kind: "agent", name: `ctrl_${c.node.toLowerCase()}` });
+      if (!c.real && c.resolvedAt != null) add(c.resolvedAt, "incident", `${c.node} desfaz o falso alarme em ${arrow(c.link)}`, { kind: "agent", name: `ctrl_${c.node.toLowerCase()}` });
+    });
+    run.dispatches.forEach(d => add(d.t, "incident", `Contract Net: ${d.unit} ganha o contrato`, { kind: "agent", name: `unit_${d.unit}` }));
+    run.units.forEach(u => {
+      add(u.depart, "incident", `${u.unit} parte para ${arrow(u.route[u.route.length - 1])}`, { kind: "agent", name: `unit_${u.unit}` });
+      add(u.arrive, "incident", `${u.unit} chega ao local`, { kind: "agent", name: `unit_${u.unit}` });
+    });
+    run.emergencies.forEach(e => {
+      const sel = { kind: "agent", name: `emerg_${e.id}` };
+      add(e.depart, "emergency", `${e.id} parte de ${e.origin} para ${e.destination}`, sel);
+      if (e.finish != null) add(e.finish, "emergency", `${e.id} chega, com ${num(e.delay)} s de atraso`, sel);
+      e.crossings.filter(c => c[3]).forEach(c => add(c[0], "emergency", `${e.id} atravessa ${c[1]} no vermelho, depois de esperar ${c[2]} s`, sel));
+    });
+    run.corridors.forEach(c => {
+      const sel = { kind: "agent", name: `emerg_${c.vehicle}` };
+      if (c.kind === "granted") add(c.t, "corridor", `${c.node} concede corredor a ${c.vehicle}`, sel);
+      else if (c.kind === "refused") add(c.t, "corridor", `${c.node} recusa corredor a ${c.vehicle}${c.reason ? ": " + c.reason : ""}`, sel);
+      else if (c.kind === "failed") add(c.t, "corridor", `Corredor de ${c.vehicle} em ${c.node} falhou`, sel);
+    });
+    run.reroutes.forEach(([t, link, extra, id]) => add(t, "route", `Veículo ${id ?? ""} evita ${arrow(link)} (+${extra} vias)`, id != null ? { kind: "vehicle", id } : null));
+    run.failures.forEach(([t, node, failed]) => add(t, "failure", failed ? `Controlador de ${node} avaria; o semáforo segue o plano afinado` : `Controlador de ${node} volta, sem memória`, { kind: "agent", name: `ctrl_${node.toLowerCase()}` }));
+    ev.sort((a, b) => a.t - b.t);
+    return ev;
+  }
+
+  // ---------- layout ----------
+  const SCENARIO_TITLES = {
+    incident: "Acidente numa via central", incident_stress: "Acidente com um só reboque e sensores avariados",
+    event: "Chegada a um evento", event_stress: "Evento com mensagens perdidas e um controlador avariado", rush_hour: "Hora de ponta",
+  };
+  document.getElementById("title").textContent = SCENARIO_TITLES[S.name] || S.name;
+  document.title = `${SCENARIO_TITLES[S.name] || S.name} · reprodução`;
+  document.getElementById("subtitle").textContent =
+    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
+  const mapsEl = document.getElementById("maps");
+  mapsEl.style.setProperty("--runs", RUNS.length);
+  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
+  RUNS.forEach(run => {
+    const el = document.createElement("section");
+    el.className = "card run";
+    el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${esc(run.label)}<span class="score" data-score></span></h2>
+      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
+      <div class="map"><canvas></canvas><div class="tip"></div></div>`;
+    mapsEl.appendChild(el);
+    run.canvas = el.querySelector("canvas");
+    run.mapEl = el.querySelector(".map");
+    run.tip = el.querySelector(".tip");
+    run.statEls = Object.fromEntries([...el.querySelectorAll("[data-k]")].map(b => [b.dataset.k, b]));
+    attachPointer(run);
+  });
+
+  // ---------- layers and view ----------
+  const layers = { vehicles: anyVehicles, messages: anyMessages, periodic: false, sensors: false, names: false };
+  const LAYER_DEFS = [
+    ["vehicles", "Carros", anyVehicles, "Cada veículo, na via e no lugar da fila em que está"],
+    ["messages", "Mensagens", anyMessages, "Mensagens dos protocolos a viajar entre agentes"],
+    ["periodic", "Mensagens periódicas", anyMessages, "Mensagens periódicas: leituras dos sensores e estado dos vizinhos"],
+    ["sensors", "Sensores", true, "Os sensores de via, ao lado de cada linha de paragem"],
+    ["names", "Nomes", true, "Nomes dos cruzamentos e dos agentes"],
+  ];
+  const view = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const toolbar = document.getElementById("toolbar");
+  const tourBtn = document.createElement("button");
+  tourBtn.textContent = "▶ Visita guiada"; tourBtn.className = "primary"; tourBtn.style.display = "none";
+  toolbar.appendChild(tourBtn);
+  const layerButtons = {};
+  const setLayer = (key, on) => { layers[key] = on; if (layerButtons[key]) layerButtons[key].classList.toggle("on", on); };
+  LAYER_DEFS.forEach(([key, label, available, title]) => {
+    const b = document.createElement("button");
+    layerButtons[key] = b;
+    b.textContent = label; b.title = available ? title : "Esta corrida não registou estes dados";
+    b.disabled = !available;
+    b.classList.toggle("on", layers[key] && available);
+    b.onclick = () => { layers[key] = !layers[key]; b.classList.toggle("on", layers[key]); drawAll(true); };
+    toolbar.appendChild(b);
+  });
+  toolbar.insertAdjacentHTML("beforeend", '<span class="sep"></span>');
+  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); }]]
+    .forEach(([label, fn]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; toolbar.appendChild(b); });
+  toolbar.insertAdjacentHTML("beforeend", '<span class="hint">roda do rato: aproximar · arrastar: mover · clicar num agente: ver o que faz</span>');
+  const zoomBy = (f, gx = view.cx, gy = view.cy) => {
+    const s = clamp(view.scale * f, 1, 6), real = s / view.scale;
+    view.cx = gx + (view.cx - gx) / real; view.cy = gy + (view.cy - gy) / real; view.scale = s;
+    drawAll(true);
+  };
+
+  // ---------- state ----------
+  let t = 0, playing = false, speed = 5, last = null;
+  let follow = null, camAnim = null;
+  let tourOn = false, tourIndex = 0, atNext = false;
+  let selection = null;          // {kind: "agent", name} or {kind: "vehicle", id}
+  let selectedThread = null;     // {k, thread}
+  const scrub = document.getElementById("scrub");
+  scrub.max = DURATION;
+  const playBtn = document.getElementById("play");
+  const setPlaying = p => { playing = p; playBtn.textContent = p ? "❚❚ Pausa" : "▶ Play"; last = null; if (p) requestAnimationFrame(tick); };
+  playBtn.onclick = () => { if (!playing && t >= DURATION) t = 0; setPlaying(!playing); };
+  const seek = v => {
+    t = clamp(v, 0, DURATION);
+    // Moving the time by hand moves the guided tour with it, instead of pulling it back.
+    if (tourOn) {
+      const i = Math.max(0, lastAtOrBefore(tour, t, st => st.t));
+      if (i !== tourIndex || atNext) { tourIndex = i; atNext = false; renderTour(); }
+    }
+    drawAll();
+  };
+  document.getElementById("back").onclick = () => seek(t - 30);
+  document.getElementById("fwd").onclick = () => seek(t + 30);
+  scrub.oninput = () => seek(+scrub.value);
+  const speedsEl = document.getElementById("speeds");
+  SPEEDS.forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = (s < 1 ? String(s).replace(".", ",") : s) + "×";
+    b.title = s < 1 ? "Devagar, para seguir as mensagens" : "";
+    b.onclick = () => setSpeed(s);
+    if (s === speed) b.classList.add("on");
+    speedsEl.appendChild(b);
+  });
+  function setSpeed(s) {
+    speed = s;
+    [...speedsEl.children].forEach((c, i) => c.classList.toggle("on", SPEEDS[i] === s));
+  }
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
+    if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+    else if (e.code === "ArrowLeft") { e.preventDefault(); seek(t - (e.shiftKey ? 1 : 30)); }
+    else if (e.code === "ArrowRight") { e.preventDefault(); seek(t + (e.shiftKey ? 1 : 30)); }
+    else if (e.code === "Escape") { select(null); }
+  });
+  function tick(now) {
+    if (!playing) return;
+    if (last != null) {
+      t += Math.min(0.25, (now - last) / 1000) * speed;
+      if (t >= DURATION) { t = DURATION; setPlaying(false); }
+      const next = tourOn && tour[tourIndex + 1];
+      if (next && t >= next.t && tour[tourIndex].t < next.t) { t = next.t; setPlaying(false); atNext = true; renderTour(); }
+    }
+    last = now;
+    drawAll();
+    if (playing) requestAnimationFrame(tick);
+  }
+
+  // ---------- values at time t ----------
+  function frameAt(run, time) {
+    const f = run.frames;
+    const i = clamp(lastAtOrBefore(f.t, time), 0, f.t.length - 1);
+    const j = Math.min(f.t.length - 1, i + 1);
+    const span = f.t[j] - f.t[i];
+    return { i, j, w: span > 0 ? clamp((time - f.t[i]) / span, 0, 1) : 0 };
+  }
+  const linkValue = (run, key, idx, fr) => lerp(run.frames[key][fr.i][idx], run.frames[key][fr.j][idx], fr.w);
+  function phaseAt(run, node, time) {
+    const changes = run.phases[node];
+    if (!changes) return undefined;
+    const i = lastAtOrBefore(run.phaseTimes[node], time);
+    return i >= 0 ? changes[i][1] : null;
+  }
+  function phaseSince(run, node, time) {
+    const i = lastAtOrBefore(run.phaseTimes[node] || [], time);
+    return i >= 0 ? run.phases[node][i][0] : 0;
+  }
+  function pointAt(points, time) {
+    if (!points.length || time < points[0][0]) return null;
+    if (time > points[points.length - 1][0]) return null;
+    const i = Math.max(0, lastAtOrBefore(points, time, p => p[0]));
+    const a = points[i], b = points[Math.min(points.length - 1, i + 1)];
+    const f = b[0] > a[0] ? (time - a[0]) / (b[0] - a[0]) : 0;
+    return [lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+  }
+  function unitPoints(u) {
+    const nodes = [linkById[u.route[0]].source, ...u.route.map(id => linkById[id].target)];
+    const pts = nodes.map(nodePos);
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    pts[pts.length - 1] = [lerp(a[0], b[0], 0.62), lerp(a[1], b[1], 0.62)];
+    return pts;
+  }
+  function unitAt(run, name, time) {
+    // Position of a unit: on its way, at work, or where its last job ended.
+    let pos = S.units[name] ? nodePos(S.units[name]) : null, state = "na base", trip = null;
+    for (const u of run.units) {
+      if (u.unit !== name || time < u.depart) continue;
+      const pts = unitPoints(u);
+      trip = u;
+      if (time >= u.done) { pos = nodePos(linkById[u.route[u.route.length - 1]].target); state = "livre, depois do trabalho"; continue; }
+      if (time >= u.arrive) { pos = pts[pts.length - 1]; state = "a trabalhar"; continue; }
+      const f = (time - u.depart) / Math.max(1, u.arrive - u.depart) * (pts.length - 1);
+      const i = Math.min(pts.length - 2, Math.floor(f));
+      pos = [lerp(pts[i][0], pts[i + 1][0], f - i), lerp(pts[i][1], pts[i + 1][1], f - i)];
+      state = "a caminho";
+    }
+    return { pos, state, trip };
+  }
+  // Where every vehicle is: moving along its link, or its place in the queue.
+  function vehicleStates(run, time) {
+    const moving = [], queues = new Map();
+    for (const v of run.veh) {
+      if (time < v.start || time >= v.finish) continue;
+      const k = lastAtOrBefore(v.times, time);
+      if (k < 0) continue;
+      const link = v.links[k], t0 = v.times[k], arrive = t0 + FF;
+      if (time < arrive || isTerminal(link.target)) moving.push({ v, link, t0, frac: clamp((time - t0) / FF, 0, 1) });
+      else {
+        let q = queues.get(link.index);
+        if (!q) queues.set(link.index, q = []);
+        q.push({ v, link, t0, arrive, since: arrive });
+      }
+    }
+    queues.forEach(q => q.sort((a, b) => a.arrive - b.arrive || a.t0 - b.t0 || a.v.id - b.v.id));
+    return { moving, queues };
+  }
+
+  // ---------- map drawing ----------
+  function project(run) {
+    const c = run.canvas, rect = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const W = rect.width, H = rect.height;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const span = Math.max(N.cols, N.rows) - 1 + 2 * 0.95;
+    const u0 = Math.min(W, H) / span, u = u0 * view.scale;
+    const P = ([x, y]) => [W / 2 + (x - view.cx) * u, H / 2 + (y - view.cy) * u];
+    const G = (px, py) => [view.cx + (px - W / 2) / u, view.cy + (py - H / 2) / u];
+    return { dpr, W, H, u, u0, P, G };
+  }
+  function linkGeom(geo, l, width) {
+    const [x1, y1] = geo.P(nodePos(l.source)), [x2, y2] = geo.P(nodePos(l.target));
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    // The two directions of a road sit side by side, one lane apart.
+    const off = Math.min(geo.u * 0.075, width / 2 + 2), nx = -uy * off, ny = ux * off;
+    const trimS = isTerminal(l.source) ? geo.u * 0.06 : geo.u * 0.17;
+    const trimE = isTerminal(l.target) ? geo.u * 0.06 : geo.u * 0.17;
+    const ax = x1 + ux * trimS + nx, ay = y1 + uy * trimS + ny, bx = x2 - ux * trimE + nx, by = y2 - uy * trimE + ny;
+    return { ax, ay, bx, by, ux, uy, nx, ny, len: Math.hypot(bx - ax, by - ay) };
+  }
+  // Beside the lane, a little before the stop line.
+  const sensorPoint = g => {
+    const k = (g.lane / 2 + 6) / Math.hypot(g.nx, g.ny);
+    return [g.bx - g.ux * g.len * 0.14 + g.nx * k, g.by - g.uy * g.len * 0.14 + g.ny * k];
+  };
+
+  function drawMap(run) {
+    const geo = project(run), ctx = run.canvas.getContext("2d"), u = geo.u;
+    run.geo = geo;
+    ctx.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+    ctx.clearRect(0, 0, geo.W, geo.H);
+    const fr = frameAt(run, t);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+    const showVehicles = layers.vehicles && run.hasVehicles;
+    const sel = selectionIn(run);
+    run.hits = [];
+
+    // Event zone.
+    let zoneLabel = null;
+    if (N.zone.length) {
+      const ps = N.zone.map(n => geo.P(nodePos(n)));
+      const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), pad = u * 0.42;
+      ctx.fillStyle = palette.zone;
+      roundRect(ctx, Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad, u * 0.2);
+      ctx.fill();
+      zoneLabel = [Math.min(...xs) - pad + 6, Math.min(...ys) - pad];
+    }
+
+    // Links: colour by how full they are; without vehicles, a dark bar for the queue.
+    // Cars fit the space each one takes in a full queue, and the lane fits the cars.
+    const spacing = u * 0.66 / N.capacity;
+    const carR = clamp(Math.min(u * 0.028, spacing * 0.46), 1.4, 10);
+    const width = showVehicles ? clamp(u * 0.085, 3, Math.max(5, carR * 2.8)) : clamp(u * 0.085, 3, 18);
+    for (const l of links) { l._g = linkGeom(geo, l, width); l._g.lane = width; }
+    ctx.lineCap = "round";
+    for (const l of links) {
+      const g = l._g;
+      const occ = linkValue(run, "occupancy", l.index, fr), q = linkValue(run, "queue", l.index, fr);
+      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / N.capacity);
+      ctx.globalAlpha = showVehicles ? 0.55 : 1;
+      ctx.lineWidth = width;
+      ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
+      ctx.globalAlpha = 1;
+      if (!showVehicles && q >= 0.5) {
+        const ql = Math.min(1, q / N.capacity) * g.len;
+        ctx.strokeStyle = "rgba(20,20,30,0.55)"; ctx.lineWidth = width * 0.42;
+        ctx.beginPath(); ctx.moveTo(g.bx, g.by); ctx.lineTo(g.bx - g.ux * ql, g.by - g.uy * ql); ctx.stroke();
+      }
+    }
+
+    // Selection: the links that matter for it.
+    if (sel) drawSelectionUnderlay(ctx, run, sel, width);
+
+    // Reroutes: a mark on the link the vehicle avoided, fading over 20 s.
+    for (const [rt, link] of run.reroutes) {
+      if (rt > t || t - rt > 20) continue;
+      const g = linkById[link]._g;
+      ctx.globalAlpha = 1 - (t - rt) / 20;
+      ctx.strokeStyle = palette.reroute; ctx.lineWidth = Math.max(2, u * 0.03);
+      const mx = g.ax + (g.bx - g.ax) * 0.2, my = g.ay + (g.by - g.ay) * 0.2;
+      ctx.beginPath(); ctx.arc(mx + g.nx * 1.6, my + g.ny * 1.6, u * 0.07, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Vehicles.
+    run.vehPos = new Map();
+    if (showVehicles) {
+      const { moving, queues } = vehicleStates(run, t);
+      run.lastQueues = queues;
+      const r = carR;
+      const drawCar = (v, x, y, queued) => {
+        run.vehPos.set(v.id, [x, y]);
+        const rerouted = v.rerouteAt != null && t >= v.rerouteAt;
+        const isSel = sel && sel.kind === "vehicle" && sel.id === v.id;
+        ctx.fillStyle = rerouted ? palette.reroute : v.agent ? palette.vehicle : v.group === "event" ? palette["event-car"] : palette.car;
+        ctx.globalAlpha = queued ? 1 : 0.9;
+        ctx.beginPath(); ctx.arc(x, y, v.agent || isSel ? r * 1.25 : r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        if (v.agent && u > 120) { ctx.strokeStyle = palette.panel; ctx.lineWidth = 1; ctx.stroke(); }
+        run.hits.push({ x, y, r: Math.max(r * 1.6, 5), sel: { kind: "vehicle", id: v.id }, label: () => vehicleLabel(run, v) });
+      };
+      queues.forEach((q, idx) => {
+        const g = links[idx]._g, spacing = g.len / N.capacity;
+        q.forEach((s, rank) => {
+          const d = Math.min(g.len, (rank + 0.5) * spacing);
+          drawCar(s.v, g.bx - g.ux * d, g.by - g.uy * d, true);
+        });
+      });
+      for (const s of moving) {
+        const g = s.link._g, spacing = g.len / N.capacity;
+        const queued = (queues.get(s.link.index) || []).length;
+        const maxD = Math.max(0, g.len - (queued + 0.5) * spacing);
+        const d = Math.min(s.frac * g.len, maxD);
+        drawCar(s.v, g.ax + g.ux * d, g.ay + g.uy * d, false);
+      }
+    }
+
+    // Intersections, with the stop line of each entering link in its signal colour.
+    const box = u * 0.27;
+    const failedNow = new Set(run.failureSpans.filter(s => s.from <= t && t < s.to).map(s => s.node));
+    const corridorNow = new Set(run.corridorSpans.filter(s => s.from <= t && t < s.to).map(s => s.node));
+    const failedLabels = [];
+    for (const node of intersections) {
+      const [x, y] = geo.P(nodePos(node));
+      ctx.fillStyle = palette.node;
+      ctx.strokeStyle = failedNow.has(node) ? palette.failed : palette["node-edge"];
+      ctx.lineWidth = 1;
+      ctx.setLineDash(failedNow.has(node) ? [3, 3] : []);
+      roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      if (corridorNow.has(node)) {
+        ctx.strokeStyle = palette.corridor; ctx.lineWidth = Math.max(2, u * 0.035);
+        ctx.globalAlpha = 0.55 + 0.45 * pulse;
+        roundRect(ctx, x - box / 2 - u * 0.05, y - box / 2 - u * 0.05, box + u * 0.1, box + u * 0.1, u * 0.08); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const phase = phaseAt(run, node, t);
+      for (const l of inLinks[node] || []) {
+        const g = l._g;
+        const col = phase === undefined ? palette.muted : phase === null ? palette.amber : phase === l.axis ? palette.green : palette.red;
+        ctx.strokeStyle = col; ctx.lineWidth = clamp(u * 0.04, 2, 5); ctx.lineCap = "butt";
+        const half = width * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(g.bx - g.uy * half + g.ux * 2, g.by + g.ux * half + g.uy * 2);
+        ctx.lineTo(g.bx + g.uy * half + g.ux * 2, g.by - g.ux * half + g.uy * 2);
+        ctx.stroke();
+        ctx.lineCap = "round";
+      }
+      if (failedNow.has(node)) {
+        ctx.strokeStyle = palette.failed; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x - box * 0.25, y - box * 0.25); ctx.lineTo(x + box * 0.25, y + box * 0.25);
+        ctx.moveTo(x + box * 0.25, y - box * 0.25); ctx.lineTo(x - box * 0.25, y + box * 0.25); ctx.stroke();
+        failedLabels.push([x, y - box / 2 - u * 0.12]);
+      }
+      const name = `ctrl_${node.toLowerCase()}`;
+      run.hits.push({ x, y, r: box * 0.62, square: true, sel: { kind: "agent", name }, label: () => controllerLabel(run, node) });
+      if (layers.names && u > 70) {
+        ctx.fillStyle = palette.muted; ctx.font = `${clamp(u * 0.09, 9, 12)}px system-ui, sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(node, x, y + box / 2 + 3);
+      }
+    }
+
+    // Sensors, beside the stop line of each entering link.
+    if (layers.sensors) {
+      const s = clamp(u * 0.05, 3, 9);
+      for (const l of links) {
+        if (isTerminal(l.target)) continue;
+        const [x, y] = sensorPoint(l._g);
+        const faulty = S.faulty_sensors && S.faulty_sensors.includes(l.id);
+        ctx.fillStyle = faulty ? palette.amber : palette.sensor;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+        ctx.globalAlpha = 1;
+        const name = `sens_${l.source}_${l.target}`.toLowerCase();
+        run.hits.push({ x, y, r: Math.max(s, 6), sel: { kind: "agent", name }, label: () => `Sensor ${arrow(l.id)}${faulty ? " (avariado: lança falsos alarmes)" : ""}` });
+      }
+    }
+
+    // Terminals.
+    ctx.fillStyle = palette["node-edge"];
+    const seenT = new Set();
+    for (const l of links) for (const node of [l.source, l.target]) {
+      if (!isTerminal(node) || seenT.has(node)) continue;
+      seenT.add(node);
+      const [x, y] = geo.P(nodePos(node));
+      ctx.beginPath(); ctx.arc(x, y, Math.max(2, u * 0.035), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Phone line, outside the grid.
+    if (run.agentIndex.has("hotline")) {
+      const [x, y] = geo.P(HOTLINE_POS);
+      tag(ctx, "☎ linha telefónica", x, y, palette.call, u, "center");
+      run.hits.push({ x, y, r: 30, sel: { kind: "agent", name: "hotline" }, label: () => "Linha telefónica (ambiente)" });
+    }
+
+    // Incidents.
+    for (const inc of run.incidents) {
+      if (t < inc.start || (inc.cleared != null && t >= inc.cleared)) continue;
+      const g = linkById[inc.link]._g;
+      const conf = run.confirmations.find(c => c.link === inc.link && c.real && c.t <= t && c.t >= inc.start);
+      const called = (run.calls || []).find(c => c.link === inc.link && c.t <= t);
+      const known = conf || called;
+      const rad = clamp(u * 0.085, 6, 16), out = (width / 2 + rad + 2) / Math.hypot(g.nx, g.ny);
+      const x = lerp(g.ax, g.bx, 0.62) + g.nx * out, y = lerp(g.ay, g.by, 0.62) + g.ny * out;
+      if (!known) ctx.globalAlpha = 0.35 + 0.65 * pulse;
+      ctx.fillStyle = palette.incident;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${rad * 1.3}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("!", x, y + 1);
+      tag(ctx, known ? (conf ? "confirmado" : "conhecido por chamada") : "por detetar", x + rad + 4, y, palette.incident, u);
+    }
+    for (const c of run.confirmations) {
+      if (c.real || t < c.t || (c.resolvedAt != null && t >= c.resolvedAt)) continue;
+      const g = linkById[c.link]._g;
+      const rad = clamp(u * 0.075, 6, 14), out = (width / 2 + rad + 2) / Math.hypot(g.nx, g.ny);
+      const x = lerp(g.ax, g.bx, 0.62) + g.nx * out, y = lerp(g.ay, g.by, 0.62) + g.ny * out;
+      ctx.strokeStyle = palette.false; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      tag(ctx, "falso alarme", x + rad + 4, y, palette.false, u);
+    }
+
+    // Tow trucks.
+    for (const name of Object.keys(S.units)) {
+      const { pos, state } = unitAt(run, name, t);
+      const agentKnown = run.agentIndex.has(`unit_${name}`);
+      if (!pos || (state === "na base" && !agentKnown && !run.units.length)) continue;
+      const [x, y] = geo.P(pos), s = clamp(u * 0.15, 10, 22);
+      ctx.globalAlpha = state === "na base" ? 0.55 : 1;
+      ctx.fillStyle = palette.tow;
+      roundRect(ctx, x - s / 2, y - s / 2, s, s, s * 0.25); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${s * 0.62}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("R", x, y + 1);
+      if (layers.names) tag(ctx, name, x + s / 2 + 3, y - s / 2, palette.tow, u);
+      run.hits.push({ x, y, r: s * 0.7, sel: { kind: "agent", name: `unit_${name}` }, label: () => `${name}: ${state}` });
+    }
+
+    // Emergency vehicles.
+    for (const e of run.emergencies) {
+      const p = pointAt(e.points, t);
+      if (!p) continue;
+      const [x, y] = geo.P(p), s = clamp(u * 0.1, 7, 15);
+      ctx.fillStyle = palette.emergency;
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = palette.panel; ctx.lineWidth = 1.5; ctx.stroke();
+      tag(ctx, e.id, x + s + 3, y - s, palette.emergency, u);
+      run.hits.push({ x, y, r: s * 1.2, sel: { kind: "agent", name: `emerg_${e.id}` }, label: () => `${e.id}: veículo de emergência` });
+    }
+
+    // Messages in flight.
+    if (layers.messages || layers.periodic) drawMessages(ctx, run, geo, sel);
+
+    // Ripples for incident reports arriving.
+    for (const rep of run.reports) {
+      if (rep.t > t || t - rep.t > 8 || rep.lost) continue;
+      const [x, y] = geo.P(nodePos(rep.node)), f = (t - rep.t) / 8;
+      ctx.globalAlpha = 1 - f;
+      ctx.strokeStyle = palette[rep.source] || palette.sensor; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, box * 0.6 + f * Math.min(u * 0.35, 40), 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    if (sel) drawSelectionMark(ctx, run, sel, geo);
+    if (zoneLabel) tag(ctx, "zona do evento", zoneLabel[0], zoneLabel[1], palette.muted, u);
+    failedLabels.forEach(([x, y]) => tag(ctx, "controlador avariado", x, y, palette.failed, u, "center"));
+  }
+
+  // ---------- agent positions and messages ----------
+  function agentPoint(run, idx, geo) {
+    const a = run.agentInfo[idx];
+    if (!a) return null;
+    switch (a.kind) {
+      case "controller": return geo.P(nodePos(a.node));
+      case "sensor": return a.link ? sensorPoint(linkById[a.link]._g) : null;
+      case "vehicle": {
+        const p = run.vehPos.get(a.vehicle);
+        if (p) return p;
+        const v = run.vehById.get(a.vehicle);
+        if (!v) return null;
+        // Not drawn: before entering or after finishing, place it at the end it is closest to.
+        const k = clamp(lastAtOrBefore(v.times, t), 0, v.links.length - 1);
+        const l = v.links[k], g = l._g, f = clamp((t - v.times[k]) / FF, 0, 1);
+        return t < v.start ? [g.ax, g.ay] : t >= v.finish ? [g.bx, g.by] : [lerp(g.ax, g.bx, f), lerp(g.ay, g.by, f)];
+      }
+      case "unit": { const { pos } = unitAt(run, a.unit, t); return pos ? geo.P(pos) : null; }
+      case "emergency": {
+        const e = run.emergencyById[a.emergency];
+        if (!e) return null;
+        const p = pointAt(e.points, t) || (t < e.depart ? e.points[0].slice(1) : e.points[e.points.length - 1].slice(1));
+        return geo.P(p);
+      }
+      case "hotline": return geo.P(HOTLINE_POS);
+      default: return null;
+    }
+  }
+  function bezier(p0, p1, bend) {
+    const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2, dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+    const d = Math.hypot(dx, dy) || 1;
+    const c = [mx - dy / d * d * bend, my + dx / d * d * bend];
+    return { c, at: f => [(1 - f) * (1 - f) * p0[0] + 2 * (1 - f) * f * c[0] + f * f * p1[0], (1 - f) * (1 - f) * p0[1] + 2 * (1 - f) * f * c[1] + f * f * p1[1]] };
+  }
+  function drawCross(ctx, x, y, s, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s); ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s); ctx.stroke();
+  }
+  const involves = (sel, run, m) => {
+    if (!sel) return true;
+    const name = sel.kind === "agent" ? sel.name : run.vehById.get(sel.id)?.agent;
+    if (!name) return false;
+    const idx = run.agentIndex.get(name);
+    return m.s === idx || m.r === idx;
+  };
+  function drawMessages(ctx, run, geo, sel) {
+    const dotR = clamp(geo.u * 0.028, 2, 5);
+    // Periodic messages: one dot per pair while a send is in flight.
+    if (layers.periodic) {
+      for (const p of run.periodic) {
+        const i = lastAtOrBefore(p.runs, t, x => x[0]);
+        if (i < 0) continue;
+        const [start, step, count] = p.runs[i];
+        const n = Math.min(count - 1, Math.floor((t - start) / step));
+        const sent = start + n * step;
+        const age = t - sent;
+        if (age < 0 || age > p.latency) continue;
+        const a = agentPoint(run, p.s, geo), b = agentPoint(run, p.r, geo);
+        if (!a || !b) continue;
+        const wasLost = p.lost.length && p.lost[lastAtOrBefore(p.lost, sent)] === sent;
+        const dim = sel && !involves(sel, run, p) ? 0.12 : 0.6;
+        const curve = bezier(a, b, 0.12), f = age / p.latency;
+        if (wasLost) {
+          if (f > 0.5) continue;
+          const [x, y] = curve.at(f); ctx.globalAlpha = dim; drawCross(ctx, x, y, dotR, palette.red); ctx.globalAlpha = 1; continue;
+        }
+        const [x, y] = curve.at(f);
+        ctx.globalAlpha = dim; ctx.fillStyle = catColor(p.cat);
+        ctx.beginPath(); ctx.arc(x, y, dotR * 0.75, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      }
+    }
+    if (!layers.messages) return;
+    const from = t - run.maxLatency - FADE_S - 1;
+    let i = Math.max(0, lastAtOrBefore(run.msgs, from, m => m.t) + 1);
+    for (; i < run.msgs.length && run.msgs[i].t <= t; i++) {
+      const m = run.msgs[i];
+      const end = m.deliver ?? m.t + 1;
+      if (t > end + FADE_S) continue;
+      const a = agentPoint(run, m.s, geo), b = agentPoint(run, m.r, geo);
+      if (!a || !b) continue;
+      const color = catColor(m.cat);
+      const emph = involves(sel, run, m);
+      const isThread = selectedThread && selectedThread.k === run.k && m.thread === selectedThread.thread;
+      const base = emph || isThread ? 1 : 0.12;
+      const curve = bezier(a, b, 0.14);
+      const f = clamp((t - m.t) / Math.max(1, end - m.t), 0, 1);
+      const fade = t > end ? 1 - (t - end) / FADE_S : 1;
+      const stopAt = m.status === 1 ? 0.5 : 1;
+      // Trail.
+      ctx.globalAlpha = base * fade * 0.55;
+      ctx.strokeStyle = color; ctx.lineWidth = isThread ? 2.5 : 1.4;
+      if (m.status) ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+      const steps = 14, upto = Math.min(f, stopAt);
+      for (let s = 1; s <= steps; s++) { const [x, y] = curve.at(upto * s / steps); ctx.lineTo(x, y); }
+      ctx.stroke(); ctx.setLineDash([]);
+      // Head.
+      const [x, y] = curve.at(upto);
+      ctx.globalAlpha = base * fade;
+      if (m.status && f >= stopAt) drawCross(ctx, x, y, dotR + 1, palette.red);
+      else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, dotR + (isThread ? 1.5 : 0), 0, Math.PI * 2); ctx.fill(); }
+      if ((layers.names || isThread) && f < 1 && base > 0.5) {
+        ctx.globalAlpha = base * fade;
+        tag(ctx, plain(m.schema), x + dotR + 3, y - dotR - 6, color, geo.u);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ---------- selection ----------
+  function selectionIn(run) {
+    if (!selection) return null;
+    if (selection.kind === "vehicle") return run.vehById.has(selection.id) ? selection : null;
+    const a = describeAgent(selection.name);
+    if (a.kind === "controller" || a.kind === "sensor") return selection;
+    if (a.kind === "vehicle") return run.vehById.has(a.vehicle) ? { kind: "vehicle", id: a.vehicle } : null;
+    return run.agentIndex.has(selection.name) || (a.kind === "unit" && S.units[a.unit]) || (a.kind === "emergency" && run.emergencyById[a.emergency]) ? selection : null;
+  }
+  function drawSelectionUnderlay(ctx, run, sel, width) {
+    ctx.save();
+    ctx.strokeStyle = palette.select; ctx.lineCap = "round";
+    if (sel.kind === "vehicle") {
+      const v = run.vehById.get(sel.id);
+      const k = lastAtOrBefore(v.times, t);
+      v.links.forEach((l, i) => {
+        const g = l._g;
+        ctx.globalAlpha = i < k ? 0.25 : i === k ? 0.55 : 0.35;
+        ctx.setLineDash(i > k ? [5, 5] : []);
+        ctx.lineWidth = width * 1.6;
+        ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
+      });
+    } else {
+      const a = describeAgent(sel.name);
+      const ls = a.kind === "controller" ? [...(inLinks[a.node] || []), ...(outLinks[a.node] || [])] : a.kind === "sensor" && a.link ? [linkById[a.link]] : [];
+      ls.forEach(l => {
+        const g = l._g;
+        ctx.globalAlpha = a.kind === "controller" && l.source === a.node ? 0.15 : 0.32;
+        ctx.lineWidth = width * 1.7;
+        ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
+      });
+      if (a.kind === "unit") run.units.filter(u => u.unit === a.unit).forEach(u => u.route.forEach(id => {
+        const g = linkById[id]._g;
+        ctx.globalAlpha = 0.3; ctx.setLineDash([5, 5]); ctx.lineWidth = width * 1.4;
+        ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
+      }));
+    }
+    ctx.restore();
+  }
+  function drawSelectionMark(ctx, run, sel, geo) {
+    let p = null;
+    if (sel.kind === "vehicle") p = run.vehPos.get(sel.id) || (run.vehById.get(sel.id)?.agent ? agentPoint(run, run.agentIndex.get(run.vehById.get(sel.id).agent), geo) : null);
+    else {
+      const idx = run.agentIndex.get(sel.name);
+      const a = describeAgent(sel.name);
+      p = idx != null ? agentPoint(run, idx, geo)
+        : a.kind === "controller" ? geo.P(nodePos(a.node))
+        : a.kind === "sensor" && a.link ? sensorPoint(linkById[a.link]._g)
+        : a.kind === "unit" ? (unitAt(run, a.unit, t).pos && geo.P(unitAt(run, a.unit, t).pos))
+        : null;
+    }
+    if (!p) return;
+    const r = sel.kind === "agent" && describeAgent(sel.name).kind === "controller" ? geo.u * 0.27 * 0.6 + 3 : clamp(geo.u * 0.07, 8, 16);
+    ctx.strokeStyle = palette.select; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 0.35; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r + 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  function select(sel) {
+    selection = sel;
+    if (sel) showTab("agent");
+    drawAll(true);
+  }
+
+  // ---------- labels and helpers ----------
+  function tag(ctx, text, x, y, color, u, align = "left") {
+    ctx.font = `600 ${clamp(u * 0.12, 10, 13)}px system-ui, sans-serif`;
+    const w = ctx.measureText(text).width, h = clamp(u * 0.17, 15, 19), px = 5;
+    const W = ctx.canvas.width / (window.devicePixelRatio || 1);
+    let left = align === "center" ? x - w / 2 - px : x;
+    if (left + w + 2 * px > W - 2) left = align === "center" ? W - w - 2 * px - 2 : x - w - 2 * px - 24;
+    left = Math.max(2, left);
+    const ga = ctx.globalAlpha;
+    ctx.fillStyle = palette.panel; ctx.globalAlpha = ga * 0.92;
+    roundRect(ctx, left, y - h / 2, w + 2 * px, h, h / 2); ctx.fill();
+    ctx.globalAlpha = ga; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(text, left + px, y + 0.5);
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  const vehicleLabel = (run, v) => `Veículo ${v.id}${v.agent ? " (ligado, agente " + v.agent + ")" : ""}${v.rerouteAt != null && t >= v.rerouteAt ? ", mudou de rota" : ""}`;
+  const controllerLabel = (run, node) => {
+    const ph = phaseAt(run, node, t);
+    return `Controlador ${node} · ${ph === undefined ? "sem registo" : ph === null ? "vermelho geral" : "verde " + ph}`;
+  };
+
+  // ---------- pointer: hover, click, zoom, pan ----------
+  function hitTest(run, mx, my) {
+    let best = null, bestD = Infinity;
+    for (const h of run.hits || []) {
+      const d = h.square ? Math.max(Math.abs(mx - h.x), Math.abs(my - h.y)) : Math.hypot(mx - h.x, my - h.y);
+      if (d <= h.r && d < bestD + (h.square ? 4 : 0)) { if (!best || !h.square || best.square) { best = h; bestD = d; } }
+    }
+    return best;
+  }
+  function attachPointer(run) {
+    const c = run.canvas;
+    let drag = null;
+    c.addEventListener("pointerdown", ev => {
+      c.setPointerCapture(ev.pointerId);
+      drag = { x: ev.clientX, y: ev.clientY, cx: view.cx, cy: view.cy, moved: false };
+    });
+    c.addEventListener("pointermove", ev => {
+      const rect = c.getBoundingClientRect(), mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+      if (drag) {
+        const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (drag.moved && run.geo) {
+          run.mapEl.classList.add("dragging");
+          follow = null;
+          view.cx = drag.cx - dx / run.geo.u; view.cy = drag.cy - dy / run.geo.u;
+          drawAll(true);
+        }
+        return;
+      }
+      hover(run, mx, my);
+    });
+    c.addEventListener("pointerup", ev => {
+      run.mapEl.classList.remove("dragging");
+      if (drag && !drag.moved) {
+        const rect = c.getBoundingClientRect(), h = hitTest(run, ev.clientX - rect.left, ev.clientY - rect.top);
+        select(h ? h.sel : null);
+      }
+      drag = null;
+    });
+    c.addEventListener("pointerleave", () => { run.tip.style.display = "none"; });
+    c.addEventListener("wheel", ev => {
+      if (!run.geo) return;
+      ev.preventDefault();
+      const rect = c.getBoundingClientRect(), [gx, gy] = run.geo.G(ev.clientX - rect.left, ev.clientY - rect.top);
+      follow = null;
+      zoomBy(Math.exp(-ev.deltaY * 0.0015), gx, gy);
+    }, { passive: false });
+    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); });
+  }
+  function hover(run, mx, my) {
+    if (!run.geo) return;
+    let text = null;
+    const h = hitTest(run, mx, my);
+    if (h) text = h.label();
+    if (!text) {
+      let best = null, bestD = run.geo.u * 0.08;
+      for (const l of links) {
+        const g = l._g; if (!g) continue;
+        const vx = g.bx - g.ax, vy = g.by - g.ay, len2 = vx * vx + vy * vy;
+        const f = clamp(((mx - g.ax) * vx + (my - g.ay) * vy) / len2, 0, 1);
+        const d = Math.hypot(mx - (g.ax + f * vx), my - (g.ay + f * vy));
+        if (d < bestD) { bestD = d; best = l; }
+      }
+      if (best) {
+        const fr = frameAt(run, t);
+        text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${N.capacity})`;
+      }
+    }
+    run.tip.style.display = text ? "block" : "none";
+    if (text) { run.tip.textContent = text; run.tip.style.left = mx + "px"; run.tip.style.top = my + "px"; }
+    run.canvas.style.cursor = h ? "pointer" : "";
+  }
+
+  // ---------- stats ----------
+  function updateStats(run) {
+    const fr = frameAt(run, t), f = run.frames;
+    const b = Math.floor(t / run.messages.bucket_s);
+    run.statEls.active.textContent = num(lerp(f.active[fr.i], f.active[fr.j], fr.w));
+    run.statEls.queue.textContent = num(lerp(run.totalQueue[fr.i], run.totalQueue[fr.j], fr.w));
+    run.statEls.finished.textContent = num(f.finished[fr.i]);
+    run.statEls.delay.textContent = f.delay[fr.i] == null ? "—" : num(f.delay[fr.i]) + " s";
+    run.statEls.delay.title = "Média dos veículos que já terminaram, sem o aquecimento";
+    const scoreEl = run.canvas.closest(".run").querySelector("[data-score]");
+    scoreEl.textContent = "";
+    if (RUNS.length === 2 && t >= S.warmup_s + 60) {
+      const other = RUNS[1 - run.k], d = f.delay[fr.i], o = other.frames.delay[frameAt(other, t).i];
+      if (d != null && o != null && d < o * 0.97) scoreEl.textContent = `${num((1 - d / o) * 100)}% menos atraso`;
+    }
+    run.statEls.msgs.textContent = run.msgRate.length ? num(run.msgRate[Math.min(b, run.msgRate.length - 1)] || 0) : "0";
+  }
+
+  // ---------- chart ----------
+  const CHARTS = {
+    queue: { label: "Veículos em fila", series: run => run.frames.t.map((x, i) => [x, run.totalQueue[i]]) },
+    active: { label: "Veículos na rede", series: run => run.frames.t.map((x, i) => [x, run.frames.active[i]]) },
+    delay: { label: "Atraso médio (s)", series: run => run.frames.t.map((x, i) => [x, run.frames.delay[i]]).filter(p => p[1] != null) },
+    msgs: { label: "Mensagens/s", series: run => run.msgRate.map((v, i) => [i * run.messages.bucket_s, v]) },
+  };
+  let chartKey = "queue";
+  const tabsEl = document.getElementById("chartTabs");
+  Object.entries(CHARTS).forEach(([key, def]) => {
+    const b = document.createElement("button");
+    b.textContent = def.label;
+    b.onclick = () => { chartKey = key; [...tabsEl.children].forEach(c => c.classList.toggle("on", c === b)); drawChart(); };
+    if (key === chartKey) b.classList.add("on");
+    tabsEl.appendChild(b);
+  });
+  document.getElementById("chartKey").innerHTML =
+    RUNS.map(run => `<span><i class="swatch" style="background:var(${run.color})"></i>${esc(run.label)}</span>`).join("") +
+    `<span><i class="swatch" style="background:var(--zone);outline:1px solid var(--line)"></i>aquecimento, fora das métricas</span>` +
+    (RUNS[0].incidents.length ? `<span><i class="swatch" style="background:var(--incident);width:2px"></i>início do incidente</span>` : "") +
+    (RUNS[0].emergencies.length ? `<span><i class="swatch" style="background:var(--emergency);border-radius:50%"></i>partida de uma ambulância</span>` : "") +
+    (RUNS[0].failureSpans.length ? `<span><i class="swatch" style="background:rgba(128,128,128,.3)"></i>avaria</span>` : "");
+  const chart = document.getElementById("chart");
+  const chartPad = { l: 44, r: 12, t: 10, b: 24 };
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1, rect = chart.getBoundingClientRect(), W = rect.width, H = rect.height;
+    if (chart.width !== Math.round(W * dpr) || chart.height !== Math.round(H * dpr)) { chart.width = Math.round(W * dpr); chart.height = Math.round(H * dpr); }
+    const ctx = chart.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const series = RUNS.map(run => CHARTS[chartKey].series(run));
+    const maxY = Math.max(1, ...series.flat().map(p => p[1])) * 1.08;
+    const X = x => chartPad.l + x / DURATION * (W - chartPad.l - chartPad.r);
+    const Y = y => H - chartPad.b - y / maxY * (H - chartPad.t - chartPad.b);
+    ctx.fillStyle = palette.zone; ctx.fillRect(X(0), chartPad.t, X(S.warmup_s) - X(0), H - chartPad.t - chartPad.b);
+    ctx.strokeStyle = palette.line; ctx.fillStyle = palette.muted; ctx.lineWidth = 1;
+    ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    const yStep = niceStep(maxY / 4);
+    for (let v = 0; v <= maxY; v += yStep) {
+      ctx.beginPath(); ctx.moveTo(chartPad.l, Y(v)); ctx.lineTo(W - chartPad.r, Y(v)); ctx.stroke();
+      ctx.fillText(num(v), chartPad.l - 6, Y(v));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const xStep = niceStep(DURATION / 7, [60, 120, 300, 600, 900, 1200]);
+    for (let v = 0; v <= DURATION; v += xStep) ctx.fillText(fmt(v), X(v), H - chartPad.b + 6);
+    const ref = RUNS[0];
+    ref.incidents.forEach(i => { ctx.strokeStyle = palette.incident; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(i.start), chartPad.t); ctx.lineTo(X(i.start), H - chartPad.b); ctx.stroke(); ctx.setLineDash([]); });
+    ref.failureSpans.forEach(s => { ctx.fillStyle = "rgba(128,128,128,0.12)"; ctx.fillRect(X(s.from), chartPad.t, X(s.to) - X(s.from), H - chartPad.t - chartPad.b); });
+    ref.emergencies.forEach(e => { ctx.fillStyle = palette.emergency; ctx.beginPath(); ctx.arc(X(e.depart), H - chartPad.b - 3, 3, 0, Math.PI * 2); ctx.fill(); });
+    series.forEach((pts, k) => {
+      ctx.strokeStyle = palette[RUN_COLORS[k].slice(2)]; ctx.lineWidth = 2; ctx.lineJoin = "round";
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.stroke();
+    });
+    ctx.strokeStyle = palette.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(t), chartPad.t); ctx.lineTo(X(t), H - chartPad.b); ctx.stroke();
+    series.forEach((pts, k) => {
+      const i = lastAtOrBefore(pts, t, p => p[0]); if (i < 0) return;
+      ctx.fillStyle = palette[RUN_COLORS[k].slice(2)];
+      ctx.beginPath(); ctx.arc(X(pts[i][0]), Y(pts[i][1]), 3.5, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+  function niceStep(raw, options) {
+    if (options) return options.find(o => o >= raw) || options[options.length - 1];
+    const p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  }
+  const chartSeek = ev => {
+    const rect = chart.getBoundingClientRect();
+    seek((ev.clientX - rect.left - chartPad.l) / (rect.width - chartPad.l - chartPad.r) * DURATION);
+  };
+  chart.addEventListener("mousedown", ev => { chartSeek(ev); const move = e => chartSeek(e); window.addEventListener("mousemove", move); window.addEventListener("mouseup", () => window.removeEventListener("mousemove", move), { once: true }); });
+
+  // ---------- side panel ----------
+  const SIDE_TABS = [["events", "Acontecimentos"], ["messages", "Mensagens"], ["agent", "Agente"], ["conversation", "Conversa"]];
+  let sideTab = "events";
+  const sideTabsEl = document.getElementById("sideTabs"), sideBody = document.getElementById("sideBody");
+  SIDE_TABS.forEach(([key, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label; b.dataset.k = key;
+    b.onclick = () => showTab(key);
+    sideTabsEl.appendChild(b);
+  });
+  function showTab(key) {
+    sideTab = key;
+    [...sideTabsEl.children].forEach(b => b.classList.toggle("on", b.dataset.k === key));
+    lastSide = null;
+    renderSide(true);
+  }
+  let lastSide = null;
+  function renderSide(force) {
+    const stamp = `${sideTab}|${Math.floor(t)}|${JSON.stringify(selection)}|${JSON.stringify(selectedThread)}`;
+    if (!force && stamp === lastSide) { if (sideTab === "events") markEvents(); return; }
+    lastSide = stamp;
+    if (sideTab === "events") renderEvents(force);
+    else if (sideTab === "messages") renderMessages();
+    else if (sideTab === "agent") renderAgent();
+    else renderConversation();
+  }
+
+  // Events.
+  const EVENT_CATS = {
+    incident: ["Incidentes", "--incident"], report: ["Relatos", "--sensor"], emergency: ["Emergência", "--emergency"],
+    corridor: ["Corredores", "--corridor"], route: ["Desvios", "--reroute"], failure: ["Avarias", "--failed"],
+  };
+  const presentCats = Object.keys(EVENT_CATS).filter(cat => RUNS.some(r => r.events.some(e => e.cat === cat)));
+  const shownEvents = new Set(presentCats.filter(c => c !== "report" && c !== "corridor"));
+  let eventItems = [], eventsList = null, eventsBuilt = false;
+  function renderEvents(force) {
+    if (eventsBuilt && !force) { markEvents(); return; }
+    eventsBuilt = true;
+    sideBody.innerHTML = `<div class="chips">${presentCats.map(cat => `<button data-cat="${cat}" class="${shownEvents.has(cat) ? "on" : ""}">${EVENT_CATS[cat][0]}</button>`).join("")}</div><ul class="list" id="evList"></ul>`;
+    sideBody.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
+      const cat = b.dataset.cat; shownEvents.has(cat) ? shownEvents.delete(cat) : shownEvents.add(cat); renderEvents(true);
+    });
+    eventsList = sideBody.querySelector("#evList");
+    const all = RUNS.flatMap((run, k) => run.events.filter(e => shownEvents.has(e.cat)).map(e => ({ ...e, k })));
+    all.sort((a, b) => a.t - b.t || a.k - b.k);
+    if (!all.length) { eventsList.innerHTML = '<li class="empty" style="display:block">Nada a mostrar com estes filtros.</li>'; eventItems = []; return; }
+    eventItems = all.map(e => {
+      const li = document.createElement("li");
+      const runTag = RUNS.length > 1 ? `<span class="swatch" style="background:var(${RUNS[e.k].color});margin-right:6px"></span>` : "";
+      li.innerHTML = `<time>${fmt(e.t)}</time><span class="dot" style="background:var(${EVENT_CATS[e.cat][1]})"></span><span>${runTag}${esc(e.text)}</span>`;
+      li.onclick = () => { seek(e.t); if (e.sel) { selection = e.sel; drawAll(true); } };
+      eventsList.appendChild(li);
+      return { li, t: e.t };
+    });
+    lastScrolled = -1;
+    markEvents();
+  }
+  let lastScrolled = -1;
+  function markEvents() {
+    if (sideTab !== "events" || !eventItems.length) return;
+    let current = -1;
+    eventItems.forEach((it, i) => { const fut = it.t > t; it.li.classList.toggle("future", fut); if (!fut) current = i; });
+    eventItems.forEach((it, i) => it.li.classList.toggle("now", i === current && t - it.t < 30));
+    if (current !== lastScrolled && current >= 0) {
+      const li = eventItems[current].li, top = li.offsetTop;
+      if (top < sideBody.scrollTop || top > sideBody.scrollTop + sideBody.clientHeight - 40) sideBody.scrollTop = top - sideBody.clientHeight / 2;
+      lastScrolled = current;
+    }
+  }
+
+  // Messages: the protocol messages around the current time.
+  const msgCatsPresent = Object.keys(CATS).filter(cat => RUNS.some(r => r.msgs.some(m => m.cat === cat)));
+  const shownMsgCats = new Set(msgCatsPresent);
+  function messageRow(run, m, compact) {
+    const s = prettyAgent(run.agentNames[m.s]), r = prettyAgent(run.agentNames[m.r]);
+    const runTag = RUNS.length > 1 ? `<span class="swatch" style="background:var(${run.color});margin-right:6px"></span>` : "";
+    const when = m.deliver != null ? `${fmt(m.t)} → ${fmt(m.deliver)}` : fmt(m.t);
+    return `<li class="msg${m.status ? " bad" : ""}${m.t > t ? " future" : ""}" data-k="${run.k}" data-i="${m.i}">
+      <time title="${when}">${fmt(m.t)}</time><span class="dot" style="background:${catColor(m.cat)}"></span>
+      <span>${runTag}<span class="who">${esc(s)}</span> → <span class="who">${esc(r)}</span><br>
+      <span class="what">${esc(cap(plain(m.schema)))} <span class="tech">(${esc(m.perf)} · ${esc(m.schema)})</span>${m.status ? " · " + STATUS_TEXT[m.status] : ""}</span>
+      ${m.content && !compact ? `<span class="content">${esc(summarize(m.content))}</span>` : ""}</span></li>`;
+  }
+  function bindMessageRows(container) {
+    container.querySelectorAll("li[data-i]").forEach(li => li.onclick = () => {
+      const run = RUNS[+li.dataset.k], m = run.msgs[+li.dataset.i];
+      if (m.thread) { selectedThread = { k: run.k, thread: m.thread }; showTab("conversation"); }
+      else { selection = { kind: "agent", name: run.agentNames[m.s] }; showTab("agent"); }
+      seek(m.t);
+    });
+  }
+  function renderMessages() {
+    if (!anyMessages) { sideBody.innerHTML = '<div class="empty">Esta corrida não tem agentes, por isso não há mensagens. Os sinais seguem um plano ou uma regra central.</div>'; return; }
+    const windowS = 60;
+    const rows = [];
+    RUNS.forEach(run => {
+      const i0 = Math.max(0, lastAtOrBefore(run.msgs, t - windowS, m => m.t) + 1);
+      for (let i = i0; i < run.msgs.length && run.msgs[i].t <= t + 5; i++) {
+        const m = run.msgs[i];
+        if (shownMsgCats.has(m.cat)) rows.push([run, m]);
+      }
+    });
+    rows.sort((a, b) => b[1].t - a[1].t || a[0].k - b[0].k);
+    const periodicNote = RUNS.map(run => {
+      if (!run.periodic.length) return "";
+      const sensors = run.periodic.filter(p => p.schema === "SensorReading"), neigh = run.periodic.filter(p => p.schema === "NeighbourState");
+      const perS = run.periodic.reduce((a, p) => { const i = lastAtOrBefore(p.runs, t, x => x[0]); return a + (i >= 0 && t <= p.runs[i][0] + p.runs[i][1] * (p.runs[i][2] - 1) + p.latency ? 1 / p.runs[i][1] : 0); }, 0);
+      return `<p class="muted" style="font-size:12.5px;margin:0 0 8px">${RUNS.length > 1 ? `<span class="swatch" style="background:var(${run.color})"></span> ` : ""}Além destas, cerca de <b>${num(perS)}</b> mensagens periódicas por segundo: ${sensors.length} sensores enviam leituras e ${neigh.length} pares de cruzamentos vizinhos trocam estados. Liga a camada «Leituras e vizinhos» para as ver no mapa.</p>`;
+    }).join("");
+    sideBody.innerHTML = `<div class="chips">${msgCatsPresent.map(cat => `<button data-cat="${cat}" class="${shownMsgCats.has(cat) ? "on" : ""}"><span class="dot" style="background:${catColor(cat)};margin-right:5px"></span>${CATS[cat][0]}</button>`).join("")}</div>
+      ${periodicNote}
+      <h3>Últimos ${windowS} s</h3>
+      ${rows.length ? `<ul class="list">${rows.slice(0, 150).map(([run, m]) => messageRow(run, m)).join("")}</ul>` : '<div class="empty">Nenhuma mensagem de protocolo neste intervalo.</div>'}`;
+    sideBody.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
+      const cat = b.dataset.cat; shownMsgCats.has(cat) ? shownMsgCats.delete(cat) : shownMsgCats.add(cat); renderSide(true);
+    });
+    bindMessageRows(sideBody);
+  }
+
+  // Agent inspector.
+  const ROLES = {
+    controller: "Controlador de cruzamento. Escolhe a fase por max-pressure com as leituras dos sensores e o estado dos vizinhos. Verifica incidentes, contrata reboques por Contract Net, concede corredores verdes e sugere desvios.",
+    sensor: "Sensor de via. Envia leituras periódicas ao controlador do cruzamento à frente (FIPA-Subscribe) e relata as paragens suspeitas.",
+    vehicle: "Veículo ligado. Avisa o controlador seguinte de que se aproxima, relata os obstáculos que vê e decide se segue as sugestões de rota.",
+    plain: "Veículo sem agente. Faz parte da procura simulada e não troca mensagens.",
+    unit: "Unidade de resposta (reboque). Licita nos contratos com o tempo de chegada e desimpede a via.",
+    emergency: "Veículo de emergência. Pede um corredor verde ao controlador de cada cruzamento à frente (FIPA-Request).",
+    hotline: "Linha telefónica. Representa as pessoas no local e faz chegar a chamada ao controlador como mais uma fonte. Faz parte do ambiente, não decide nada.",
+  };
+  const kv = rows => `<dl class="kv">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  function agentMessages(run, name) {
+    const idx = run.agentIndex.get(name);
+    if (idx == null) return { list: [], periodic: [] };
+    return { list: run.msgs.filter(m => m.s === idx || m.r === idx), periodic: run.periodic.filter(p => p.s === idx || p.r === idx) };
+  }
+  function messagesBlock(run, name) {
+    const { list, periodic } = agentMessages(run, name);
+    const idx = run.agentIndex.get(name);
+    let html = "";
+    if (periodic.length) {
+      const sent = periodic.filter(p => p.s === idx), recv = periodic.filter(p => p.r === idx);
+      const describe = (ps, dir) => {
+        const bySchema = {};
+        ps.forEach(p => { (bySchema[p.schema] ||= []).push(p); });
+        return Object.entries(bySchema).map(([schema, arr]) => {
+          const peers = arr.map(p => prettyAgent(run.agentNames[dir === "out" ? p.r : p.s]));
+          const step = arr[0].runs[0] ? arr[0].runs[0][1] : 1;
+          const lost = arr.reduce((a, p) => a + p.lost.length + p.dropped.length, 0);
+          return `<li style="grid-template-columns:1fr;cursor:default"><span><b>${schema}</b> ${dir === "out" ? "para" : "de"} ${peers.length > 3 ? peers.length + " agentes" : esc(peers.join(", "))}, a cada ${step} s<span class="content">${num(arr.reduce((a, p) => a + p.count, 0))} na corrida${lost ? `, ${num(lost)} não chegaram` : ""}</span></span></li>`;
+        }).join("");
+      };
+      html += `<h3>Mensagens periódicas</h3><ul class="list">${describe(sent, "out")}${describe(recv, "in")}</ul>`;
+    }
+    if (list.length) {
+      const i = lastAtOrBefore(list, t, m => m.t);
+      const around = list.slice(Math.max(0, i - 25), i + 6);
+      html += `<h3 style="margin-top:12px">Mensagens de protocolo (${num(list.length)} na corrida)</h3><ul class="list">${around.reverse().map(m => messageRow(run, m)).join("")}</ul>`;
+    } else if (!periodic.length) html += '<div class="empty">Sem mensagens registadas para este agente nesta corrida.</div>';
+    return html;
+  }
+  function controllerBlock(run, node) {
+    const fr = frameAt(run, t), ph = phaseAt(run, node, t);
+    const failed = run.failureSpans.find(s => s.node === node && s.from <= t && t < s.to);
+    const corridors = run.corridorSpans.filter(s => s.node === node && s.from <= t && t < s.to);
+    const conf = run.confirmations.filter(c => c.node === node && c.t <= t);
+    const ins = inLinks[node] || [], outs = outLinks[node] || [];
+    return kv([
+      ["Fase", ph === undefined ? "—" : ph === null ? "vermelho geral (mudança)" : `verde ${ph} há ${num(t - phaseSince(run, node, t))} s`],
+      failed && ["Estado", `<b style="color:var(--failed)">avariado</b> desde ${fmt(failed.from)}; o semáforo segue o plano afinado`],
+      ["Fila à entrada", `NS ${num(ins.filter(l => l.axis === "NS").reduce((a, l) => a + linkValue(run, "queue", l.index, fr), 0))} · EW ${num(ins.filter(l => l.axis === "EW").reduce((a, l) => a + linkValue(run, "queue", l.index, fr), 0))}`],
+      corridors.length && ["Corredores", corridors.map(c => `${esc(c.vehicle)} desde ${fmt(c.from)}`).join(", ")],
+      conf.length && ["Incidentes confirmados", conf.map(c => `${arrow(c.link)} aos ${fmt(c.t)}${c.real ? "" : " (falso)"}`).join("; ")],
+    ]) + `<div class="links"><span class="h">Via de entrada</span><span class="h">fila</span><span class="h">na via</span>${ins.map(l => `<span>${arrow(l.id)} <span class="pill">${l.axis}</span></span><span>${num(linkValue(run, "queue", l.index, fr))}</span><span>${num(linkValue(run, "occupancy", l.index, fr))}</span>`).join("")}</div>`;
+  }
+  function vehicleBlock(run, v) {
+    const k = lastAtOrBefore(v.times, t);
+    const onNet = t >= v.start && t < v.finish;
+    let state = t < v.start ? "ainda não entrou na rede" : t >= v.finish ? `chegou aos ${fmt(v.finish)}` : "";
+    let waited = 0;
+    v.links.forEach((l, i) => {
+      const t0 = v.times[i], next = i + 1 < v.times.length ? v.times[i + 1] : v.finish;
+      const end = Math.min(next, t);
+      if (end > t0 + FF) waited += end - (t0 + FF);
+    });
+    if (onNet && k >= 0) {
+      const l = v.links[k], arrive = v.times[k] + FF;
+      if (t < arrive || isTerminal(l.target)) state = `a circular em ${arrow(l.id)}`;
+      else {
+        const q = run.lastQueues ? run.lastQueues.get(l.index) || [] : [];
+        const rank = q.findIndex(s => s.v.id === v.id);
+        state = `em fila em ${arrow(l.id)} há ${num(t - arrive)} s${rank >= 0 ? `, ${rank + 1}.º de ${q.length}` : ""}`;
+      }
+    }
+    const path = [v.links[0].source, ...v.links.map(l => l.target)];
+    const travel = Math.min(t, v.finish) - v.start;
+    return kv([
+      ["Estado", state],
+      ["Grupo", v.group === "event" ? "vai para o evento" : v.group === "background" ? "trânsito de fundo" : v.group || "—"],
+      ["Origem e destino", `${path[0]} → ${path[path.length - 1]}`],
+      ["Percurso feito", `<span class="mono">${path.map(esc).join(" › ")}</span>`],
+      t >= v.start && ["Tempo de viagem", `${num(Math.max(0, travel))} s, ${num(waited)} s parado em filas`],
+      v.rerouteAt != null && ["Desvio", `aos ${fmt(v.rerouteAt)}, +${v.extra} vias`],
+      v.agent && ["Agente", `<code>${esc(v.agent)}</code>`],
+    ]);
+  }
+  function renderAgent() {
+    if (!selection) { sideBody.innerHTML = '<div class="empty">Clica num cruzamento, sensor, veículo, reboque ou ambulância no mapa para ver o seu estado e as mensagens que troca. A tecla Esc limpa a seleção.</div>'; return; }
+    let title = "", role = "", blocks = "";
+    if (selection.kind === "vehicle") {
+      const anyV = RUNS.map(r => r.vehById.get(selection.id)).find(Boolean);
+      title = `Veículo ${selection.id}`;
+      role = anyV && anyV.agent ? ROLES.vehicle : ROLES.plain;
+      blocks = RUNS.map(run => {
+        const v = run.vehById.get(selection.id);
+        const body = v ? vehicleBlock(run, v) + (v.agent ? messagesBlock(run, v.agent) : "") : '<div class="empty">Este veículo não aparece nesta corrida.</div>';
+        return runBlock(run, body);
+      }).join("");
+    } else {
+      const a = describeAgent(selection.name);
+      title = prettyAgent(selection.name);
+      role = ROLES[a.kind] || "";
+      blocks = RUNS.map(run => {
+        let body = "";
+        if (a.kind === "controller") body = controllerBlock(run, a.node);
+        else if (a.kind === "sensor") {
+          const fr = frameAt(run, t), l = linkById[a.link];
+          const faulty = S.faulty_sensors && S.faulty_sensors.includes(a.link);
+          body = kv([["Via", arrow(a.link)], ["Fila medida (real)", num(linkValue(run, "queue", l.index, fr))], ["Na via (real)", num(linkValue(run, "occupancy", l.index, fr))],
+            faulty && ["Avaria", "lança falsos alarmes de vez em quando"], ["Envia a", `controlador ${l.target}`]]);
+        } else if (a.kind === "unit") {
+          const { state, trip } = unitAt(run, a.unit, t);
+          body = kv([["Base", S.units[a.unit] || "—"], ["Estado", state], trip && ["Último trabalho", `${arrow(trip.route[trip.route.length - 1])}: parte ${fmt(trip.depart)}, chega ${fmt(trip.arrive)}, acaba ${fmt(trip.done)}`]]);
+        } else if (a.kind === "emergency") {
+          const e = run.emergencyById[a.emergency];
+          if (e) {
+            const crossed = e.crossings.filter(c => c[0] <= t);
+            const corr = run.corridors.filter(c => c.vehicle === a.emergency && c.t <= t);
+            body = kv([["Percurso", `${e.origin} → ${e.destination}`], ["Partida", fmt(e.depart)],
+              ["Estado", t < e.depart ? "ainda não partiu" : e.finish != null && t >= e.finish ? `chegou com ${num(e.delay)} s de atraso` : `a caminho, ${crossed.length} cruzamentos passados`],
+              ["Esperas no vermelho", `${num(crossed.reduce((s, c) => s + c[2], 0))} s`],
+              ["Corredores", `${corr.filter(c => c.kind === "granted").length} concedidos, ${corr.filter(c => c.kind === "refused").length} recusados, ${corr.filter(c => c.kind === "failed").length} falhados`]]);
+          } else body = '<div class="empty">Não aparece nesta corrida.</div>';
+        }
+        if (a.kind !== "controller" || run.agentIndex.has(selection.name)) body += messagesBlock(run, selection.name);
+        else body += '<div class="empty">Nesta corrida o cruzamento não tem agente: os sinais seguem uma regra ou um plano.</div>';
+        return runBlock(run, body);
+      }).join("");
+    }
+    const prev = sideBody.scrollTop;
+    sideBody.innerHTML = `<div class="agent"><h4>${esc(title)}</h4><p class="role">${role}</p>${blocks}</div>`;
+    sideBody.scrollTop = prev;
+    bindMessageRows(sideBody);
+  }
+  const runBlock = (run, body) => RUNS.length > 1
+    ? `<div class="runblock" style="border-color:var(${run.color})"><h3>${esc(run.label)}</h3>${body}</div>` : body;
+
+  // Conversation: one FIPA conversation as a sequence diagram.
+  function recentThreads() {
+    const out = [];
+    RUNS.forEach(run => Object.entries(run.threads).forEach(([thread, ms]) => {
+      const first = ms[0].t, lastT = ms[ms.length - 1].t;
+      if (first <= t + 1 && lastT >= t - 300) out.push({ k: run.k, thread, first, ms });
+    }));
+    out.sort((a, b) => b.first - a.first);
+    return out;
+  }
+  const protocolName = ms => {
+    const cats = new Set(ms.map(m => m.cat));
+    return cats.has("contract") ? "FIPA Contract Net" : cats.has("corridor") ? "FIPA Request (corredor)" : cats.has("sensor") ? "FIPA Subscribe" : "Conversa";
+  };
+  function renderConversation() {
+    const threads = recentThreads();
+    if (!selectedThread && threads.length) selectedThread = { k: threads[0].k, thread: threads[0].thread };
+    const options = threads.slice(0, 60).map(th => {
+      const run = RUNS[th.k];
+      const who = [...new Set(th.ms.flatMap(m => [m.s, m.r]))].map(i => prettyAgent(run.agentNames[i])).slice(0, 3).join(", ");
+      const sel = selectedThread && selectedThread.k === th.k && selectedThread.thread === th.thread;
+      return `<option value="${th.k}|${esc(th.thread)}" ${sel ? "selected" : ""}>${RUNS.length > 1 ? (th.k ? "B · " : "A · ") : ""}${fmt(th.first)} · ${protocolName(th.ms)} · ${esc(who)}</option>`;
+    });
+    if (selectedThread && !threads.some(th => th.k === selectedThread.k && th.thread === selectedThread.thread)) {
+      const ms = RUNS[selectedThread.k].threads[selectedThread.thread] || [];
+      if (ms.length) options.unshift(`<option selected value="${selectedThread.k}|${esc(selectedThread.thread)}">${fmt(ms[0].t)} · ${protocolName(ms)}</option>`);
+    }
+    if (!options.length) { sideBody.innerHTML = '<div class="empty">Não há conversas FIPA nos últimos 5 minutos. As conversas são os pedidos de corredor, os contratos dos reboques e as subscrições dos sensores.</div>'; return; }
+    const run = RUNS[selectedThread.k], ms = run.threads[selectedThread.thread] || [];
+    sideBody.innerHTML = `<select id="threadSel" style="width:100%;margin-bottom:10px">${options.join("")}</select>
+      <p class="muted" style="font-size:12px;margin:0 0 8px"><code>${esc(cleanNames(selectedThread.thread))}</code>${RUNS.length > 1 ? ` · ${esc(run.label)}` : ""}</p>
+      ${sequenceDiagram(run, ms)}
+      <h3 style="margin-top:12px">Mensagens</h3><ul class="list">${ms.map(m => messageRow(run, m)).join("")}</ul>`;
+    sideBody.querySelector("#threadSel").onchange = ev => {
+      const [k, thread] = [ev.target.value.split("|")[0], ev.target.value.slice(ev.target.value.indexOf("|") + 1)];
+      selectedThread = { k: +k, thread }; renderSide(true); drawAll(true);
+    };
+    bindMessageRows(sideBody);
+  }
+  function sequenceDiagram(run, ms) {
+    const parts = [];
+    ms.forEach(m => [m.s, m.r].forEach(i => { if (!parts.includes(i)) parts.push(i); }));
+    const W = clamp(sideBody.clientWidth - 26, 280, 460), top = 34, rowH = 42, colW = W / parts.length, H = top + ms.length * rowH + 14;
+    const X = i => colW * (parts.indexOf(i) + 0.5);
+    let svg = `<svg class="seq" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagrama de sequência da conversa">`;
+    parts.forEach(i => {
+      const x = X(i), label = prettyAgent(run.agentNames[i]);
+      svg += `<line x1="${x}" y1="${top - 6}" x2="${x}" y2="${H - 4}" stroke="${palette.line}" stroke-width="1.5"/>`;
+      svg += `<rect x="${x - colW / 2 + 4}" y="2" width="${colW - 8}" height="24" rx="6" fill="${palette.bg}" stroke="${palette.line}"/>`;
+      svg += `<text x="${x}" y="18" text-anchor="middle" font-size="11.5" font-weight="600" fill="${palette.ink}">${esc(label.length > 22 ? label.slice(0, 21) + "…" : label)}</text>`;
+    });
+    ms.forEach((m, k) => {
+      const y = top + k * rowH + 22, x1 = X(m.s), x2 = X(m.r), color = catColor(m.cat);
+      const future = m.t > t, op = future ? 0.3 : 1, dir = x2 >= x1 ? 1 : -1;
+      const endX = m.status === 1 ? (x1 + x2) / 2 : x2 - dir * 4;
+      svg += `<g opacity="${op}">`;
+      svg += `<text x="${(x1 + x2) / 2}" y="${y - 6}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${palette.ink}">${esc(plain(m.schema))}<title>${esc(m.perf)} · ${esc(m.schema)}</title></text>`;
+      svg += `<line x1="${x1}" y1="${y}" x2="${endX}" y2="${y}" stroke="${color}" stroke-width="2" ${m.status ? 'stroke-dasharray="4 3"' : ""}/>`;
+      if (m.status === 1) svg += `<path d="M${endX - 4} ${y - 4} l8 8 M${endX + 4} ${y - 4} l-8 8" stroke="${palette.red}" stroke-width="2"/>`;
+      else svg += `<path d="M${endX} ${y} l${-dir * 7} -4 v8 z" fill="${color}"/>`;
+      const detail = `${fmt(m.t)}${m.status ? " · " + STATUS_TEXT[m.status] : ""}${m.content ? " · " + summarize(m.content) : ""}`;
+      svg += `<text x="${(x1 + x2) / 2}" y="${y + 13}" text-anchor="middle" font-size="10" fill="${palette.muted}">${esc(detail.length > 62 ? detail.slice(0, 61) + "…" : detail)}</text>`;
+      svg += `</g>`;
+    });
+    // Current time.
+    const nowRow = ms.filter(m => m.t <= t).length;
+    if (nowRow > 0 && nowRow < ms.length) {
+      const y = top + nowRow * rowH + 4;
+      svg += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="${palette.ink}" stroke-dasharray="2 3" opacity=".5"/><text x="${W - 2}" y="${y - 3}" text-anchor="end" font-size="10" fill="${palette.muted}">agora</text>`;
+    }
+    return svg + "</svg>";
+  }
+
+  // ---------- legend ----------
+  const legend = [
+    ['<i class="ramp"></i>', `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
+    anyVehicles && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--car)"></i>', "Veículo sem agente, a circular ou na fila"],
+    anyVehicles && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--vehicle)"></i>', "Veículo ligado (agente)"],
+    anyVehicles && N.zone.length && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--event-car)"></i>', "Veículo que vai para o evento"],
+    anyVehicles && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--reroute)"></i>', "Veículo que mudou de rota"],
+    !anyVehicles && ['<i style="width:22px;height:4px;background:rgba(20,20,30,.55);border-radius:2px"></i>', "Barra escura: fila à espera no fim da via"],
+    ['<i style="width:4px;height:14px;background:var(--green)"></i><i style="width:4px;height:14px;background:var(--red)"></i><i style="width:4px;height:14px;background:var(--amber)"></i>', "Linha de paragem: verde, vermelho, vermelho geral"],
+    ['<i style="width:8px;height:8px;background:var(--sensor)"></i>', "Sensor de via (amarelo: avariado)"],
+    ['<i style="width:14px;height:14px;border-radius:50%;background:var(--incident)"></i>', "Incidente (a piscar enquanto ninguém sabe dele)"],
+    ['<i style="width:14px;height:14px;border-radius:50%;border:2px dashed var(--false)"></i>', "Falso alarme confirmado"],
+    ['<i style="width:14px;height:14px;border-radius:3px;background:var(--tow)"></i>', "Reboque (esbatido: na base)"],
+    ['<i style="width:12px;height:12px;transform:rotate(45deg);background:var(--emergency)"></i>', "Veículo de emergência"],
+    ['<i style="width:16px;height:16px;border-radius:4px;border:2px solid var(--corridor)"></i>', "Cruzamento com corredor verde concedido"],
+    ['<i style="width:16px;height:16px;border-radius:4px;border:1px dashed var(--failed)"></i>', "Controlador avariado"],
+    anyMessages && [`<i style="width:22px;height:3px;background:linear-gradient(90deg,var(--incident),var(--tow),var(--corridor),var(--reroute))"></i>`, "Mensagem a viajar; a cor diz o protocolo (ver o separador Mensagens)"],
+    anyMessages && ['<i style="color:var(--red);font-style:normal;font-weight:700">✕</i>', "Mensagem perdida na rede ou não entregue"],
+  ].filter(Boolean);
+  document.getElementById("legend").innerHTML = legend.map(([icon, text]) => `<div>${icon}<span>${text}</span></div>`).join("");
+  const keyItems = [
+    anyVehicles && ['<i style="width:8px;height:8px;border-radius:50%;background:var(--car)"></i>', "carro"],
+    RUNS.some(r => r.veh.some(v => v.agent)) && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--vehicle)"></i>', "carro ligado (agente)"],
+    ['<i style="width:4px;height:12px;background:var(--green)"></i><i style="width:4px;height:12px;background:var(--red)"></i>', "semáforo"],
+    RUNS.some(r => r.incidents.length) && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--incident)"></i>', "acidente"],
+    Object.keys(S.units).length && ['<i style="width:11px;height:11px;border-radius:3px;background:var(--tow)"></i>', "reboque"],
+    RUNS.some(r => r.emergencies.length) && ['<i style="width:9px;height:9px;transform:rotate(45deg);background:var(--emergency)"></i>', "ambulância"],
+    RUNS.some(r => r.corridors.length) && ['<i style="width:11px;height:11px;border-radius:3px;border:2px solid var(--corridor)"></i>', "corredor verde"],
+    anyMessages && ['<i style="width:18px;height:3px;background:var(--vehicle)"></i>', "mensagem entre agentes"],
+    ['', '<a href="#legend" style="color:var(--accent)">legenda completa</a>'],
+  ].filter(Boolean);
+  document.getElementById("keystrip").innerHTML = keyItems.map(([icon, text]) => `<span>${icon}${text}</span>`).join("");
+
+  // ---------- draw ----------
+  let raf = null;
+  function drawAll(force) {
+    if (follow && !camAnim) {
+      const p = followPoint();
+      if (p) { view.cx += (p[0] - view.cx) * 0.25; view.cy += (p[1] - view.cy) * 0.25; }
+    }
+    scrub.value = Math.round(t);
+    document.getElementById("clock").innerHTML = `${fmt(t)} <small>/ ${fmt(DURATION)}${t < S.warmup_s ? " · aquecimento" : ""}</small>`;
+    RUNS.forEach(run => { drawMap(run); updateStats(run); });
+    drawChart();
+    renderSide(force === true && sideTab !== "events");
+  }
+  window.addEventListener("resize", () => { if (raf) cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawAll(true)); });
+  // ---------- guided tour ----------
+  // The run with agents tells the story; the other one is the comparison.
+  const SYS = RUNS.find(r => r.msgs.length || r.periodic.length) || RUNS[RUNS.length - 1];
+  const REF = RUNS.find(r => r !== SYS) || null;
+  const sideOf = run => RUNS.length < 2 ? "" : run.k === 0 ? "à esquerda" : "à direita";
+  const linkMid = id => { const l = linkById[id], a = nodePos(l.source), b = nodePos(l.target); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  const ALL = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const ctrlOf = node => ({ kind: "agent", name: `ctrl_${node.toLowerCase()}` });
+
+  function buildTour() {
+    const steps = [];
+    const add = step => steps.push(step);
+    const who = REF
+      ? `${cap(sideOf(REF))}, <b>${esc(REF.label)}</b>; ${sideOf(SYS)}, <b>${esc(SYS.label)}</b>. As duas cidades recebem exatamente os mesmos carros, à mesma hora, por isso a diferença vem só do controlo.`
+      : `<b>${esc(SYS.label)}</b>.`;
+    add({ t: Math.min(S.warmup_s, DURATION), title: "O que estás a ver", view: ALL,
+      text: `${esc(S.description)} ${who} ${anyVehicles ? "Cada ponto é um carro." : ""} A cor da estrada diz quão cheia está, de verde (vazia) a vermelho (cheia), e o traço no fim de cada estrada é o semáforo.` });
+
+    const inc = SYS.incidents[0] || (REF && REF.incidents[0]);
+    if (inc) {
+      const node = linkById[inc.link].target, mid = linkMid(inc.link);
+      const near = { scale: 2.6, cx: mid[0], cy: mid[1] };
+      add({ t: inc.start, title: "Um acidente bloqueia a estrada", view: near,
+        text: `Às ${fmt(inc.start)} um acidente fecha a via ${arrow(inc.link)}. O círculo vermelho pisca enquanto ninguém sabe dele. Os carros que querem passar começam a fazer fila.` });
+      const rep = SYS.reports.find(r => r.t >= inc.start && r.node === node && !r.lost);
+      const conf = SYS.confirmations.find(c => c.real && c.link === inc.link);
+      if (rep) add({ t: Math.max(inc.start + 1, rep.t - 1), title: "Os carros dão o alarme", view: near, select: ctrlOf(node), tab: "messages",
+        text: `Os carros ligados (a azul) que ficam presos na fila avisam o controlador do cruzamento ${node}: é a linha que vai do carro ao cruzamento. Os sensores da estrada também podem avisar. Um relato sozinho não chega, porque pode ser um engano.` });
+      if (conf) {
+        const call = REF && (REF.calls || []).find(c => c.link === inc.link);
+        add({ t: conf.t, title: "O controlador confirma o acidente", view: near, select: ctrlOf(node), tab: "agent",
+          text: `Com ${conf.persistent ? "a paragem a persistir" : `${conf.sources.length} relatos de fontes diferentes`}, o controlador de ${node} confirma o acidente às ${fmt(conf.t)}, ${num(conf.t - inc.start)} s depois de acontecer.${call ? ` ${cap(sideOf(REF))}, sem agentes, só se sabe pela chamada telefónica, às ${fmt(call.t)}.` : ""}` });
+        const cnp = Object.entries(SYS.threads).find(([, ms]) => ms.some(m => m.schema === "CallForProposals") && ms[0].t >= conf.t);
+        if (cnp) {
+          const [thread, ms] = cnp;
+          const name = i => prettyAgent(SYS.agentNames[i]);
+          const offers = ms.filter(m => m.schema === "Proposal").map(m => `${name(m.s)} promete chegar em ${m.content && m.content.eta_s != null ? num(m.content.eta_s) : "?"} s`);
+          const won = ms.find(m => m.schema === "ProposalAccepted");
+          add({ t: ms[0].t, title: "Um concurso para o reboque (Contract Net)", view: { scale: 1.4, cx: mid[0], cy: mid[1] }, thread: { k: SYS.k, thread }, tab: "conversation",
+            text: `Não há despachante central: é o próprio controlador que pede propostas aos reboques. ${offers.join("; ")}.${won ? ` Ganha ${name(won.r)}, o que chega primeiro.` : ""} O diagrama ao lado mostra a conversa, mensagem a mensagem.` });
+        }
+      }
+      const trip = SYS.units.find(u => u.route[u.route.length - 1] === inc.link);
+      if (trip) add({ t: trip.depart, title: "O reboque vai a caminho", view: { scale: 2 }, follow: { kind: "unit", id: trip.unit }, select: { kind: "agent", name: `unit_${trip.unit}` }, tab: "agent",
+        text: `${trip.unit} (o quadrado laranja) chega ao local em ${num(trip.arrive - trip.depart)} s. Depois precisa de ${num(inc.work_s)} s para desimpedir a via.` });
+      const sysInc = SYS.incidents.find(i => i.link === inc.link), refInc = REF && REF.incidents.find(i => i.link === inc.link);
+      if (sysInc && sysInc.cleared != null) add({ t: sysInc.cleared, title: "A estrada reabre", view: ALL,
+        text: `${REF ? cap(sideOf(SYS)) + ", a" : "A"} via fica livre às ${fmt(sysInc.cleared)}, ${fmt(sysInc.cleared - inc.start)} min depois do acidente.${refInc && refInc.cleared != null && refInc.cleared > sysInc.cleared ? ` ${cap(sideOf(REF))}, só às ${fmt(refInc.cleared)}: a fila continua a crescer durante mais ${fmt(refInc.cleared - sysInc.cleared)} min.` : ""}` });
+    }
+    const falseAlarm = SYS.confirmations.find(c => !c.real);
+    if (falseAlarm) {
+      const mid = linkMid(falseAlarm.link), l = linkById[falseAlarm.link];
+      add({ t: falseAlarm.t, title: "Um falso alarme", view: { scale: 2.4, cx: mid[0], cy: mid[1] }, select: { kind: "agent", name: `sens_${l.source}_${l.target}`.toLowerCase() }, tab: "agent",
+        text: `O sensor avariado em ${arrow(falseAlarm.link)} insiste numa paragem que não existe, e o controlador acaba por confirmar. O reboque não encontra nada, e o controlador desfaz o alarme. A partir daí, a reputação do sensor cai para metade e ele deixa de confirmar incidentes sozinho.` });
+    }
+    const amb = SYS.emergencies.find(e => SYS.corridors.some(c => c.vehicle === e.id && c.kind === "granted"))
+      || SYS.emergencies[0];
+    if (amb) {
+      const refAmb = REF && REF.emergencyById[amb.id];
+      const withCorridor = SYS.corridors.some(c => c.vehicle === amb.id && c.kind === "granted");
+      add({ t: amb.depart, title: withCorridor ? "Uma ambulância pede caminho" : "Uma ambulância atravessa a cidade", view: { scale: 2.2 }, follow: { kind: "emergency", id: amb.id }, select: { kind: "agent", name: `emerg_${amb.id}` }, tab: "agent",
+        text: withCorridor
+          ? `A ambulância ${amb.id} vai de ${amb.origin} para ${amb.destination}. Antes de cada cruzamento, pede um corredor verde ao controlador; a moldura rosa marca os cruzamentos que o concederam, e o semáforo fica verde a tempo. Chega com ${num(amb.delay)} s de atraso.${refAmb && refAmb.delay != null ? ` ${cap(sideOf(REF))} não há corredor: a mesma ambulância espera nos vermelhos e chega com ${num(refAmb.delay)} s de atraso.` : ""}`
+          : `A ambulância ${amb.id} vai de ${amb.origin} para ${amb.destination}. Sem corredor, espera nos vermelhos até 15 s antes de atravessar com cuidado.` });
+    }
+    // How the signals decide, at the busiest moment of the comparison run.
+    const peakRun = REF || SYS;
+    const peakIdx = peakRun.totalQueue.reduce((best, q, i) => q > peakRun.totalQueue[best] ? i : best, 0);
+    const peakT = peakRun.frames.t[peakIdx];
+    if (peakT > S.warmup_s) {
+      const sysQ = SYS.totalQueue[clamp(lastAtOrBefore(SYS.frames.t, peakT), 0, SYS.frames.t.length - 1)];
+      add({ t: peakT, title: "O pico do trânsito", view: ALL,
+        text: REF
+          ? `Às ${fmt(peakT)} há ${num(peakRun.totalQueue[peakIdx])} carros parados em fila ${sideOf(REF)} e ${num(sysQ)} ${sideOf(SYS)}. Repara nas estradas a laranja e vermelho: são as que estão quase cheias.`
+          : `Às ${fmt(peakT)} há ${num(sysQ)} carros parados em fila. As estradas a laranja e vermelho estão quase cheias.` });
+      if (SYS.periodic.length) {
+        const fr = frameAt(SYS, peakT);
+        const busiest = intersections.reduce((best, node) => {
+          const q = (inLinks[node] || []).reduce((a, l) => a + linkValue(SYS, "queue", l.index, fr), 0);
+          return q > best[1] ? [node, q] : best;
+        }, [intersections[0], -1])[0];
+        const p = nodePos(busiest);
+        add({ t: peakT + 1, title: "Como um semáforo decide", view: { scale: 2.6, cx: p[0], cy: p[1] }, select: ctrlOf(busiest), tab: "agent", layers: { periodic: true },
+          text: `O controlador de ${busiest} recebe a cada segundo as leituras dos quatro sensores das suas entradas (pontos verdes) e o estado dos quatro vizinhos (pontos lilás). Dá verde à direção com mais pressão: muitos carros à espera e espaço para onde vão. Ao lado vês as filas que ele está a ver.${REF ? ` ${cap(sideOf(REF))}, o semáforo segue um plano fixo, haja ou não carros.` : ""}` });
+      }
+    }
+    const reroute = SYS.reroutes[0];
+    if (reroute) {
+      const [rt, link, extra, id] = reroute;
+      add({ t: Math.max(0, rt - 4), title: "Um desvio sugerido", view: { scale: 2.6 }, follow: { kind: "vehicle", id }, select: { kind: "vehicle", id }, tab: "agent",
+        text: `O controlador de ${linkById[link].target} sabe pelos vizinhos que uma das suas saídas está cheia ou bloqueada, e sugere aos carros ligados que se aproximam que a evitem. O carro ${id} aceita e muda de rota (passa a ciano), com mais ${extra} vias de caminho. Ninguém o obriga: cada condutor decide.` });
+    }
+    const fail = SYS.failureSpans[0];
+    if (fail) {
+      const p = nodePos(fail.node);
+      add({ t: fail.from, title: "Um controlador avaria", view: { scale: 2.2, cx: p[0], cy: p[1] }, select: ctrlOf(fail.node), tab: "agent",
+        text: `O controlador de ${fail.node} avaria durante ${fmt(fail.to - fail.from)} min. O semáforo não se apaga: segue o plano afinado. Os vizinhos deixam de receber o seu estado e este cruzamento deixa de sugerir desvios.${REF ? ` Para a comparação ser justa, o mesmo cruzamento segue o mesmo plano ${sideOf(REF)}.` : ""}` });
+    }
+    steps.sort((a, b) => a.t - b.t);
+    add({ t: DURATION, title: "Resultado", view: ALL, text: resultText(), tab: "events" });
+    return steps;
+  }
+  function resultText() {
+    const ms = SYS.metrics || {}, mr = REF ? REF.metrics || {} : null;
+    const parts = [];
+    if (mr && mr.mean_delay_s != null && ms.mean_delay_s != null) {
+      const diff = (1 - ms.mean_delay_s / mr.mean_delay_s) * 100;
+      parts.push(`Cada carro perdeu em média <b>${num(mr.mean_delay_s)} s</b> com ${esc(REF.label.toLowerCase())} e <b>${num(ms.mean_delay_s)} s</b> com ${esc(SYS.label.toLowerCase())}${diff > 0 ? `: ${num(diff)}% menos` : ""}.`);
+    } else if (ms.mean_delay_s != null) parts.push(`Cada carro perdeu em média <b>${num(ms.mean_delay_s)} s</b>.`);
+    if (ms.mean_detection_s != null) parts.push(`O acidente foi confirmado ${num(ms.mean_detection_s)} s depois de acontecer${REF && REF.calls && REF.calls.length ? `, contra ${num(REF.calls[0].t - REF.incidents[0].start)} s pela chamada telefónica` : ""}.`);
+    if (ms.mean_emergency_delay_s != null) parts.push(`As ambulâncias chegaram com ${num(ms.mean_emergency_delay_s, 1)} s de atraso em média${mr && mr.mean_emergency_delay_s != null ? `, contra ${num(mr.mean_emergency_delay_s, 1)} s` : ""}.`);
+    if (ms.messages_per_vehicle) parts.push(`O custo da coordenação foi de ${num(ms.messages_per_vehicle)} mensagens por carro.`);
+    return parts.join(" ") + " Podes agora explorar sozinho: clica num agente, recua no tempo ou abre as conversas ao lado.";
+  }
+
+  const tour = buildTour();
+  const tourEl = document.getElementById("tour");
+  const speedFor = gap => SPEEDS.reduce((best, s) => Math.abs(Math.log(s * 14 / gap)) < Math.abs(Math.log(best * 14 / gap)) ? s : best, SPEEDS[0]);
+  function followPoint() {
+    if (!follow) return null;
+    for (const run of [SYS, ...RUNS.filter(r => r !== SYS)]) {
+      if (follow.kind === "emergency") {
+        const e = run.emergencyById[follow.id], p = e && pointAt(e.points, t);
+        if (p) return p;
+      } else if (follow.kind === "unit") {
+        const { pos, state } = unitAt(run, follow.id, t);
+        if (pos && state !== "na base") return pos;
+      } else if (follow.kind === "vehicle") {
+        const v = run.vehById.get(follow.id);
+        if (v && t >= v.start && t < v.finish) {
+          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / FF, 0, 1);
+          const a = nodePos(l.source), b = nodePos(l.target);
+          return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)];
+        }
+      }
+    }
+    return null;
+  }
+  function animateView(target) {
+    const from = { ...view }, start = performance.now();
+    if (camAnim) cancelAnimationFrame(camAnim);
+    const step = now => {
+      const f = Math.min(1, (now - start) / 800), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+      view.scale = lerp(from.scale, target.scale, e); view.cx = lerp(from.cx, target.cx, e); view.cy = lerp(from.cy, target.cy, e);
+      camAnim = f < 1 ? requestAnimationFrame(step) : null;
+      if (!playing) drawAll();
+    };
+    camAnim = requestAnimationFrame(step);
+  }
+  function goToStep(i, autoplay = true) {
+    tourIndex = clamp(i, 0, tour.length - 1);
+    const st = tour[tourIndex], next = tour[tourIndex + 1];
+    setPlaying(false);
+    t = st.t;
+    atNext = false;
+    selection = st.select || null;
+    selectedThread = st.thread || null;
+    follow = st.follow || null;
+    setLayer("periodic", Boolean(st.layers && st.layers.periodic) && anyMessages);
+    const target = { ...view, ...(st.view || {}) };
+    const p = followPoint();
+    if (p) { target.cx = p[0]; target.cy = p[1]; }
+    animateView(target);
+    showTab(st.tab || "events");
+    renderTour();
+    if (next) setSpeed(speedFor(Math.max(1, next.t - st.t)));
+    drawAll(true);
+    if (autoplay && next) setPlaying(true);
+  }
+  function renderTour() {
+    tourBtn.style.display = tourOn ? "none" : "";
+    tourEl.style.display = tourOn ? "" : "none";
+    if (!tourOn) return;
+    const st = tour[tourIndex], last = tourIndex === tour.length - 1;
+    tourEl.innerHTML = `<div class="tour-top"><span class="pill">Visita guiada · ${tourIndex + 1} de ${tour.length}</span><span>${fmt(st.t)}</span><button class="link" id="tourClose">Explorar sozinho ✕</button></div>
+      <h3 class="tour-title">${st.title}</h3><p class="tour-text">${st.text}</p>
+      <div class="tour-nav">
+        <button id="tourPrev" ${tourIndex ? "" : "disabled"}>◀ Anterior</button>
+        <div class="tour-dots">${tour.map((s, i) => `<button class="tdot ${i === tourIndex ? "on" : i < tourIndex ? "seen" : ""}" data-i="${i}" title="${esc(s.title)}" aria-label="${esc(s.title)}"></button>`).join("")}</div>
+        <button id="tourReplay" title="Ver este momento outra vez">↺ Repetir</button>
+        <button id="tourNext" class="primary ${atNext || tourIndex === 0 ? "ready" : ""}" ${last ? "disabled" : ""}>${tourIndex === 0 ? "Começar ▶" : "Seguinte ▶"}</button>
+      </div>`;
+    tourEl.querySelector("#tourClose").onclick = () => { tourOn = false; follow = null; renderTour(); };
+    tourEl.querySelector("#tourPrev").onclick = () => goToStep(tourIndex - 1);
+    tourEl.querySelector("#tourNext").onclick = () => goToStep(tourIndex + 1);
+    tourEl.querySelector("#tourReplay").onclick = () => goToStep(tourIndex);
+    tourEl.querySelectorAll(".tdot").forEach(b => b.onclick = () => goToStep(+b.dataset.i));
+  }
+  tourBtn.onclick = () => { tourOn = true; goToStep(tourIndex, false); };
+
+  if (tour.length > 1) { tourOn = true; goToStep(0, false); }
+  else {
+    t = S.warmup_s;
+    showTab("events");
+    drawAll(true);
+  }
+})();
+</script>
+</body>
+</html>

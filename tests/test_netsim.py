@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from traffic.messages import NeighbourState, encode
+from traffic.messages import IncidentReport, NeighbourState, encode
 from traffic.netsim import NetworkConfig, SimulatedNetwork
 
 
@@ -146,6 +146,21 @@ def test_sent_event_describes_the_message():
     assert event["performative"] == "inform"
     assert event["schema"] == "NeighbourState"
     assert event["lost"] is False
+
+
+def test_sent_event_keeps_the_content_of_occasional_messages_only():
+    events = []
+    net = network(events=events)
+    report = encode(IncidentReport(sim_time=3, link="A>B", kind="stopped", confidence=0.8), "c@localhost")
+    report.sender = "s@localhost"
+    net.post(report, ("s", 0, 0))
+    net.post(message("c@localhost"), ("a", 0, 1))
+    net.flush(4)
+    by_schema = {event["schema"]: event for event in events}
+    content = by_schema["IncidentReport"]["content"]
+    assert (content["link"], content["kind"], content["confidence"]) == ("A>B", "stopped", 0.8)
+    assert "msg_id" not in content
+    assert "content" not in by_schema["NeighbourState"]
 
 
 @pytest.mark.parametrize(

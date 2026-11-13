@@ -64,6 +64,22 @@ def test_vehicle_on_green_travels_at_free_flow():
     assert finished[0]["delay_s"] == 0
 
 
+def test_world_logs_each_link_a_vehicle_enters():
+    network = single_intersection()
+    events = []
+    world = World(
+        network, eastbound_trips(network, [0]), sink=events.append, initial_phase="EW"
+    )
+    run(world, 60)
+    entered = [event for event in events if event["type"] == "vehicle_entered"]
+    route = [event for event in events if event["type"] == "vehicle_spawned"][0]["route"]
+    assert [event["link"] for event in entered] == route
+    assert all(event["vehicle"] == 0 for event in entered)
+    # On green, the vehicle leaves each link after its free-flow time.
+    free_flow = network.links[route[0]].free_flow_s
+    assert entered[1]["t"] - entered[0]["t"] == free_flow
+
+
 def test_vehicle_waits_on_red():
     network = single_intersection()
     world = World(network, eastbound_trips(network, [0]), initial_phase="NS")

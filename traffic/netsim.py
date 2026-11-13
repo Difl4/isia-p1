@@ -12,6 +12,7 @@ and a ``queue``.
 """
 
 import heapq
+import json
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +23,10 @@ if TYPE_CHECKING:
 
 EventSink = Callable[[dict], None]
 OrderKey = tuple[Any, ...]
+
+#: Schemas whose content stays out of the event log. They are nearly all the
+#: messages of a run, and their content would multiply the size of the log.
+UNLOGGED_CONTENT = frozenset({"SensorReading", "NeighbourState"})
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,13 @@ class SimulatedNetwork:
     def _emit(self, now: int, kind: str, message: "Message", **fields) -> None:
         if self._sink is None:
             return
+        schema = message.get_metadata("schema")
+        if schema not in UNLOGGED_CONTENT and message.body:
+            content = json.loads(message.body)
+            # The message id is random, and would make two runs with the same
+            # seed write different logs.
+            content.pop("msg_id", None)
+            fields["content"] = content
         self._sink(
             {
                 "t": now,

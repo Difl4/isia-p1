@@ -591,6 +591,9 @@ class World:
     def _put_on_link(self, vehicle: _Vehicle, link: Link) -> None:
         vehicle.entered = True
         self._links[link.id].running.append((self.time + link.free_flow_s, vehicle))
+        # Only the replay page uses this: with the entry times, it can place each
+        # vehicle on its link and in its queue.
+        self._emit("vehicle_entered", vehicle=vehicle.id, link=link.id)
 
     def _finish(self, vehicle: _Vehicle) -> None:
         del self._vehicles[vehicle.id]
