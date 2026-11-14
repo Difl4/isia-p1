@@ -180,7 +180,8 @@ class NeighbourState(Payload):
         phase: Axis on green, or None during clearance.
         mode: ``adaptive`` or ``fallback``.
         queues: Queue on each link entering ``node``, which is what upstream
-            neighbours need to compute pressure.
+            neighbours need to compute pressure. With noisy sensors it is the
+            mean of the last few readings, so it need not be a whole number.
         blocked: Links entering ``node`` with a confirmed incident still open.
             Sent every period, so that a neighbour that missed the
             announcement, or the notice that the link is clear, catches up.
@@ -191,7 +192,7 @@ class NeighbourState(Payload):
     node: str
     phase: str | None
     mode: str
-    queues: dict[str, int]
+    queues: dict[str, float]
     blocked: tuple[str, ...] = ()
 
 

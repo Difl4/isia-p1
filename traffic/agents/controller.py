@@ -10,6 +10,11 @@ It never sees the world: it reads and changes only its own signal (rule R4) and
 knows its sensors and neighbours from the configuration, not from a directory
 (rule R1).
 
+Readings from a sensor that declares a confidence below 1 are noisy, so the
+controller weighs the mean of the last few fresh readings of each link instead
+of the latest alone. It also passes those means on to its neighbours. Whether
+an approach has anyone waiting still comes from the latest reading.
+
 When a reading of some entering link is missing or too old, the rule has nothing
 to weigh for that approach, so the controller follows a fixed plan (mode
 ``fallback``) until fresh readings arrive again. A neighbour that goes silent is
@@ -54,6 +59,8 @@ coming, and it advises them which exits to avoid: those blocked by a confirmed
 incident and those nearly full (``traffic.agents.advice``).
 """
 
+import statistics
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
@@ -125,6 +132,10 @@ class ControllerConfig:
         contracts: Deadlines of the Contract Net.
         corridor: When to act on a green corridor it has granted.
         advice: When to advise approaching vehicles against an exit.
+        smoothing_readings: Readings of a link averaged for the pressure when
+            its sensor declares a confidence below 1. A sensor without noise
+            declares 1, and then only the latest reading counts, since
+            averaging would only add delay.
     """
 
     rule: MaxPressureConfig = field(default_factory=MaxPressureConfig)
@@ -136,6 +147,7 @@ class ControllerConfig:
     contracts: ContractConfig = field(default_factory=ContractConfig)
     corridor: CorridorConfig = field(default_factory=CorridorConfig)
     advice: AdviceConfig = field(default_factory=AdviceConfig)
+    smoothing_readings: int = 3
 
     def __post_init__(self) -> None:
         """Reject periods and limits that make no sense."""
@@ -143,6 +155,8 @@ class ControllerConfig:
             raise ValueError("Periods and timeouts must be at least one second")
         if self.max_retries < 0:
             raise ValueError("The number of retries cannot be negative")
+        if self.smoothing_readings < 1:
+            raise ValueError("At least one reading must count")
 
 
 @dataclass
@@ -212,6 +226,7 @@ class ControllerLogic:
         self._ids = ConversationIds(jid if incarnation == 0 else f"{jid}#{incarnation}")
         self._subscriptions: dict[str, _Subscription] = {}
         self._readings: dict[str, SensorReading] = {}
+        self._history: dict[str, deque[SensorReading]] = {}
         self._neighbour_states: dict[str, NeighbourState] = {}
         self._next_state_at = 0
         self._log = log
@@ -471,6 +486,9 @@ class ControllerLogic:
                 previous is None or payload.sim_time > previous.sim_time
             ):
                 self._readings[subscription.link] = payload
+                self._history.setdefault(
+                    subscription.link, deque(maxlen=self.config.smoothing_readings)
+                ).append(payload)
 
     def maintain(self, now: int) -> list[Outgoing]:
         """Repeat the subscriptions that went unanswered or fell silent.
@@ -515,11 +533,29 @@ class ControllerLogic:
         return messages
 
     def _fresh_readings(self, now: int) -> dict[str, int]:
+        """The latest queue of each entering link, if still fresh."""
         return {
             link: reading.queue
             for link, reading in self._readings.items()
             if not reading.is_expired(now)
         }
+
+    def _smoothed_readings(self, now: int) -> dict[str, float]:
+        """The queue of each entering link to weigh, for links with a fresh reading.
+
+        Noisy readings, with a confidence below 1, are averaged over the fresh
+        ones in the history; exact ones count alone.
+        """
+        smoothed = {}
+        for link, latest in self._readings.items():
+            if latest.is_expired(now):
+                continue
+            if latest.confidence >= 1:
+                smoothed[link] = latest.queue
+                continue
+            fresh = [r.queue for r in self._history[link] if not r.is_expired(now)]
+            smoothed[link] = statistics.mean(fresh)
+        return smoothed
 
     def state_messages(self, signal: SignalView, now: int) -> list[Outgoing]:
         """Tell the neighbours the queues entering this intersection, when due.
@@ -540,7 +576,7 @@ class ControllerLogic:
             node=self.node,
             phase=signal.phase,
             mode=self.mode,
-            queues=self._fresh_readings(now),
+            queues=self._smoothed_readings(now),
             blocked=self.blocked_entering(),
         )
         return [Outgoing(jid, state) for jid in self._neighbours.values()]
@@ -590,11 +626,12 @@ class ControllerLogic:
         return axis if switch else decision
 
     def _decide_traffic(self, signal: SignalView, now: int) -> Axis | None:
-        entering = self._fresh_readings(now)
-        if len(entering) < len(self._sensors):
+        latest = self._fresh_readings(now)
+        if len(latest) < len(self._sensors):
             self.mode = FALLBACK
             return self._fallback.next_phase(signal, now)
         self.mode = ADAPTIVE
+        entering = self._smoothed_readings(now)
 
         def queue(link_id: str) -> float | None:
             if link_id in self._blocked_entering:
@@ -612,7 +649,7 @@ class ControllerLogic:
         }
         waiting = {
             phase: any(
-                entering[link.id] > 0
+                latest[link.id] > 0
                 for link in self._network.in_links[self.node]
                 if link.axis == phase and link.id not in self._blocked_entering
             )
