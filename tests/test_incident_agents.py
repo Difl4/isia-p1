@@ -206,6 +206,16 @@ def test_reports_outside_the_window_do_not_count():
     assert verifier.reputation("a") < verifier.config.initial_reputation
 
 
+def test_an_explained_report_that_expires_costs_nothing():
+    verifier = Verifier("v", VerificationConfig(window_s=60, persistence_spacing_s=30))
+    verifier.report("l", "honest", 0.6, 0, explained=True)
+    verifier.report("m", "lone", 0.6, 0)
+    verifier.expire(61)
+    start = verifier.config.initial_reputation
+    assert verifier.reputation("honest") == start
+    assert verifier.reputation("lone") < start
+
+
 def test_reputation_follows_what_the_unit_finds():
     verifier = Verifier("v")
     start = verifier.reputation("a")

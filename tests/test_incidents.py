@@ -52,6 +52,20 @@ def test_blocked_link_stops_discharging_until_cleared():
     assert kinds == ["incident_started", "incident_cleared"]
 
 
+def test_blockage_on_an_empty_green_link_lets_nobody_through():
+    # The link is empty and on green until the incident, so its discharge
+    # credit is full when the blockage starts.
+    network = RoadNetwork(GridConfig(rows=1, cols=1))
+    route = network.route("T_west_0", "T_east_0", random.Random(0))
+    trips = [Trip(i, 150 + i, route) for i in range(3)]
+    world = World(
+        network, trips, initial_phase="EW", incidents=(Incident(WEST_IN, start_s=100),)
+    )
+    run(world, 600)
+    assert world.departures(WEST_IN) == 0
+    assert world.finished == 0
+
+
 def test_metrics_report_how_long_incidents_last():
     events = [
         {"t": 0, "type": "vehicle_spawned", "vehicle": 0, "origin": "T_west_0",

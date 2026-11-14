@@ -423,6 +423,9 @@ class World:
         while self._pending_incidents and self._pending_incidents[0].start_s <= self.time:
             incident = self._pending_incidents.pop(0)
             self._blocked[incident.link] = incident
+            # Credit saved up while the link was empty on green would let the
+            # first vehicle through a blockage that should stop it.
+            self._links[incident.link].credit = 0.0
             self._emit(
                 "incident_started",
                 link=incident.link,
