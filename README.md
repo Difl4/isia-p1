@@ -1,4 +1,4 @@
-# Gestão descentralizada de tráfego urbano
+# Gestão Descentralizada de Tráfego Urbano
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
