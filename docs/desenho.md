@@ -12,7 +12,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 |---|---|---|
 | Normas do sistema | As regras R1 a R7 da secção "Regras organizacionais" | Sem despachante central e com prioridade às emergências, como pede o tema. O verde mínimo e a limpeza entre fases valem para qualquer política. |
 | Granularidade dos agentes | Grelha 5×5 com um controlador por cruzamento, sensores por entrada, 20 a 50 veículos ligados como agentes e o resto da procura como fluxos no simulador. | Um agente por veículo dá milhares de agentes sem ganho para a coordenação. Medimos 300 agentes sem lógica a trocar 1500 mensagens/s com latência p95 de 0,6 ms e arranque de 14,7 s; com 100, o arranque foi de 1,8 s. A 5×5 dá cerca de 150 a 180 agentes, abaixo do que medimos, e tem 9 cruzamentos interiores, com quatro vizinhos, contra 4 na 4×4. A 6×6 teria 16, mas cerca de 230 agentes, já perto do limite medido e com agentes mais pesados do que os do teste. Se o número de agentes apertar, um sensor por cruzamento a cobrir as quatro entradas reduz os sensores de 100 para 25. |
-| Esquemas de mensagens | JSON no corpo; `performative`, `protocol`, `ontology`, `schema` e `reply-by` nos metadados; `thread` como `conversation-id` do FIPA, obrigatório dentro de um protocolo | Os metadados permitem filtrar com templates sem abrir o corpo. Só as mensagens que transportam observações têm `confidence`: num pedido de propostas não teria significado. |
+| Esquemas de mensagens | JSON no corpo; `performative`, `protocol`, `ontology`, `schema` e `reply-by` nos metadados; `thread` como `conversation-id` do FIPA, obrigatório dentro de um protocolo | Os metadados permitem filtrar com templates sem abrir o corpo (`template_for`). Os agentes do sistema não precisam disso, porque cada um tem um só comportamento, que escolhe o tratamento pelo esquema (ver "Arquitetura interna dos agentes"). Só as mensagens que transportam observações têm `confidence`: num pedido de propostas não teria significado. |
 | Mecanismos de negociação ou de mercado | Contract Net para atribuir reboques e equipas, com o tempo estimado de chegada como lance | É um leilão reverso de primeiro preço. As unidades são da cidade e não ganham nada em mentir, por isso não precisamos de um mecanismo à prova de manipulação como o VCG. Se aparecer um cenário com unidades concorrentes, esta hipótese cai. |
 | Verificação e confiança | Incidente confirmado com pelo menos 2 fontes independentes numa janela temporal, ou por uma só fonte com boa reputação cuja paragem persiste e não se explica pelo que está a jusante; voto pesado pela reputação de cada fonte, atualizada quando a confirmação se revela certa ou errada | Exigir mais fontes reduz falsos alarmes e atrasa a resposta. A persistência cobre o caso em que as fontes faltam, e foi acrescentada depois de uma corrida em que o incidente só foi confirmado pela chamada telefónica, aos 601 s (ver os resultados do cenário de incidente). |
 | Protocolos de interação | FIPA-Subscribe (leituras), FIPA-Request (corredor de emergência), FIPA-Contract-Net (unidades), `inform` simples (estado dos vizinhos, avisos), como máquinas de estados por conversa dentro de comportamentos por passos | São os protocolos dados nas aulas. O SPADE não os traz feitos. Seguimos as especificações em `FIPA.pdf`, incluindo o cancelamento e o `not-understood`. O `FSMBehaviour` não serve: cada estado é um comportamento que o SPADE corre por conta própria, fora do relógio simulado. |
@@ -25,6 +25,8 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Sugestões de rota | O veículo ligado avisa o controlador do cruzamento seguinte de que se aproxima (`VehicleApproaching`), sem lhe dizer a rota. O controlador sugere que evite as suas saídas bloqueadas por um incidente confirmado ou quase cheias (`RouteAdvice`), e o veículo decide. | Sem diretório, o controlador não sabe que veículos estão perto; o aviso de aproximação diz-lho, e só aos que vão passar por ele (regra R1). O controlador sabe o estado das suas saídas pelos vizinhos, e o veículo sabe o seu destino: cada um decide com o que sabe, e o destino não sai do veículo. A alternativa, um serviço central de navegação, seria o despachante que o tema exclui. |
 | Quando o veículo segue a sugestão | Só se a rota que lhe falta usar uma via a evitar e houver alternativa com, no máximo, mais 2 vias (50 s). A fração `compliance` dos condutores segue-a; os outros não. | A sugestão não obriga (regra R6). Sem limite ao desvio, um veículo podia dar uma volta maior do que a espera que poupa. A adesão real é desconhecida, por isso é um parâmetro do cenário, que os resultados fazem variar. |
 | Saída quase cheia | Fila a 80% da capacidade ou mais; deixa de contar abaixo de 60% | A histerese evita que a sugestão mude a cada segundo à volta de um só limiar. |
+| Leituras com ruído | Quando o sensor declara confiança abaixo de 1, o controlador pesa a média das últimas 3 leituras válidas de cada via, e envia essas médias aos vizinhos | Com ruído de 2 veículos, a média das últimas leituras tira a maior parte do custo do ruído (ver "Custo da descentralização"). Sem ruído, o sensor declara confiança 1 e conta só a última leitura, porque a média só acrescentaria atraso. |
+| Bloqueios conhecidos pelos vizinhos | O `IncidentConfirmed` e o `IncidentCleared` avisam logo, e as vias bloqueadas seguem também em todos os `NeighbourState` | Um aviso enviado uma só vez perde-se com a rede. Com o bloqueio no estado periódico, o vizinho corrige-se no segundo seguinte, e um incidente longo nunca é esquecido enquanto o seu controlador fala. |
 | Pedidos de corredor em conflito | Recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo | Dois verdes em eixos cruzados não podem coexistir. Recusar é o mais simples; pôr o segundo pedido em espera fica como melhoria possível. |
 | Veículos ligados | 10% das viagens no cenário de incidente, sorteadas com a semente da corrida, cada uma com um agente que vive o tempo da viagem | Um agente por viagem ligada mantém o número de agentes vivos baixo (cerca de 30 de cada vez) e dá a cada relato uma fonte distinta. |
 | Referência para os incidentes | Resposta convencional: chamada telefónica ao fim de 600 s e despachante central que envia a unidade livre mais próxima | É o que uma cidade faz sem o sistema, e é exatamente o despachante central que o tema pede para dispensar. Os 600 s são uma hipótese; a secção dos resultados mostra o efeito de a variar. |
@@ -65,7 +67,7 @@ A classe `World` tem o estado global porque representa a cidade física. Não to
 
 ### Papéis preliminares
 
-Notação do Gaia: `.` sequência, `|` alternativa, `[x]` opcional, `ω` repetição sem fim.
+Notação do Gaia: `.` sequência, `|` alternativa, `||` intercalação, `[x]` opcional, `ω` repetição sem fim. Nas permissões, `reads` e `changes` referem-se aos recursos do ambiente e `generates` ao que o papel cria.
 
 ```text
 MEDIÇÃO
@@ -89,6 +91,9 @@ VERIFICAÇÃO_INCIDENTES
   Descrição:      junta relatos de uma zona e decide se há incidente.
   Protocolos:     RelatarIncidente (parceiro), AnunciarIncidente
   Atividades:     Corroborar, AtualizarReputação
+  Permissões:     reads relatos[l], só das vias da zona; queue[l] das saídas, pelos vizinhos
+                  changes reputação[f] das fontes
+                  generates incidente[l]
   Vivacidade:     VERIFICAÇÃO_INCIDENTES = (ReceberRelato . Corroborar . [AnunciarIncidente])ω
   Segurança:      nunca confirma com menos de 2 fontes independentes
 
@@ -96,6 +101,8 @@ GESTÃO_CONTRATOS
   Descrição:      contrata a unidade para um incidente confirmado.
   Protocolos:     ContratarUnidade
   Atividades:     EscolherProposta
+  Permissões:     reads incidente[l], lances
+                  generates contrato[i], um por incidente
   Vivacidade:     GESTÃO_CONTRATOS = Anunciar . ReceberPropostas . Adjudicar . AguardarConclusão
   Segurança:      no máximo uma unidade adjudicada por incidente
 
@@ -118,6 +125,8 @@ VIAGEM_LIGADA
 ACONSELHAMENTO_ROTAS
   Descrição:      sugere aos veículos próximos que evitem vias afetadas.
   Protocolos:     AconselharRota
+  Permissões:     reads queue[l] e incidente[l] das saídas, pelos vizinhos
+                  generates sugestão, sem acesso a route[v]
   Vivacidade:     ACONSELHAMENTO_ROTAS = (DetetarCongestionamento . AconselharRota)ω
   Segurança:      só informa os veículos da sua zona; a sugestão não obriga
 
@@ -219,27 +228,43 @@ A alternativa óbvia era uma hierarquia, com um controlador de zona acima de vá
 O Gaia pede que os modelos preliminares sejam revistos no fim desta fase. Mudou isto:
 
 - **VERIFICAÇÃO_INCIDENTES.** A regra de segurança "nunca confirma com menos de 2 fontes independentes" não sobreviveu à semente em que só havia o sensor (ver "Resultados do cenário de incidente"). Passou a ser esta: uma fonte só confirma sozinha se tiver reputação de pelo menos 0,5, repetir o relato da mesma paragem e a paragem não se explicar a jusante.
-- **MEDIÇÃO.** Cada sensor cobre uma só via. `Suspeitar` é concreta: pelo menos 3 veículos na fila e nenhum a sair durante 90 s.
-- **CONTROLO_SINAIS.** `RecuarParaPlanoFixo` é o modo `fallback`, e o modo segue no `TrocarEstado`. O papel também é parceiro de `PedirCorredor`. A vivacidade ficou `(TratarCorreio . ManterSubscrições . CalcularPressão . [AplicarFase] . [TrocarEstado])ω`.
-- **ACONSELHAMENTO_ROTAS.** Ganhou o protocolo `AnunciarAproximação`, de que é parceiro, porque sem ele o controlador não sabe a quem aconselhar. A vivacidade ficou `(ReceberAproximação | AtualizarSaídasMás . [AconselharRota])ω`.
+- **MEDIÇÃO.** Cada sensor cobre uma só via. `Suspeitar` é concreta: pelo menos 3 veículos na fila e nenhum a sair durante 90 s. A vivacidade preliminar só deixava aceitar uma subscrição, no início, mas o sensor aceita outra quando um controlador volta de uma avaria. Ficou `(AceitarSubscrição)ω || (Medir . EnviarLeitura . [RelatarIncidente])ω`.
+- **CONTROLO_SINAIS.** `RecuarParaPlanoFixo` é o modo `fallback`, e o modo segue no `TrocarEstado`, com as vias de entrada bloqueadas por um incidente confirmado. O papel também é parceiro de `PedirCorredor`. A vivacidade ficou `(TratarCorreio . ManterSubscrições . CalcularPressão . [AplicarFase] . [TrocarEstado])ω`.
+- **ACONSELHAMENTO_ROTAS.** Ganhou o protocolo `AnunciarAproximação`, de que é parceiro, porque sem ele o controlador não sabe a quem aconselhar. A vivacidade ficou `(ReceberAproximação | (AtualizarSaídasMás . [AconselharRota]))ω`.
 - **TRÂNSITO_EMERGÊNCIA.** A regra "cancela o pedido se deixar de passar por esse cruzamento" nunca atua, porque os veículos de emergência não mudam de rota. A garantia de que nenhum corredor fica preso passou para o controlador, que o liberta 30 s depois da hora prevista.
 - **RESPOSTA_INCIDENTE.** "Só licita o que consegue fazer" ficou "licita num concurso de cada vez e recusa enquanto está ocupada".
 - **Linha telefónica.** Não é um papel do sistema: representa as pessoas no local e faz parte do ambiente (`traffic/agents/hotline.py`).
-- **AnunciarIncidente** fecha com `IncidentCleared`, quando a unidade acaba, para os vizinhos deixarem de evitar a via.
+- **AnunciarIncidente** fecha com `IncidentCleared`, quando a unidade acaba, para os vizinhos deixarem de evitar a via. Os dois avisos são `inform` únicos, por isso o estado do incidente segue também no `TrocarEstado` de cada segundo: um aviso perdido corrige-se no estado seguinte.
 
 ## Desenho detalhado
 
 ### Agentes
 
-| Agente | Papéis | Perceção | Ações |
-|---|---|---|---|
-| Controlador de cruzamento | CONTROLO_SINAIS, VERIFICAÇÃO_INCIDENTES, GESTÃO_CONTRATOS, ACONSELHAMENTO_ROTAS | Leituras, estado dos vizinhos, relatos, pedidos de corredor, passagem de veículos de emergência | Mudar a fase, anunciar incidentes, contratar unidades, sugerir rotas |
-| Sensor de via | MEDIÇÃO | Fila e ocupação das vias cobertas, com ruído | Enviar leituras, relatar suspeitas |
-| Veículo ligado | VIAGEM_LIGADA | A própria via, sugestões recebidas | Mudar a rota, relatar incidentes |
-| Veículo de emergência | TRÂNSITO_EMERGÊNCIA | A própria via, respostas ao pedido | Pedir e libertar corredores |
-| Unidade especializada (reboque, equipa de incidente) | RESPOSTA_INCIDENTE | A própria posição, anúncios, o local do incidente | Licitar, deslocar-se, resolver |
+| Agente | Instâncias | Papéis | Perceção | Ações |
+|---|---|---|---|---|
+| Controlador de cruzamento | 25 | CONTROLO_SINAIS, VERIFICAÇÃO_INCIDENTES, GESTÃO_CONTRATOS, ACONSELHAMENTO_ROTAS | Leituras, estado dos vizinhos, relatos, pedidos de corredor, passagem de veículos de emergência | Mudar a fase, anunciar incidentes, contratar unidades, sugerir rotas |
+| Sensor de via | 100 | MEDIÇÃO | Fila e ocupação das vias cobertas, com ruído | Enviar leituras, relatar suspeitas |
+| Veículo ligado | * | VIAGEM_LIGADA | A própria via, sugestões recebidas | Mudar a rota, relatar incidentes |
+| Veículo de emergência | 0..6 | TRÂNSITO_EMERGÊNCIA | A própria via, respostas ao pedido | Pedir e libertar corredores |
+| Unidade especializada (reboque, equipa de incidente) | 1..2 | RESPOSTA_INCIDENTE | A própria posição, anúncios, o local do incidente | Licitar, deslocar-se, resolver |
+
+A coluna das instâncias usa os qualificadores do FUSION que o Gaia adota no modelo de agentes: `n` é exatamente n instâncias, `m..n` entre m e n, e `*` zero ou mais. Os números são os da grelha 5×5 e dos cenários: um controlador por cruzamento, um sensor por via de entrada de um cruzamento, um agente por viagem ligada (cerca de 30 ao mesmo tempo com 10% de veículos ligados, e mais de 200 com 100%), até seis ambulâncias e um ou dois reboques. A linha telefónica (1 instância) e o equipamento local dos semáforos fazem parte do ambiente, não do sistema.
 
 Juntar quatro papéis no controlador evita mais agentes e mensagens internas, e o Gaia aceita-o. O custo é que uma avaria do controlador leva os quatro consigo. O sinal fica coberto, porque o equipamento local segue o plano afinado. A verificação de incidentes e as sugestões de rota nas vias desse cruzamento param até ele voltar.
+
+#### Arquitetura interna dos agentes
+
+Pelas arquiteturas dadas nas aulas:
+
+- **Sensores, veículos ligados e veículos de emergência são agentes reativos.** Cada um reage ao que percebe com uma regra fixa e sem representação do mundo: o sensor mede e relata uma paragem, o veículo relata o obstáculo e avalia a sugestão contra a rota que lhe falta, e o veículo de emergência pede o corredor ao entrar em cada via.
+- **O controlador é híbrido, em camadas.** A camada reativa é a regra de max-pressure, que decide a fase a cada segundo só com as filas. Por cima dela, uma camada deliberativa guarda estado e compromissos: a reputação das fontes, os incidentes confirmados, os contratos e os corredores concedidos. Esta camada pode sobrepor-se à reativa, como na regra R2, mas nunca às regras de segurança do ambiente (R3).
+- **A unidade de resposta é deliberativa no protocolo.** Compromete-se com um lance, só licita num concurso de cada vez, e mantém a tarefa até a acabar ou lha cancelarem.
+
+Não usamos agentes BDI (SPADE-BDI), embora o guia das aulas o instale. As decisões do sistema são regras de controlo com prazos em segundos simulados: o verde mínimo, a limpeza, a janela dos corredores e o prazo dos lances. O interpretador de AgentSpeak corre os seus ciclos fora do relógio dos passos sincronizados, pela mesma razão que nos fez pôr de parte o `FSMBehaviour`, e os resultados deixariam de ser reprodutíveis. Os compromissos que o BDI daria como intenções estão nas máquinas de estados de cada conversa.
+
+Cada agente tem um só `SteppedBehaviour`, que trata todo o correio desse segundo e escolhe o tratamento pelo esquema da mensagem. O controlador podia ter um comportamento por papel, cada um com o seu template (`template_for`), mas os quatro papéis partilham o que o controlador sabe: o mesmo `NeighbourState` serve para decidir a fase, para explicar uma paragem e para saber que saídas desaconselhar. Um só comportamento também fixa a ordem em que os papéis agem dentro do segundo, o que mantém o registo de eventos igual entre corridas. Os templates funcionam e têm testes, mas não são o mecanismo de despacho.
+
+#### Papéis do controlador avariado
 
 Não pusemos os vizinhos a assumir esses papéis, e fica como limitação assumida. Para o fazer, um vizinho teria de subscrever os sensores do cruzamento avariado, e os sensores e os veículos teriam de lhe enviar os relatos enquanto a avaria durasse. Hoje esses relatos perdem-se, como qualquer mensagem para um agente ausente. O cenário `event_stress` mede o custo do lado das sugestões (ver "Resultados do evento com perdas e avaria"). Não tem incidentes, por isso não mede o custo do lado da verificação.
 
@@ -266,7 +291,7 @@ Implementados em `traffic/agents/sensor.py` e `traffic/agents/controller.py`. A 
 - Uma subscrição repetida na mesma conversa é aceite outra vez, sem abrir uma segunda série de leituras.
 - Nunca responde `not-understood` a um `not-understood`, para dois agentes não ficarem a trocar recusas sem fim.
 
-O ruído é configurado em cada cenário (`sensors.noise_sd`, em veículos). É gaussiano, arredondado e limitado ao que a via pode ter, com a ocupação nunca abaixo da fila. A confiança declarada é 1/(1 + `noise_sd`).
+O ruído é configurado em cada cenário (`sensors.noise_sd`, em veículos). É gaussiano, arredondado e limitado ao que a via pode ter, com a ocupação nunca abaixo da fila. A confiança declarada é 1/(1 + `noise_sd`), e é ela que diz ao controlador se deve combinar as leituras no tempo (ver abaixo).
 
 **Controlador de cruzamento** (papel CONTROLO_SINAIS). No primeiro segundo subscreve os quatro sensores das suas entradas, cada um na sua conversa. Depois, a cada segundo:
 
@@ -278,7 +303,8 @@ O ruído é configurado em cada cenário (`sensors.noise_sd`, em veículos). É 
 Conhece os sensores e os vizinhos pela configuração, sem diretório central (regra R1).
 
 - **Modo `fallback`.** Se faltar uma leitura fresca de alguma entrada, a regra não tem o que pesar nessa aproximação, e o controlador segue o plano afinado até as leituras voltarem. Isto acontece nos 2 primeiros segundos de cada corrida, porque a subscrição leva 1 s a chegar e a primeira leitura outro, e sempre que um sensor falha. O modo vai no `NeighbourState`.
-- **Repetições.** Uma subscrição sem resposta em 3 s, ou cujas leituras param durante 3 períodos, é enviada outra vez na mesma conversa e com o mesmo `msg_id`, até 3 vezes. Depois disso o controlador desiste e cancela-a, para o caso de o sensor a ter aceitado numa resposta que se perdeu. Uma leitura também conta como aceitação, pela mesma razão.
+- **Leituras com ruído.** Uma leitura com confiança abaixo de 1 tem ruído, e a regra de max-pressure compara pressões que diferem por poucos veículos. Por isso o controlador pesa, em cada via de entrada, a média das últimas 3 leituras ainda válidas, e é essa média que envia aos vizinhos no `NeighbourState`. Saber se uma fase tem alguém à espera, para o vermelho máximo, continua a vir da última leitura. Com confiança 1 conta só a última, porque a média só acrescentaria atraso.
+- **Repetições.** Uma subscrição sem resposta em 3 s, ou cujas leituras param durante 3 períodos, é enviada outra vez na mesma conversa e com o mesmo `msg_id`, até 3 vezes. O sensor reconhece a repetição pela conversa: se já a conhece, volta a aceitar sem abrir outra série de leituras. Depois disso o controlador desiste e cancela-a, para o caso de o sensor a ter aceitado numa resposta que se perdeu. Uma leitura também conta como aceitação, pela mesma razão.
 - **Identificadores reprodutíveis.** As conversas são identificadas pelo JID do controlador e por um contador (`ConversationIds`), e não pelo `new_conversation_id`, que é aleatório. Com a mesma semente, o registo de eventos sai igual de corrida para corrida, mensagens incluídas, e um teste automático confirma-o.
 
 Por omissão, os sensores leem de 1 em 1 s e os controladores enviam o estado de 1 em 1 s. A secção "Custo da descentralização" mostra o efeito do período.
@@ -308,12 +334,12 @@ Um incidente bloqueia o fim de uma via, total ou parcialmente (`traffic/world.py
 
 A paragem fica explicada quando alguma das saídas da via está anunciada como bloqueada por um vizinho, ou tem a fila a 90% da capacidade ou mais. Nesse caso é congestionamento propagado, não um incidente na via. A explicação usa só o que o controlador já sabe pelos `NeighbourState` e `IncidentConfirmed` dos vizinhos. Um relato que chega menos de 120 s depois do anterior da mesma fonte é tratado como duplicado, para uma fonte não se confirmar a si própria repetindo-se.
 
-Quando a unidade encontra o bloqueio, todas as fontes desse incidente ganham reputação. Quando não encontra nada, perdem metade. Um relato que caduca sem ninguém o corroborar custa 10% à fonte. Assim, um sensor avariado consegue, no máximo, um ou dois falsos alarmes pela regra da persistência: cada falso alarme desfeito leva a reputação dele abaixo de 0,5, e daí em diante ele já não confirma nada sozinho.
+Quando a unidade encontra o bloqueio, todas as fontes desse incidente ganham reputação. Quando não encontra nada, perdem metade. Um relato que caduca sem ninguém o corroborar custa 10% à fonte, a não ser que o controlador tenha explicado a paragem por uma saída bloqueada ou cheia quando o relato chegou. Nesse caso o sensor disse a verdade sobre o que mede, e só a leitura de que havia um incidente estava errada, por isso não perde nada. Assim, um sensor avariado consegue, no máximo, um ou dois falsos alarmes pela regra da persistência: cada falso alarme desfeito leva a reputação dele abaixo de 0,5, e daí em diante ele já não confirma nada sozinho.
 
 **Ao confirmar**, o controlador:
 
 1. regista a confirmação;
-2. avisa os vizinhos (`IncidentConfirmed`). O vizinho a montante passa a tratar a via bloqueada como cheia, para não lhe mandar mais veículos;
+2. avisa os vizinhos (`IncidentConfirmed`) e passa a pôr a via em `blocked` em todos os `NeighbourState`, até o incidente fechar. O vizinho a montante trata a via bloqueada como cheia, para não lhe mandar mais veículos. Enquanto o controlador do incidente fala, o último estado que dele chegou manda: um aviso perdido corrige-se no segundo seguinte. Se ele se calar, o vizinho acredita no último bloqueio conhecido durante 600 s;
 3. deixa de contar a via na pressão, porque não vale a pena dar verde a quem não pode sair;
 4. abre um Contract Net com todas as unidades que conhece (regra R5).
 
@@ -392,7 +418,7 @@ Os quatro papéis do controlador partilham o que ele sabe. É por isso que o mes
 
 ### Esquemas de mensagens
 
-Implementados em `traffic/messages.py`, seguindo as especificações em `FIPA.pdf`. Todos os corpos levam `sim_time`, `ttl_s`, `msg_id` e `reply_by`. O `ttl_s` deixa descartar conteúdo velho e o `msg_id` deixa descartar duplicados depois de uma repetição.
+Implementados em `traffic/messages.py`, seguindo as especificações em `FIPA.pdf`. Todos os corpos levam `sim_time`, `ttl_s`, `msg_id` e `reply_by`. O `ttl_s` deixa descartar conteúdo velho. Uma repetição leva o mesmo `msg_id`, mas quem a recebe reconhece-a pela conversa (`thread`) e pelo estado em que esta já está, não pelo `msg_id`, que serve só para seguir uma mensagem. Por ser aleatório, o `msg_id` fica fora do registo de eventos.
 
 | Mensagem | Performativa | Protocolo | Emissor → recetor | Conteúdo |
 |---|---|---|---|---|
@@ -419,7 +445,7 @@ Implementados em `traffic/messages.py`, seguindo as especificações em `FIPA.pd
 | `CorridorFailed` | failure | fipa-request | controlador → emergência | `vehicle`, `reason` |
 | `CorridorCancel` | cancel | fipa-request | emergência → controlador | `vehicle` |
 | `CorridorCancelled` | inform (done) | fipa-request | controlador → emergência | `vehicle` |
-| `NeighbourState` | inform | | controlador → vizinhos | `node`, `phase`, `mode`, `queues` |
+| `NeighbourState` | inform | | controlador → vizinhos | `node`, `phase`, `mode`, `queues`, `blocked` |
 | `IncidentReport` | inform | | sensor ou veículo → controlador | `link`, `kind`, `confidence` |
 | `IncidentConfirmed` | inform | | controlador → vizinhos | `incident_id`, `link`, `kind`, `sources` |
 | `IncidentCleared` | inform | | controlador → vizinhos | `incident_id`, `link` |
@@ -445,7 +471,7 @@ Não há mensagem de sinal de vida: o `NeighbourState` periódico já cumpre ess
 Cada protocolo FIPA é uma máquina de estados por conversa, dentro de um `SteppedBehaviour` (ver a decisão "Protocolos de interação"). Os prazos contam em segundos simulados. Valem para todos estas regras:
 
 - a conversa tem um `thread` atribuído por quem a inicia, e todas as mensagens o levam;
-- uma repetição vai na mesma conversa e com o mesmo `msg_id`, para o outro lado a reconhecer como duplicado;
+- uma repetição vai na mesma conversa e com o mesmo `msg_id`, e o outro lado reconhece-a pela conversa e responde como da primeira vez;
 - uma mensagem que não se consegue descodificar recebe `not-understood` na mesma conversa, e um `not-understood` nunca recebe outro como resposta.
 
 | Protocolo | Base FIPA | Iniciador → parceiro | Prazo de resposta | Repetições | Como acaba |
@@ -486,7 +512,7 @@ sequenceDiagram
 
 #### TrocarEstado (`inform` periódico)
 
-Cada controlador envia, de 1 em 1 s, um `NeighbourState` a cada vizinho, com a fase, o modo (`adaptive` ou `fallback`) e as filas das suas entradas. Não há resposta nem conversa. Uma mensagem perdida não se repete, porque a seguinte chega um segundo depois e a anterior ainda vale 3 períodos. Um vizinho calado há 3 períodos sai do cálculo da pressão. É também o sinal de vida do sistema.
+Cada controlador envia, de 1 em 1 s, um `NeighbourState` a cada vizinho, com a fase, o modo (`adaptive` ou `fallback`), as filas das suas entradas (a média das últimas leituras, se tiverem ruído) e as entradas bloqueadas por um incidente que confirmou e ainda não fechou. Não há resposta nem conversa. Uma mensagem perdida não se repete, porque a seguinte chega um segundo depois e a anterior ainda vale 3 períodos. Um vizinho calado há 3 períodos sai do cálculo da pressão. É também o sinal de vida do sistema.
 
 #### RelatarIncidente e AnunciarIncidente (`inform`)
 
@@ -576,16 +602,26 @@ sequenceDiagram
 
 O controlador guarda cada veículo durante 180 s e só lhe volta a escrever quando o conjunto de saídas a evitar muda. Uma saída cheia deixa de contar abaixo de 60% da capacidade. O veículo só ouve o controlador do cruzamento seguinte, e nunca lhe diz o destino.
 
+## Ligação aos conceitos das aulas
+
+- **Atos de fala.** Cada mensagem tem uma performativa com o sentido do FIPA-ACL: um `inform` quer que o recetor acredite no conteúdo (uma leitura, um estado, um bloqueio), um `request` pede uma ação que o recetor decide fazer ou não (o corredor), e um `cfp` abre uma negociação. O controlador nunca muda o sinal de outro: só lhe diz o que sabe, e cada um decide (regra R4). É a diferença entre invocar um método e pedir a um agente autónomo.
+- **Verificação como voto.** Confirmar um incidente é uma escolha social entre duas hipóteses, há ou não há bloqueio, com um voto ponderado por quota: cada fonte vota com o peso da reputação vezes a confiança, e a hipótese "há" ganha com pelo menos 2 votantes e peso 0,8. A persistência é a exceção, em que uma só fonte com boa reputação decide. A manipulação estratégica que as aulas discutem (votar contra as próprias preferências para mudar o resultado) não se põe, porque as fontes não têm preferências sobre o resultado. A reputação existe para os erros, não para a estratégia.
+- **Contract Net como leilão.** É um leilão reverso de primeiro preço e licitação fechada, numa só ronda, com o tempo de chegada como preço (ver "Decisões"). Com unidades cooperativas, licitar a verdade é o natural, e o VCG não acrescentaria nada. O limite está noutro sítio: cada incidente tem o seu leilão, e uma unidade licita num de cada vez. Com vários incidentes ao mesmo tempo, a atribuição é gulosa: a unidade vai para o primeiro concurso que ouve, mesmo que valesse mais noutro. A atribuição ótima de várias unidades a vários incidentes seria um leilão combinatório, com o problema de determinação do vencedor que as aulas mostram ser NP-difícil. No `incident_stress`, com um só reboque e falsos alarmes, é isto que faz o incidente real esperar.
+- **Simulação baseada em agentes.** Os passos sincronizados são o escalonador por ticks (*time-stepped*) das ferramentas de ABMS: o ambiente avança de segundo a segundo, e em cada tick todos os agentes percebem e agem. A diferença para um ABMS clássico é que os agentes são agentes SPADE que comunicam por FIPA-ACL, e não regras dentro do simulador.
+- **Metodologia.** As três fases do Gaia organizam este documento. Os modelos de papéis e de interações foram revistos no fim do desenho arquitetural, como o Gaia pede ("Papéis e interações finais"), e as regras organizacionais R1 a R7 são as restrições que todas as decisões de desenho respeitam.
+
 ## Modos de falha
 
 A última coluna diz como ficou em código.
 
 | Falha | Como é detetada | Reação do sistema | Estado |
 |---|---|---|---|
-| Controlador avariado | Os vizinhos deixam de receber `NeighbourState` durante 3 períodos | O cruzamento fica no plano fixo e os vizinhos deixam de contar com ele no cálculo da pressão | Implementado: o equipamento local segue o plano afinado durante a avaria, e o controlador que volta subscreve os sensores outra vez. Os vizinhos não assumem a verificação de incidentes nas vias do cruzamento avariado; o cenário com a avaria não tem incidentes. |
+| Controlador avariado | Os vizinhos deixam de receber `NeighbourState` durante 3 períodos | O cruzamento fica no plano fixo e os vizinhos deixam de contar com ele no cálculo da pressão | Implementado: o equipamento local segue o plano afinado durante a avaria, e o controlador que volta subscreve os sensores outra vez. Os vizinhos não assumem a verificação de incidentes nas vias do cruzamento avariado; o cenário com a avaria não tem incidentes. Ver em "Limitações" o que acontece a um incidente aberto quando o seu controlador avaria. |
 | Sensor silencioso | O controlador deixa de receber leituras | O controlador repete a subscrição até 3 vezes e, enquanto faltar a leitura, segue o plano afinado | Implementado. A proposta inicial, estimar a fila pelos vizinhos, ficou por fazer: nenhum vizinho mede essa via. |
-| Sensor com leituras erradas | As suas suspeitas não são corroboradas | A reputação desce e o voto dele pesa menos | Implementado: um alarme isolado custa 10% da reputação, um falso confirmado custa metade |
-| Mensagem perdida | Falta de resposta no prazo | Repetir na mesma conversa e com o mesmo `msg_id`, um número limitado de vezes. As mensagens periódicas não se repetem: a seguinte substitui a perdida, e o `ttl_s` diz até quando a última serve. | Implementado no FIPA-Subscribe e no `NeighbourState` |
+| Sensor com leituras erradas | As suas suspeitas não são corroboradas | A reputação desce e o voto dele pesa menos | Implementado: um alarme isolado custa 10% da reputação, um falso confirmado custa metade. Um alarme que o controlador explica por uma saída cheia não custa nada. |
+| Leituras com ruído | O sensor declara confiança abaixo de 1 | Pesar a média das últimas leituras, e não só a última | Implementado: média das últimas 3 leituras válidas |
+| Mensagem perdida | Falta de resposta no prazo | Repetir na mesma conversa e com o mesmo `msg_id`, um número limitado de vezes. As mensagens periódicas não se repetem: a seguinte substitui a perdida, e o `ttl_s` diz até quando a última serve. | Implementado no FIPA-Subscribe, no FIPA-Request e no `NeighbourState` |
+| Aviso de incidente perdido | Nenhuma: o `IncidentConfirmed` e o `IncidentCleared` não pedem resposta | O estado do incidente segue também no `NeighbourState` de cada segundo, e o mais recente manda | Implementado; medido no cenário `incident_loss` |
 | Nenhuma unidade licita | O prazo de `CallForProposals` passa sem propostas | Repetir o anúncio mais tarde | Implementado: nova chamada 30 s depois. A "área maior" deixou de fazer sentido, porque o controlador já chama todas as unidades que conhece. |
 | Unidade falha a meio | `TaskFailed` ou tempo excedido | Reabrir o Contract Net (regra R7) | Implementado, numa conversa nova; uma unidade calada é mandada cancelar antes |
 | Incidente sem segunda fonte | Só o sensor relata, por não haver veículos ligados na via | A paragem persistente confirma, se nada a explicar; no limite, a chamada telefónica completa a confirmação | Implementado |
@@ -622,7 +658,8 @@ O enunciado exige pelo menos três cenários contrastantes.
 |---|---|---|---|---|
 | Hora de ponta direcional (`rush_hour`) | Adaptação dos sinais | 700 veículos/h por terminal de oeste para este durante 15 min, 150 nos outros sentidos | Plano fixo igual e afinado | Pronto |
 | Incidente com sensores ruidosos e ambulâncias (`incident`) | Verificação, Contract Net, prioridade | Via bloqueada, ruído e sensor avariado, seis ambulâncias a atravessar | Resposta convencional; sem verificação; sem corredor | Pronto |
-| Chegada a um evento (`event`) e o mesmo com perdas e um controlador avariado (`event_stress`) | Efeito do desvio nos corredores vizinhos e robustez | 90 veículos/h por terminal para `T_east_2` durante 15 min, sobre 150 veículos/h em todos os sentidos; 30% de veículos ligados; no `event_stress`, 5% de perdas e `I_2_3` avariado entre 700 e 1300 s | Adesão de 0%, 30% e 100% às sugestões; planos fixos; max-pressure com informação perfeita | Pronto |
+| Chegada a um evento (`event`) e o mesmo com perdas e um controlador avariado (`event_stress`) | Efeito do desvio nos corredores vizinhos e robustez | 90 veículos/h por terminal para `T_east_2` durante 15 min, sobre 150 veículos/h em todos os sentidos; 30% de veículos ligados; no `event_stress`, 5% de perdas e `I_2_3` avariado entre 700 e 1300 s | Adesão de 0%, 30% e 100% às sugestões; plano igual e plano afinado para o evento (NS 22 s, EW 32 s); max-pressure com informação perfeita | Pronto |
+| Incidente com perdas (`incident_loss`) | Os protocolos e os avisos de incidente com a rede a perder mensagens | O `incident` com 5% de mensagens perdidas | O mesmo sistema sem perdas | Pronto |
 
 ### Resultados de referência
 
@@ -844,5 +881,7 @@ O que daqui se tira:
 - **Veículos de emergência fora das filas.** Passam à frente de qualquer fila, não ocupam lugar nas vias e passam pelos bloqueios. Ao atravessarem um vermelho, o trânsito transversal não perde nada. O modelo mede bem o tempo perdido nos vermelhos, mas não o que o veículo atrasa os outros nem o que perderia numa via sem espaço para encostar.
 - **Obstáculo visível de toda a via.** Um veículo ligado vê o bloqueio de qualquer ponto da fila da via bloqueada, e de nenhuma outra via.
 - **Um incidente por via.** O simulador não aceita dois incidentes na mesma via, mesmo em momentos diferentes.
+- **Incidente aberto num controlador que avaria.** O contrato e a verificação vivem no controlador e morrem com ele. A unidade acaba o trabalho, mas o `TaskDone` perde-se, e os vizinhos, sem estado do controlador avariado, acreditam no último bloqueio conhecido durante 600 s. O controlador que volta não sabe de nada: só reconfirma o incidente pela regra da persistência, cerca de 240 s depois, se a via ainda estiver parada. Se entretanto ficou livre, não reconfirma. Mas, se a reconfirmar por causa da fila que ainda se está a desfazer, manda uma unidade a uma via já livre, ela não encontra nada e as fontes perdem reputação sem culpa. Resolver isto pedia que outro agente guardasse ou herdasse o estado do incidente, e nenhum cenário junta uma avaria com um incidente.
+- **Reputação só para fontes que voltam.** Cada viagem ligada é um agente novo, com um JID novo, por isso começa sempre com a reputação inicial. A reputação só se acumula nos sensores e na linha telefónica, que relatam muitas vezes ao mesmo controlador. Um veículo com a aplicação avariada nunca chega a pesar menos. Seria preciso um identificador persistente por veículo, que custa privacidade. Pelo mesmo motivo, cada controlador tem a sua própria tabela de reputação.
 - **Max-pressure perde capacidade num cruzamento saturado.** A regra pode mudar de fase ao fim do verde mínimo, e num cruzamento cheio nas duas fases muda quase sempre. Os 3 s de vermelho geral de cada mudança pesam mais do que num plano com verdes longos (ver "Resultados do cenário do evento").
 - **Registos grandes.** Cada envio de mensagem fica no registo de eventos, e uma corrida da hora de ponta com agentes ocupa cerca de 90 MB. Os registos ficam fora do git, em `results/`.
