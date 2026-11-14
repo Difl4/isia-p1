@@ -2,6 +2,7 @@
 
 Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
 
+- **Entrega:** 19 e 20 de novembro de 2026.
 - **Apresentação:** 26 e 27 de novembro de 2026.
 - **Autores:**
   - Duarte Meneses dos Santos Sousa Gomes (up202409386)
@@ -118,10 +119,28 @@ if __name__ == "__main__":
 
 O `spade.run` termina com código 0 mesmo quando `main` lança uma exceção, o que esconderia falhas nos scripts de cenários. Sem servidor XMPP, os agentes ficam à espera sem qualquer mensagem. O `run_checked` propaga a exceção, aceita um limite de tempo e escolhe o servidor: usa o que estiver à escuta na porta 5222 (por exemplo, `spade run` noutro terminal) e, se não houver nenhum, arranca o embebido.
 
+## Reproduzir as tabelas do documento de desenho
+
+```bash
+python -m traffic.experiments list
+```
+
+```bash
+python -m traffic.experiments run all
+```
+
+```bash
+python -m traffic.experiments tables -o results/tabelas.md
+```
+
+O primeiro comando mostra as tabelas de `docs/desenho.md` e as configurações de cada uma. O segundo corre as que faltam, com as sementes 1 a 5, e retoma onde parou se for interrompido; demora cerca de 2 horas e meia, quase todas nas corridas com agentes. Em vez de `all`, pode receber os nomes das tabelas. O terceiro escreve as tabelas em Markdown. Cada linha pode mostrar a diferença emparelhada para outra, semente a semente, com o intervalo de 95%: a mesma semente dá os mesmos veículos a todas as políticas, por isso a comparação por semente é mais justa do que a das médias.
+
+As métricas ficam em `results/experiments/<cenário>/<configuração>/seed_N/metrics.json`. Para não encher o disco, só a semente 1 das configurações que a demonstração reproduz guarda o registo de eventos.
+
 ## Ver uma corrida
 
 ```bash
-python -m traffic.replay results/incident/fixed_plan_tuned/seed_1 results/incident/agents_system/seed_1 -o demo/incident.html
+python -m traffic.replay results/experiments/incident/fixed_tuned/seed_1 results/experiments/incident/agents_system/seed_1 -o demo/incident.html
 ```
 
 Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e no mesmo relógio. Para comparar, usa a mesma semente nas duas. A página não precisa de servidor nem de internet: abre-se diretamente no browser e os dados vão dentro dela (cerca de 0,5 MB por corrida).
@@ -187,10 +206,12 @@ traffic/      código do sistema
     emergency.py        veículo de emergência: pede o corredor (FIPA-Request)
     corridors.py        corredores verdes, lado do controlador
     fixed_controller.py plano fixo dentro de um agente, para verificação
+    hotline.py          chamadas telefónicas do público (ambiente, não sistema)
   incidents.py        unidades e resposta convencional (telefone e despachante)
   failures.py         avarias dos controladores e o plano de recurso dos semáforos
   run_baseline.py     corre os planos fixos num cenário
   run_agents.py       corre um cenário com agentes
+  experiments.py      corre todas as experiências do documento e escreve as tabelas
   replay.py           escreve a página que reproduz uma ou duas corridas
   replay_template.html  a página, sem os dados
   tune_fixed_plan.py  procura a melhor divisão do verde
@@ -202,6 +223,7 @@ scenarios/    definição dos cenários de teste
   rush_hour.json  hora de ponta direcional, sem incidentes
   incident.json   bloqueio de uma via central, sensores com ruído e um avariado, seis ambulâncias
   incident_stress.json  o mesmo, com um só reboque e quatro sensores avariados
+  incident_loss.json  o mesmo incidente, com 5% de mensagens perdidas
   event.json      pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
   event_stress.json  o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
 docs/         documentação de desenho (desenho.md)

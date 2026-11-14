@@ -321,6 +321,8 @@ def test_unknown_schema_is_rejected():
         "not json",
         json.dumps({"sim_time": 1}),
         json.dumps({"sim_time": 1, "incident_id": "i1", "eta_s": 3, "extra": 1}),
+        json.dumps([1, 2]),
+        json.dumps("text"),
     ],
 )
 def test_malformed_body_is_rejected(body):

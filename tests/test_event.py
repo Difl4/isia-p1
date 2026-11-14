@@ -205,6 +205,10 @@ def test_event_scenarios_load_with_their_zone_and_failure():
     assert stress.controller_failures == (ControllerFailure("I_2_3", 700, 1300),)
     assert stress.network.loss > 0
     assert stress.demand == event.demand
+    # Tuned for the event's own demand with tune_fixed_plan, as every scenario's
+    # reference plan must be, not borrowed from the rush hour.
+    assert event.fixed_plans["tuned"] == FixedPlan(22, 32)
+    assert stress.fixed_plans == event.fixed_plans
     trips = new_world(event, 1, lambda event: None).trips
     groups = {trip.group for trip in trips}
     assert groups == {"event", "background"}

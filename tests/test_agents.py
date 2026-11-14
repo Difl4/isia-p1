@@ -361,6 +361,34 @@ def test_neighbours_get_the_fresh_entering_queues_every_period():
     assert later.payload.queues == {}
 
 
+def feed_one(logic, threads, link, queue, now, confidence):
+    reading = SensorReading(
+        sim_time=now, link=link, queue=queue, occupancy=queue,
+        confidence=confidence, ttl_s=3,
+    )
+    logic.handle(reading, SENSORS[link], threads[link], now)
+
+
+def test_noisy_readings_are_averaged_and_exact_ones_are_not():
+    for confidence, expected in ((0.5, 4), (1, 6)):
+        logic = controller()
+        threads = started(logic)
+        for now, queue in ((10, 0), (11, 6), (12, 6), (13, 0), (14, 6)):
+            feed_one(logic, threads, WEST_IN, queue, now, confidence)
+        [state] = logic.state_messages(EW_GREEN, 14)
+        # The mean of the last three readings, or the latest alone without noise.
+        assert state.payload.queues[WEST_IN] == expected
+
+
+def test_averaging_uses_only_fresh_readings():
+    logic = controller()
+    threads = started(logic)
+    feed_one(logic, threads, WEST_IN, 9, 10, confidence=0.5)
+    feed_one(logic, threads, WEST_IN, 3, 15, confidence=0.5)
+    [state] = logic.state_messages(EW_GREEN, 15)
+    assert state.payload.queues[WEST_IN] == 3
+
+
 def test_controller_rejects_messages_outside_its_protocols():
     logic = controller()
     with pytest.raises(ValueError):

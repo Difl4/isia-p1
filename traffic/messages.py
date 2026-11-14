@@ -51,7 +51,10 @@ class Payload:
     Attributes:
         sim_time: Simulated second at which the message was sent.
         ttl_s: Simulated seconds during which the content stays useful.
-        msg_id: Unique identifier, used to discard duplicates after a retry.
+        msg_id: Identifier of the message, for tracing. A retry keeps it, but
+            receivers recognise a repetition by its conversation and the state
+            of that conversation, not by this field. It is random, so the
+            event log leaves it out.
         reply_by: Simulated second by which the sender wants the next message of
             the protocol, if it set a deadline.
     """
@@ -177,7 +180,11 @@ class NeighbourState(Payload):
         phase: Axis on green, or None during clearance.
         mode: ``adaptive`` or ``fallback``.
         queues: Queue on each link entering ``node``, which is what upstream
-            neighbours need to compute pressure.
+            neighbours need to compute pressure. With noisy sensors it is the
+            mean of the last few readings, so it need not be a whole number.
+        blocked: Links entering ``node`` with a confirmed incident still open.
+            Sent every period, so that a neighbour that missed the
+            announcement, or the notice that the link is clear, catches up.
     """
 
     performative: ClassVar[str] = "inform"
@@ -185,7 +192,8 @@ class NeighbourState(Payload):
     node: str
     phase: str | None
     mode: str
-    queues: dict[str, int]
+    queues: dict[str, float]
+    blocked: tuple[str, ...] = ()
 
 
 # Single inform acts: incident verification
@@ -536,6 +544,8 @@ def decode(message: Message) -> Payload:
         raise ValueError(f"Unknown message schema: {name!r}")
     try:
         content = json.loads(message.body)
+        if not isinstance(content, dict):
+            raise TypeError("the body is not a JSON object")
         # JSON turns tuples into lists; all list fields in the schemas are tuples.
         known = {item.name for item in fields(schema) if item.init}
         unknown = set(content) - known

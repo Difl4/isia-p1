@@ -22,6 +22,9 @@ Reputation is what makes the votes unequal over time:
 * When it turns out to be false, because the unit found nothing, they lose it.
 * A report that expires without anyone corroborating it costs its source a
   little, so a sensor that keeps raising lone alarms ends up weighing little.
+  A report the caller could explain otherwise, such as a stall behind a full
+  link downstream, costs nothing: the source told the truth about what it
+  measures, and only its interpretation was wrong.
 
 Requiring more sources or more weight cuts false alarms and slows detection.
 The scenarios measure that trade-off by varying these parameters.
@@ -44,7 +47,8 @@ class VerificationConfig:
         reward: Share of the distance to 1 gained by each source of a real
             incident.
         penalty: Factor applied to the reputation of each source of a false one.
-        lone_penalty: Factor applied when a report expires uncorroborated.
+        lone_penalty: Factor applied when a report expires uncorroborated,
+            unless the caller explained it otherwise when it came in.
         persistence: Reports in a row from one source that confirm on their own;
             0 turns the rule off, so that only independent sources confirm.
         persistence_min_reputation: Reputation a source needs for its
@@ -106,6 +110,7 @@ class _Report:
     at: int
     confidence: float
     streak: int = 1
+    explained: bool = False
 
 
 @dataclass
@@ -155,7 +160,8 @@ class Verifier:
             confidence: Confidence the source declared.
             now: Current simulated second.
             explained: Whether the caller can explain the report otherwise,
-                which stops a single persistent source from confirming.
+                which stops a single persistent source from confirming and
+                spares the source the penalty if the report expires.
 
         Returns:
             The confirmation, if this report completes one, or None. Reports on
@@ -171,7 +177,9 @@ class Verifier:
             if now - previous.at < self.config.persistence_spacing_s:
                 return None
             streak = previous.streak + 1
-        reports[source] = _Report(at=now, confidence=confidence, streak=streak)
+        reports[source] = _Report(
+            at=now, confidence=confidence, streak=streak, explained=explained
+        )
         weight = sum(
             self.reputation(name) * report.confidence for name, report in reports.items()
         )
@@ -196,6 +204,9 @@ class Verifier:
     def expire(self, now: int) -> None:
         """Drop the reports older than the window, penalising their sources.
 
+        A report that was explained otherwise when it came in is dropped
+        without a penalty.
+
         Args:
             now: Current simulated second.
         """
@@ -203,7 +214,8 @@ class Verifier:
             for source, report in list(reports.items()):
                 if now - report.at > self.config.window_s:
                     del reports[source]
-                    self._scale(source, self.config.lone_penalty)
+                    if not report.explained:
+                        self._scale(source, self.config.lone_penalty)
             if not reports:
                 del self._reports[link]
 

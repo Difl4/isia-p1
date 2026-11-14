@@ -52,6 +52,20 @@ def test_blocked_link_stops_discharging_until_cleared():
     assert kinds == ["incident_started", "incident_cleared"]
 
 
+def test_blockage_on_an_empty_green_link_lets_nobody_through():
+    # The link is empty and on green until the incident, so its discharge
+    # credit is full when the blockage starts.
+    network = RoadNetwork(GridConfig(rows=1, cols=1))
+    route = network.route("T_west_0", "T_east_0", random.Random(0))
+    trips = [Trip(i, 150 + i, route) for i in range(3)]
+    world = World(
+        network, trips, initial_phase="EW", incidents=(Incident(WEST_IN, start_s=100),)
+    )
+    run(world, 600)
+    assert world.departures(WEST_IN) == 0
+    assert world.finished == 0
+
+
 def test_metrics_report_how_long_incidents_last():
     events = [
         {"t": 0, "type": "vehicle_spawned", "vehicle": 0, "origin": "T_west_0",
@@ -211,6 +225,18 @@ def test_incident_scenario_loads():
     assert {unit.name for unit in scenario.units} == {"tow_1", "tow_2"}
     assert scenario.conventional_response.report_after_s == 600
     assert scenario.sensors.noise_sd == 1
+
+
+def test_incident_loss_differs_from_incident_only_in_the_loss():
+    base = json.loads(INCIDENT.read_text(encoding="utf-8"))
+    lossy = json.loads((ROOT / "scenarios" / "incident_loss.json").read_text(encoding="utf-8"))
+    assert lossy["network"]["loss"] == 0.05
+    for data in (base, lossy):
+        for key in ("name", "description"):
+            del data[key]
+        data["network"].pop("loss")
+    assert lossy == base
+    assert load_scenario(ROOT / "scenarios" / "incident_loss.json").network.loss == 0.05
 
 
 @pytest.mark.parametrize(
