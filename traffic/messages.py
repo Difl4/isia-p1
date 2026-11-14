@@ -11,8 +11,11 @@ The three interaction protocols follow the FIPA specifications:
   cancel meta-protocol, in which the initiator sends ``cancel`` and the
   participant answers with an ``inform`` or a ``failure``.
 * SPADE's ``thread`` is the FIPA ``conversation-id``. The initiator assigns it
-  with :func:`new_conversation_id` and every message of the interaction carries
-  it, so ``encode`` refuses a protocol message without one. A Contract Net uses
+  and every message of the interaction carries it, so ``encode`` refuses a
+  protocol message without one. The system's agents draw it from
+  ``traffic.agents.base.ConversationIds``, which gives the same identifiers in
+  every run with the same seed; :func:`new_conversation_id` is random and only
+  suits one-off scripts such as ``traffic.smoke``. A Contract Net uses
   the same identifier for all participants and tells replies apart by sender.
 * ``reply-by`` is the FIPA deadline parameter, expressed here in simulated
   seconds rather than as a calendar date, because agents run on simulated time.
@@ -461,7 +464,12 @@ class NotUnderstood(Payload):
 
 
 def new_conversation_id() -> str:
-    """Return a globally unique identifier for a new protocol interaction."""
+    """Return a globally unique identifier for a new protocol interaction.
+
+    The identifier is random, so it changes the event log between runs with the
+    same seed. Agents in a simulation use ``traffic.agents.base.ConversationIds``
+    instead.
+    """
     return uuid.uuid4().hex
 
 
