@@ -20,8 +20,11 @@ seed: next to the mean and standard deviation of each metric, a row can show
 the paired difference to another row, with a 95% confidence interval from
 Student's t distribution.
 
-Agent runs start an embedded XMPP server unless one is listening. Do not run
-two batches with agents at the same time.
+Agent runs start an embedded XMPP server unless one is listening. Each
+configuration with agents runs in a process of its own, with a server of its
+own: after a few dozen runs, with thousands of connected vehicles each, one
+embedded server starts refusing connections. A configuration that fails is
+tried once more. Do not run two batches with agents at the same time.
 """
 
 import argparse
@@ -29,6 +32,8 @@ import asyncio
 import dataclasses
 import json
 import statistics
+import subprocess
+import sys
 import time
 from collections import deque
 from collections.abc import Iterable
@@ -514,6 +519,32 @@ def run_references(configs: Iterable[Config], seeds: int) -> None:
             _save(config, seed, metrics, time.perf_counter() - started)
 
 
+def run_agent_processes(configs: Iterable[Config], seeds: int, attempts: int = 2) -> None:
+    """Run each agent configuration that is missing in a process of its own.
+
+    Args:
+        configs: Configurations to run; the references are skipped.
+        seeds: Number of seeds, from 1.
+        attempts: Times a failing configuration is tried before giving up.
+
+    Raises:
+        RuntimeError: If a configuration still fails after every attempt.
+    """
+    for config in configs:
+        if not config.uses_agents or all(_done(config, s) for s in range(1, seeds + 1)):
+            continue
+        for attempt in range(1, attempts + 1):
+            command = [
+                sys.executable, "-m", "traffic.experiments", "run-config",
+                config.scenario, config.name, "--seeds", str(seeds),
+            ]
+            if subprocess.run(command).returncode == 0:
+                break
+            print(f"{config.scenario} / {config.name}: attempt {attempt} failed", flush=True)
+        else:
+            raise RuntimeError(f"{config.scenario} / {config.name} failed {attempts} times")
+
+
 def run_agent_configs(configs: Iterable[Config], seeds: int) -> None:
     """Run the agent configurations that are missing, all in one SPADE session.
 
@@ -651,6 +682,10 @@ def main() -> None:
     run = commands.add_parser("run", help="run what is missing")
     run.add_argument("tables", nargs="+", help="table keys, or all")
     run.add_argument("--seeds", type=int, default=SEEDS)
+    one = commands.add_parser("run-config", help="run one agent configuration (used by run)")
+    one.add_argument("scenario")
+    one.add_argument("name")
+    one.add_argument("--seeds", type=int, default=SEEDS)
     show = commands.add_parser("tables", help="print the tables in Markdown")
     show.add_argument("tables", nargs="*", help="table keys; every table if none")
     show.add_argument("--seeds", type=int, default=SEEDS)
@@ -658,6 +693,15 @@ def main() -> None:
     args = parser.parse_args()
 
     known = tables_by_key()
+    if args.command == "run-config":
+        matches = [
+            config for config in configs_of(TABLES)
+            if (config.scenario, config.name) == (args.scenario, args.name)
+        ]
+        if not matches:
+            parser.error(f"no configuration {args.scenario} / {args.name}")
+        run_agent_configs(matches, args.seeds)
+        return
     if args.command == "list":
         for table in TABLES:
             print(f"{table.key}: {table.title}")
@@ -672,7 +716,7 @@ def main() -> None:
     if args.command == "run":
         configs = configs_of(chosen)
         run_references(configs, args.seeds)
-        run_agent_configs(configs, args.seeds)
+        run_agent_processes(configs, args.seeds)
         return
     text = "\n".join(render(table, args.seeds) for table in chosen)
     print(text)
