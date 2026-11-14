@@ -485,14 +485,30 @@ def configs_of(tables: Iterable[Table]) -> list[Config]:
 
 
 def _done(config: Config, seed: int) -> bool:
-    return (config.folder(seed) / "metrics.json").exists()
+    folder = config.folder(seed)
+    if not (folder / "metrics.json").exists():
+        return False
+    # A run whose event log should have been kept is done only with it.
+    return not (seed == 1 and keeps_events(config)) or (folder / "events.jsonl").exists()
+
+
+def keeps_events(config: Config) -> bool:
+    """Whether any table asks seed 1 of a configuration to keep its event log.
+
+    It is decided over every table, not only those being run, since a run done
+    for one table is reused by the others.
+    """
+    return any(
+        (other.scenario, other.name) == (config.scenario, config.name) and other.keep_events
+        for other in configs_of(TABLES)
+    )
 
 
 def _save(config: Config, seed: int, metrics: dict, elapsed_s: float) -> None:
     folder = config.folder(seed)
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     events = folder / "events.jsonl"
-    if events.exists() and not (config.keep_events and seed == 1):
+    if events.exists() and not (seed == 1 and keeps_events(config)):
         events.unlink()
     print(f"{config.scenario} / {config.name} / seed {seed}: {elapsed_s:.1f} s", flush=True)
 

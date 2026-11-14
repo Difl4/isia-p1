@@ -108,3 +108,10 @@ def test_tables_show_mean_spread_and_paired_difference(tmp_path, monkeypatch):
     assert "| Igual | 105,0 ± 7,1 | — |  |  |" in text
     assert "| Afinado | 94,0 ± 5,7 | — | −11,0 ±" in text
     assert "Faltam corridas" in render(table, seeds=3)
+
+
+def test_event_logs_are_kept_whichever_table_runs_first():
+    from traffic.experiments import keeps_events
+    # Asked for by the verification table, and reused by the early-call table.
+    assert keeps_events(cfg("incident", "fixed:tuned"))
+    assert not keeps_events(cfg("incident", "fixed:tuned", report_after_s=300))
