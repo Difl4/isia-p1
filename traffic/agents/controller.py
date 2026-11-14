@@ -29,7 +29,10 @@ confirmed:
 * stops counting the blocked link in the pressure, since its vehicles cannot
   leave whatever the signal does;
 * tells its neighbours, which treat the link into the blockage as full, so they
-  stop sending vehicles into it;
+  stop sending vehicles into it. The announcement goes at once, and the
+  blocked links also ride on every ``NeighbourState``, so that a lost
+  announcement, or a lost notice that the link is clear, is put right a second
+  later, and a long incident is never forgotten while its controller lives;
 * calls the units for a Contract Net (``traffic.agents.contracts``), and only
   then, as rule R5 requires.
 
@@ -92,6 +95,7 @@ from traffic.world import EmergencyCrossing, SignalView
 ADAPTIVE = "adaptive"
 FALLBACK = "fallback"
 STALE_AFTER_PERIODS = 3
+# How long a neighbour that has gone silent is still believed about a blockage.
 INCIDENT_TTL_S = 600
 # Share of its capacity at which a queue downstream counts as a full link, which
 # explains a stall upstream without any incident.
@@ -216,7 +220,9 @@ class ControllerLogic:
             ContractManager(self._ids, units, self.config.contracts) if units else None
         )
         self._blocked_entering: dict[str, str] = {}
-        self._blocked_exits: dict[str, IncidentConfirmed] = {}
+        # Exits blocked by an incident a neighbour confirmed, with the second of
+        # the latest message that said so.
+        self._blocked_exits: dict[str, int] = {}
         self._corridors = CorridorManager(network, node, self.config.corridor, log)
         self._advisor = RouteAdvisor(network, node, self.config.advice)
 
@@ -312,7 +318,7 @@ class ControllerLogic:
             return self._advisor.approach(sender, payload.link, now)
         if isinstance(payload, IncidentConfirmed):
             if self._is_my_exit(payload.link, sender):
-                self._blocked_exits[payload.link] = payload
+                self._mark_blocked(payload.link, payload.sim_time)
             return []
         if isinstance(payload, IncidentCleared):
             if self._is_my_exit(payload.link, sender):
@@ -330,6 +336,7 @@ class ControllerLogic:
                 previous is None or payload.sim_time > previous.sim_time
             ):
                 self._neighbour_states[node] = payload
+                self._update_blocked_exits(node, payload)
             return []
         if isinstance(payload, SubscriptionCancelled):
             return []
@@ -343,6 +350,28 @@ class ControllerLogic:
                 self._on_subscription_message(subscription, payload, now)
             return []
         raise ValueError(f"A controller does not handle {type(payload).__name__}")
+
+    def _mark_blocked(self, link_id: str, said_at: int) -> None:
+        self._blocked_exits[link_id] = max(said_at, self._blocked_exits.get(link_id, said_at))
+
+    def _update_blocked_exits(self, node: str, state: NeighbourState) -> None:
+        """Take the blockages a neighbour reports on its entering links as they are now.
+
+        The exits of this intersection into ``node`` are blocked exactly when the
+        neighbour lists them. A state older than the latest news about an exit
+        does not clear it, since with jitter it may predate the incident.
+
+        Args:
+            node: The neighbour.
+            state: Its latest state.
+        """
+        for out in self._network.out_links[self.node]:
+            if out.target != node:
+                continue
+            if out.id in state.blocked:
+                self._mark_blocked(out.id, state.sim_time)
+            elif state.sim_time >= self._blocked_exits.get(out.id, state.sim_time):
+                self._blocked_exits.pop(out.id, None)
 
     def _is_my_exit(self, link_id: str, sender: str) -> bool:
         link = self._network.links.get(link_id)
@@ -480,8 +509,8 @@ class ControllerLogic:
         messages += self._advisor.update(
             set(self._blocked_exits), lambda link: self._downstream_queue(link, now), now
         )
-        for link, announcement in list(self._blocked_exits.items()):
-            if announcement.is_expired(now):
+        for link, said_at in list(self._blocked_exits.items()):
+            if now - said_at > INCIDENT_TTL_S:
                 del self._blocked_exits[link]
         return messages
 
@@ -512,6 +541,7 @@ class ControllerLogic:
             phase=signal.phase,
             mode=self.mode,
             queues=self._fresh_readings(now),
+            blocked=self.blocked_entering(),
         )
         return [Outgoing(jid, state) for jid in self._neighbours.values()]
 

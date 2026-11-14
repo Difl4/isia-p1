@@ -181,6 +181,9 @@ class NeighbourState(Payload):
         mode: ``adaptive`` or ``fallback``.
         queues: Queue on each link entering ``node``, which is what upstream
             neighbours need to compute pressure.
+        blocked: Links entering ``node`` with a confirmed incident still open.
+            Sent every period, so that a neighbour that missed the
+            announcement, or the notice that the link is clear, catches up.
     """
 
     performative: ClassVar[str] = "inform"
@@ -189,6 +192,7 @@ class NeighbourState(Payload):
     phase: str | None
     mode: str
     queues: dict[str, int]
+    blocked: tuple[str, ...] = ()
 
 
 # Single inform acts: incident verification

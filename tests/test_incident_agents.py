@@ -595,6 +595,62 @@ def test_neighbour_incident_makes_the_exit_count_as_full():
     assert logic.decide(ew_green, 21) == "NS"
 
 
+def neighbour_state(now, blocked=()):
+    return NeighbourState(
+        sim_time=now, ttl_s=3, node="I_0_1", phase="NS", mode="adaptive",
+        queues={}, blocked=blocked,
+    )
+
+
+EXIT_EAST = "I_0_0>I_0_1"
+
+
+def test_neighbour_state_clears_an_exit_whose_clearance_was_lost():
+    logic, threads, _ = incident_controller()
+    queues = {"T_north_0>I_0_0": 4, "T_south_0>I_0_0": 4, WEST_IN: 3}
+    ew_green = SignalView(phase="EW", green_since=0)
+    announcement = IncidentConfirmed(
+        sim_time=20, incident_id="i", link=EXIT_EAST, kind="blockage", sources=("a", "b")
+    )
+    logic.handle(announcement, NEIGHBOUR, None, 20)
+    logic.handle(neighbour_state(20, blocked=(EXIT_EAST,)), NEIGHBOUR, None, 21)
+    feed(logic, threads, queues, now=21)
+    assert logic.decide(ew_green, 21) is None
+    # The IncidentCleared is lost; the next state no longer lists the link.
+    logic.handle(neighbour_state(200), NEIGHBOUR, None, 201)
+    feed(logic, threads, queues, now=201)
+    assert logic.decide(SignalView(phase="EW", green_since=190), 201) == "NS"
+
+
+def test_a_long_incident_stays_blocked_while_the_neighbour_lists_it():
+    logic, threads, _ = incident_controller()
+    queues = {"T_north_0>I_0_0": 4, "T_south_0>I_0_0": 4, WEST_IN: 3}
+    for second in range(20, 1000, 10):
+        logic.handle(neighbour_state(second, blocked=(EXIT_EAST,)), NEIGHBOUR, None, second)
+        logic.maintain(second)
+    feed(logic, threads, queues, now=1000)
+    # A recent green, so that the maximum red does not decide instead.
+    assert logic.decide(SignalView(phase="EW", green_since=990), 1000) is None
+
+
+def test_an_older_state_does_not_clear_a_newer_announcement():
+    logic, _, _ = incident_controller()
+    announcement = IncidentConfirmed(
+        sim_time=20, incident_id="i", link=EXIT_EAST, kind="blockage", sources=("a", "b")
+    )
+    logic.handle(announcement, NEIGHBOUR, None, 21)
+    logic.handle(neighbour_state(19), NEIGHBOUR, None, 22)
+    assert persistent_sensor_reports(logic, WEST_IN, start=30) == []
+
+
+def test_state_carries_the_blocked_entering_links():
+    logic, _, _ = incident_controller()
+    logic.handle(report(WEST_IN, 10), "veh1", None, 10)
+    logic.handle(report(WEST_IN, 10), "veh2", None, 10)
+    [state] = logic.state_messages(SignalView(phase="NS", green_since=0), 11)
+    assert state.payload.blocked == (WEST_IN,)
+
+
 def persistent_sensor_reports(logic, link, start=30):
     """Two stall reports from the link's own sensor, far enough apart to persist."""
     sensor = SENSORS[link]

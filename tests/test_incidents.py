@@ -227,6 +227,18 @@ def test_incident_scenario_loads():
     assert scenario.sensors.noise_sd == 1
 
 
+def test_incident_loss_differs_from_incident_only_in_the_loss():
+    base = json.loads(INCIDENT.read_text(encoding="utf-8"))
+    lossy = json.loads((ROOT / "scenarios" / "incident_loss.json").read_text(encoding="utf-8"))
+    assert lossy["network"]["loss"] == 0.05
+    for data in (base, lossy):
+        for key in ("name", "description"):
+            del data[key]
+        data["network"].pop("loss")
+    assert lossy == base
+    assert load_scenario(ROOT / "scenarios" / "incident_loss.json").network.loss == 0.05
+
+
 @pytest.mark.parametrize(
     "changes",
     [
