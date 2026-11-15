@@ -11,9 +11,9 @@ It is part of the environment, not of the system: it decides nothing.
 
 from collections.abc import Callable
 
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import IncidentReport, encode
-from traffic.world import Incident
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import IncidentReport, encode
+from traffic.sim.world import Incident
 
 CALL_CONFIDENCE = 0.95
 REPORT_TTL_S = 600

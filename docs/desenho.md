@@ -167,7 +167,7 @@ Nos três protocolos FIPA, quem inicia pode cancelar a qualquer momento, e qualq
 
 ### Execução em passos sincronizados
 
-Os agentes são agentes SPADE, mas vivem no relógio do simulador (`traffic/lockstep.py`). Cada segundo simulado tem três fases:
+Os agentes são agentes SPADE, mas vivem no relógio do simulador (`traffic/mas/lockstep.py`). Cada segundo simulado tem três fases:
 
 1. **Entregar.** A rede simulada põe nas caixas de correio as mensagens cuja hora de entrega chegou.
 2. **Decidir.** Cada comportamento que está acordado, ou que recebeu correio, corre uma vez, sempre pela mesma ordem.
@@ -180,9 +180,9 @@ O relógio faz parte do ambiente, como o simulador: não decide nada e não pass
 As peças são estas:
 
 - **`SimAgent` e `SteppedBehaviour`.** Um agente do sistema herda de `SimAgent` e só pode ter comportamentos `SteppedBehaviour`, que implementam `step(now)`. Um comportamento normal do SPADE correria e enviaria mensagens fora do relógio, por isso é recusado. Quem não tem nada para fazer durante uns segundos chama `sleep_until`, e o relógio só o acorda mais cedo se lhe chegar uma mensagem.
-- **Rede simulada** (`traffic/netsim.py`). Substitui a entrega do SPADE, que entre agentes do mesmo processo é imediata. Aplica a latência mínima de 1 s, uma variação aleatória (`jitter_s`) e perdas (`loss`), configuradas em cada cenário e tiradas de um gerador com a semente da corrida. Uma mensagem para um agente avariado ou inexistente perde-se. Cada envio fica no registo de eventos, o que dá a métrica de mensagens por veículo e alimenta a visualização.
-- **Vistas locais** (`traffic/views.py`). Um agente nunca recebe o `World`, só a parte a que o seu papel dá acesso. O controlador só lê e muda o sinal do seu cruzamento (regra R4) e vê os veículos de emergência que o atravessam (`crossing[n]`). O sensor mede só a sua via, o veículo ligado e o de emergência veem só a sua posição, e a unidade só sabe o que há no local quando lá chega.
-- **Avarias.** `Simulation.disable` tira um agente da simulação: os seus comportamentos deixam de correr e as mensagens para ele perdem-se. As avarias dos controladores marcadas no cenário (`controller_failures`) usam-no no segundo em que começam. Enquanto durarem, o equipamento local do semáforo segue o plano afinado (`traffic/failures.py`); faz parte do ambiente, como o simulador, e não fala com ninguém. No fim da avaria arranca um controlador novo com o mesmo JID, que volta a subscrever os sensores em conversas novas. O sensor que recebe a subscrição de um subscritor que já conhecia, numa conversa diferente, substitui a antiga, para não enviar leituras em dobro.
+- **Rede simulada** (`traffic/mas/netsim.py`). Substitui a entrega do SPADE, que entre agentes do mesmo processo é imediata. Aplica a latência mínima de 1 s, uma variação aleatória (`jitter_s`) e perdas (`loss`), configuradas em cada cenário e tiradas de um gerador com a semente da corrida. Uma mensagem para um agente avariado ou inexistente perde-se. Cada envio fica no registo de eventos, o que dá a métrica de mensagens por veículo e alimenta a visualização.
+- **Vistas locais** (`traffic/mas/views.py`). Um agente nunca recebe o `World`, só a parte a que o seu papel dá acesso. O controlador só lê e muda o sinal do seu cruzamento (regra R4) e vê os veículos de emergência que o atravessam (`crossing[n]`). O sensor mede só a sua via, o veículo ligado e o de emergência veem só a sua posição, e a unidade só sabe o que há no local quando lá chega.
+- **Avarias.** `Simulation.disable` tira um agente da simulação: os seus comportamentos deixam de correr e as mensagens para ele perdem-se. As avarias dos controladores marcadas no cenário (`controller_failures`) usam-no no segundo em que começam. Enquanto durarem, o equipamento local do semáforo segue o plano afinado (`traffic/sim/failures.py`); faz parte do ambiente, como o simulador, e não fala com ninguém. No fim da avaria arranca um controlador novo com o mesmo JID, que volta a subscrever os sensores em conversas novas. O sensor que recebe a subscrição de um subscritor que já conhecia, numa conversa diferente, substitui a antiga, para não enviar leituras em dobro.
 - **Falhas do código.** Uma exceção dentro de um agente pára a corrida com o erro original, e um agente que não termine o seu passo em 30 s reais pára-a com o nome do agente.
 
 Para verificar o mecanismo, `traffic/agents/fixed_controller.py` põe o plano fixo dentro de agentes, um por cruzamento. Na hora de ponta, com as 5 sementes, o registo de eventos é igual, evento a evento, ao do plano fixo sem agentes, e um teste automático confirma-o numa grelha 2×2, também com um controlador que avaria e volta a meio da corrida.
@@ -270,11 +270,11 @@ Não pusemos os vizinhos a assumir esses papéis, e fica como limitação assumi
 
 ### Regra de controlo dos sinais
 
-Implementada em `traffic/max_pressure.py`, separada de quem lhe fornece os dados. A pressão de uma fase é a soma, nas vias de entrada que ela serve, da fila na linha de paragem menos a fila média nas vias para onde esses veículos podem seguir. O controlador não sabe o destino de cada veículo, por isso pesa por igual as três saídas possíveis e deixa de fora a inversão de marcha. Uma saída para um terminal conta como vazia, porque aí os veículos saem da rede. A fila de uma saída é a fila de entrada do cruzamento vizinho, que é exatamente o que o `NeighbourState` transporta.
+Implementada em `traffic/policies/max_pressure.py`, separada de quem lhe fornece os dados. A pressão de uma fase é a soma, nas vias de entrada que ela serve, da fila na linha de paragem menos a fila média nas vias para onde esses veículos podem seguir. O controlador não sabe o destino de cada veículo, por isso pesa por igual as três saídas possíveis e deixa de fora a inversão de marcha. Uma saída para um terminal conta como vazia, porque aí os veículos saem da rede. A fila de uma saída é a fila de entrada do cruzamento vizinho, que é exatamente o que o `NeighbourState` transporta.
 
 A cada segundo, o controlador muda de fase se a pressão da outra fase for maior do que a da atual por mais de 2 veículos, ou se a outra fase tiver veículos à espera há 60 s ou mais. O verde mínimo e a limpeza ficam a cargo do simulador (regra R3): um pedido antes do tempo é recusado e repete-se no segundo seguinte.
 
-Escolhemos estas variantes com `PerfectInformationMaxPressure`, que aplica a mesma regra em todos os cruzamentos mas lê as filas exatas do `World`, sem ruído nem atrasos. Não faz parte do sistema: serve de limite superior para os agentes. Usámos só sementes de afinação: 101 a 105 para comparar as variantes da regra e 101 a 110 para a varredura final da margem e do vermelho máximo (`python -m traffic.tune_max_pressure`). O que pesou nas escolhas foi isto:
+Escolhemos estas variantes com `PerfectInformationMaxPressure`, que aplica a mesma regra em todos os cruzamentos mas lê as filas exatas do `World`, sem ruído nem atrasos. Não faz parte do sistema: serve de limite superior para os agentes. Usámos só sementes de afinação: 101 a 105 para comparar as variantes da regra e 101 a 110 para a varredura final da margem e do vermelho máximo (`python -m traffic.experiments.tune_max_pressure`). O que pesou nas escolhas foi isto:
 
 - **Saídas pesadas por igual.** Considerar só a saída em frente deu 129 s de atraso, pior do que os 97 s do plano afinado nas mesmas sementes. Pesar as três saídas por igual deu 67 s. Medir a jusante a fila ou a ocupação total da via deu praticamente o mesmo, e ficámos com a fila, que os vizinhos já enviam.
 - **Margem de 2 veículos.** Cada mudança custa 3 s de vermelho total. Na varredura final, com margem 0, o controlador muda por diferenças de um veículo: 68,5 s. Com margem 2 desce para 63,9 s. Acima de 3 volta a piorar, porque as filas da fase vermelha crescem demasiado antes de ganharem.
@@ -311,7 +311,7 @@ Por omissão, os sensores leem de 1 em 1 s e os controladores enviam o estado de
 
 ### Deteção, verificação e resposta a incidentes
 
-Um incidente bloqueia o fim de uma via, total ou parcialmente (`traffic/world.py`, classe `Incident`). Os veículos continuam a entrar e a fazer fila, e a fila propaga-se para trás à medida que a via enche. Só uma unidade no local o desfaz, depois de lá trabalhar o tempo que ele pede. Nenhum agente lê o incidente diretamente: cada fonte vê só o seu efeito.
+Um incidente bloqueia o fim de uma via, total ou parcialmente (`traffic/sim/world.py`, classe `Incident`). Os veículos continuam a entrar e a fazer fila, e a fila propaga-se para trás à medida que a via enche. Só uma unidade no local o desfaz, depois de lá trabalhar o tempo que ele pede. Nenhum agente lê o incidente diretamente: cada fonte vê só o seu efeito.
 
 **Fontes.**
 
@@ -367,7 +367,7 @@ Enquanto o corredor está aberto, o pedido prevalece sobre o max-pressure e sobr
 - nos últimos 5 s (a limpeza mais 2 s), muda para a fase do veículo;
 - nos 15 s antes disso (um verde mínimo, mais a limpeza, mais 2 s), só se recusa a sair dessa fase.
 
-A segunda janela evita que o max-pressure mude de fase pouco antes da primeira e que o verde mínimo da fase nova impeça a mudança a tempo. Os dois valores saem dos limites dos sinais do cenário (`corridor_config` em `traffic/run_agents.py`).
+A segunda janela evita que o max-pressure mude de fase pouco antes da primeira e que o verde mínimo da fase nova impeça a mudança a tempo. Os dois valores saem dos limites dos sinais do cenário (`corridor_config` em `traffic/experiments/run_agents.py`).
 
 ### Sugestões de rota
 
@@ -418,7 +418,7 @@ Os quatro papéis do controlador partilham o que ele sabe. É por isso que o mes
 
 ### Esquemas de mensagens
 
-Implementados em `traffic/messages.py`, seguindo as especificações em `FIPA.pdf`. Todos os corpos levam `sim_time`, `ttl_s`, `msg_id` e `reply_by`. O `ttl_s` deixa descartar conteúdo velho. Uma repetição leva o mesmo `msg_id`, mas quem a recebe reconhece-a pela conversa (`thread`) e pelo estado em que esta já está, não pelo `msg_id`, que serve só para seguir uma mensagem. Por ser aleatório, o `msg_id` fica fora do registo de eventos.
+Implementados em `traffic/mas/messages.py`, seguindo as especificações em `FIPA.pdf`. Todos os corpos levam `sim_time`, `ttl_s`, `msg_id` e `reply_by`. O `ttl_s` deixa descartar conteúdo velho. Uma repetição leva o mesmo `msg_id`, mas quem a recebe reconhece-a pela conversa (`thread`) e pelo estado em que esta já está, não pelo `msg_id`, que serve só para seguir uma mensagem. Por ser aleatório, o `msg_id` fica fora do registo de eventos.
 
 | Mensagem | Performativa | Protocolo | Emissor → recetor | Conteúdo |
 |---|---|---|---|---|
@@ -637,7 +637,7 @@ A última coluna diz como ficou em código.
 
 ### Métricas
 
-Calculadas em `traffic/metrics.py` a partir do registo de eventos, sem contar os veículos que partem no aquecimento de 300 s.
+Calculadas em `traffic/sim/metrics.py` a partir do registo de eventos, sem contar os veículos que partem no aquecimento de 300 s.
 
 | Métrica | Em que nos ajuda | Estado |
 |---|---|---|
@@ -715,7 +715,7 @@ O que daqui se tira:
 
 A hora de ponta não tem ruído nos sensores (`sensors.noise_sd` = 0), para isolar o efeito da adaptação. O ruído entra nos cenários de incidente e do evento.
 
-O plano afinado saiu de uma varredura com as sementes 101 a 110, diferentes das usadas nas corridas acima (`python -m traffic.tune_fixed_plan`). Quando passámos da grelha 4×4 para a 5×5, repetimos a varredura e a melhor divisão manteve-se. Mantivemos o ciclo fixo, por isso ainda pode não ser o melhor plano fixo possível: não experimentámos outros ciclos nem desfasamentos entre cruzamentos, a chamada onda verde.
+O plano afinado saiu de uma varredura com as sementes 101 a 110, diferentes das usadas nas corridas acima (`python -m traffic.experiments.tune_fixed_plan`). Quando passámos da grelha 4×4 para a 5×5, repetimos a varredura e a melhor divisão manteve-se. Mantivemos o ciclo fixo, por isso ainda pode não ser o melhor plano fixo possível: não experimentámos outros ciclos nem desfasamentos entre cruzamentos, a chamada onda verde.
 
 O débito não aparece na tabela porque não distingue os planos neste cenário: todos os veículos chegam ao fim, e a diferença está no tempo que demoram.
 

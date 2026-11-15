@@ -1,7 +1,7 @@
 """Run a scenario under each reference policy and write the results.
 
-Run with ``python -m traffic.run_baseline scenarios/rush_hour.json``. The
-references are the fixed plans of the scenario and max-pressure with perfect
+Run with ``python -m traffic.experiments.run_baseline scenarios/rush_hour.json``.
+The references are the fixed plans of the scenario and max-pressure with perfect
 information. They need no agents, so the runs are fast and exactly reproducible.
 """
 
@@ -10,14 +10,14 @@ import json
 from pathlib import Path
 from typing import Protocol
 
-from traffic.demand import emergency_trips, generate_trips
-from traffic.failures import FALLBACK_PLAN, WithFailures
-from traffic.incidents import CentralDispatch
-from traffic.max_pressure import PerfectInformationMaxPressure
-from traffic.metrics import EventLog, compute_metrics, read_events, summarise
-from traffic.network import RoadNetwork
-from traffic.scenario import Scenario, load_scenario
-from traffic.world import EventSink, World
+from traffic.policies.incidents import CentralDispatch
+from traffic.policies.max_pressure import PerfectInformationMaxPressure
+from traffic.sim.demand import emergency_trips, generate_trips
+from traffic.sim.failures import FALLBACK_PLAN, WithFailures
+from traffic.sim.metrics import EventLog, compute_metrics, read_events, summarise
+from traffic.sim.network import RoadNetwork
+from traffic.sim.scenario import Scenario, load_scenario
+from traffic.sim.world import EventSink, World
 
 REPORTED_METRICS = (
     "mean_travel_s",
@@ -118,9 +118,9 @@ def simulate(scenario: Scenario, policy: Policy, seed: int, sink: EventSink) -> 
     """Run the whole scenario under a policy that needs no agents.
 
     Incidents are handled by the conventional response: phone reports and a
-    central dispatcher (see ``traffic.incidents``). An intersection whose
+    central dispatcher (see ``traffic.policies.incidents``). An intersection whose
     controller is down follows the ``tuned`` plan meanwhile, as with agents
-    (see ``traffic.failures``).
+    (see ``traffic.sim.failures``).
 
     Args:
         scenario: Scenario to run.

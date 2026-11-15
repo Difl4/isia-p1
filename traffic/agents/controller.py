@@ -4,7 +4,7 @@ The controller learns the queues on the links entering its intersection from the
 sensors of those links, through FIPA-Subscribe, and the queues on the links
 leaving it from its neighbours, through the periodic ``NeighbourState``, which
 also tells it that each neighbour is alive. With that it applies the max-pressure
-rule of ``traffic.max_pressure`` every second.
+rule of ``traffic.policies.max_pressure`` every second.
 
 It never sees the world: it reads and changes only its own signal (rule R4) and
 knows its sensors and neighbours from the configuration, not from a directory
@@ -69,10 +69,8 @@ from traffic.agents.base import ConversationIds, Outgoing
 from traffic.agents.contracts import ContractConfig, ContractManager, Outcome
 from traffic.agents.corridors import CORRIDOR_SCHEMAS, CorridorConfig, CorridorManager
 from traffic.agents.verification import Confirmation, VerificationConfig, Verifier
-from traffic.baseline import FixedPlan
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.max_pressure import MaxPressureConfig, choose_phase, exits, phase_pressure
-from traffic.messages import (
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import (
     IncidentCleared,
     IncidentConfirmed,
     IncidentReport,
@@ -95,9 +93,16 @@ from traffic.messages import (
     decode,
     not_understood,
 )
-from traffic.network import Axis, RoadNetwork
-from traffic.views import SignalControl
-from traffic.world import EmergencyCrossing, SignalView
+from traffic.mas.views import SignalControl
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.policies.max_pressure import (
+    MaxPressureConfig,
+    choose_phase,
+    exits,
+    phase_pressure,
+)
+from traffic.sim.network import Axis, RoadNetwork
+from traffic.sim.world import EmergencyCrossing, SignalView
 
 ADAPTIVE = "adaptive"
 FALLBACK = "fallback"

@@ -22,8 +22,8 @@ import statistics
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
-from traffic.network import Axis, Link, RoadNetwork
-from traffic.world import SignalView, World
+from traffic.sim.network import Axis, Link, RoadNetwork
+from traffic.sim.world import SignalView, World
 
 QueueLookup = Callable[[str], float | None]
 
@@ -32,8 +32,8 @@ QueueLookup = Callable[[str], float | None]
 class MaxPressureConfig:
     """Parameters of the max-pressure rule.
 
-    The defaults come from ``python -m traffic.tune_max_pressure`` on the rush
-    hour scenario, with seeds the experiments do not use.
+    The defaults come from ``python -m traffic.experiments.tune_max_pressure``
+    on the rush hour scenario, with seeds the experiments do not use.
 
     Attributes:
         switch_margin: How much higher, in vehicles, the pressure of the other

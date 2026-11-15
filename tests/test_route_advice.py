@@ -6,22 +6,26 @@ the whole system on a small scenario, in a subprocess.
 
 import json
 import random
-from pathlib import Path
 
 import pytest
 
 from traffic.agents.advice import AdviceConfig, RouteAdvisor
 from traffic.agents.controller import ControllerLogic
 from traffic.agents.vehicle import VehicleLogic
-from traffic.baseline import FixedPlan
-from traffic.demand import Trip
-from traffic.messages import IncidentConfirmed, NeighbourState, RouteAdvice, VehicleApproaching
-from traffic.metrics import compute_metrics
-from traffic.network import GridConfig, RoadNetwork
-from traffic.views import ConnectedVehicles, VehicleView
-from traffic.world import World
+from traffic.mas.messages import (
+    IncidentConfirmed,
+    NeighbourState,
+    RouteAdvice,
+    VehicleApproaching,
+)
+from traffic.mas.views import ConnectedVehicles, VehicleView
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.demand import Trip
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import World
 
-from test_lockstep import REPO_ROOT, run_python
+from support import SCENARIOS, run_python
 
 GRID = RoadNetwork(GridConfig(rows=3, cols=3))
 NODE = "I_1_1"
@@ -251,7 +255,7 @@ def test_reroute_metrics_from_known_events():
 
 
 def test_connected_vehicles_detour_around_a_confirmed_incident(tmp_path):
-    data = json.loads((REPO_ROOT / "scenarios" / "incident.json").read_text(encoding="utf-8"))
+    data = json.loads((SCENARIOS / "incident.json").read_text(encoding="utf-8"))
     data["grid"].update(rows=3, cols=3)
     data["duration_s"] = 1500
     data["demand"][0]["end_s"] = 1000
@@ -263,7 +267,7 @@ def test_connected_vehicles_detour_around_a_confirmed_incident(tmp_path):
     path = tmp_path / "advice_small.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     result = run_python(
-        "-m", "traffic.run_agents", str(path), "--policy", "system",
+        "-m", "traffic.experiments.run_agents", str(path), "--policy", "system",
         "--seeds", "1", "--output", str(tmp_path),
     )
     assert result.returncode == 0, result.stderr

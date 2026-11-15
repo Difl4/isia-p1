@@ -19,10 +19,7 @@ from traffic.agents.controller import (
     ControllerLogic,
 )
 from traffic.agents.sensor import SensorLogic
-from traffic.baseline import FixedPlan
-from traffic.demand import Trip
-from traffic.max_pressure import phase_pressure
-from traffic.messages import (
+from traffic.mas.messages import (
     NeighbourState,
     NotUnderstood,
     ReadingSubscription,
@@ -32,12 +29,15 @@ from traffic.messages import (
     SubscriptionCancelled,
     SubscriptionRefused,
 )
-from traffic.metrics import read_events
-from traffic.network import GridConfig, RoadNetwork
-from traffic.views import LinkSensing, SensorConfig
-from traffic.world import SignalView, World
+from traffic.mas.views import LinkSensing, SensorConfig
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.policies.max_pressure import phase_pressure
+from traffic.sim.demand import Trip
+from traffic.sim.metrics import read_events
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import SignalView, World
 
-from test_lockstep import RUSH_HOUR, run_python
+from support import RUSH_HOUR, run_python
 
 WEST_IN = "T_west_0>I_0_0"
 CONTROLLER = "ctrl@localhost"
@@ -409,8 +409,8 @@ def small_scenario(tmp_path: Path, **network) -> Path:
 
 def run_max_pressure(tmp_path: Path, scenario: Path, output: str) -> Path:
     result = run_python(
-        "-m", "traffic.run_agents", str(scenario), "--policy", "maxpressure",
-        "--seeds", "1", "--output", str(tmp_path / output),
+        "-m", "traffic.experiments.run_agents", str(scenario),
+        "--policy", "maxpressure", "--seeds", "1", "--output", str(tmp_path / output),
     )
     assert result.returncode == 0, result.stderr
     return tmp_path / output / "rush_hour" / "agents_maxpressure" / "seed_1"

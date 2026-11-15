@@ -8,8 +8,8 @@ itself, only a view limited to its role, as set out in the environment model of
 import random
 from dataclasses import dataclass
 
-from traffic.network import Axis
-from traffic.world import EmergencyCrossing, SignalView, World
+from traffic.sim.network import Axis
+from traffic.sim.world import EmergencyCrossing, SignalView, World
 
 
 class SignalControl:

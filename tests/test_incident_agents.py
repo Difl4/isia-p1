@@ -17,10 +17,7 @@ from traffic.agents.sensor import SensorLogic
 from traffic.agents.unit import UnitLogic
 from traffic.agents.vehicle import VehicleLogic
 from traffic.agents.verification import VerificationConfig, Verifier
-from traffic.baseline import FixedPlan
-from traffic.demand import Trip
-from traffic.incidents import UnitConfig, travel_time_s
-from traffic.messages import (
+from traffic.mas.messages import (
     CallForProposals,
     NeighbourState,
     IncidentCleared,
@@ -36,18 +33,21 @@ from traffic.messages import (
     TaskDone,
     TaskFailed,
 )
-from traffic.metrics import read_events
-from traffic.network import GridConfig, RoadNetwork
-from traffic.views import (
+from traffic.mas.views import (
     FaultySensor,
     LinkSensing,
     OnSiteAccess,
     SensorConfig,
     VehicleView,
 )
-from traffic.world import Incident, SignalView, World
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.policies.incidents import UnitConfig, travel_time_s
+from traffic.sim.demand import Trip
+from traffic.sim.metrics import read_events
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import Incident, SignalView, World
 
-from test_lockstep import REPO_ROOT, run_python
+from support import SCENARIOS, run_python
 
 WEST_IN = "T_west_0>I_0_0"
 VERIFIER = "ctrl@localhost"
@@ -701,7 +701,7 @@ def test_announcements_from_strangers_are_ignored():
 
 
 def small_incident_scenario(tmp_path: Path, **changes) -> Path:
-    data = json.loads((REPO_ROOT / "scenarios" / "incident.json").read_text(encoding="utf-8"))
+    data = json.loads((SCENARIOS / "incident.json").read_text(encoding="utf-8"))
     data["grid"].update(rows=3, cols=3)
     data["duration_s"] = 1800
     data["demand"][0]["end_s"] = 1200
@@ -718,7 +718,7 @@ def small_incident_scenario(tmp_path: Path, **changes) -> Path:
 
 def run_system(tmp_path: Path, scenario: Path, policy: str) -> tuple[list[dict], dict]:
     result = run_python(
-        "-m", "traffic.run_agents", str(scenario), "--policy", policy,
+        "-m", "traffic.experiments.run_agents", str(scenario), "--policy", policy,
         "--seeds", "1", "--output", str(tmp_path),
     )
     assert result.returncode == 0, result.stderr

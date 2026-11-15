@@ -6,16 +6,22 @@ from pathlib import Path
 
 import pytest
 
-from traffic.baseline import FixedPlan
-from traffic.demand import DemandWindow, Flow, generate_trips
-from traffic.failures import ControllerFailure, WithFailures, failed_nodes, transitions
-from traffic.metrics import compute_metrics
-from traffic.network import GridConfig, RoadNetwork
-from traffic.run_baseline import new_world, run_policy
-from traffic.scenario import load_scenario
-from traffic.world import World
+from traffic.experiments.run_baseline import new_world, run_policy
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.demand import DemandWindow, Flow, generate_trips
+from traffic.sim.failures import (
+    ControllerFailure,
+    WithFailures,
+    failed_nodes,
+    transitions,
+)
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.scenario import load_scenario
+from traffic.sim.world import World
 
-SCENARIOS = Path(__file__).resolve().parent.parent / "scenarios"
+from support import SCENARIOS
+
 EVENT = SCENARIOS / "event.json"
 EVENT_STRESS = SCENARIOS / "event_stress.json"
 GRID = RoadNetwork(GridConfig(rows=3, cols=3))

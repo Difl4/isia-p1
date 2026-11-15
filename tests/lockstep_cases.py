@@ -11,12 +11,12 @@ import sys
 
 from spade.behaviour import CyclicBehaviour
 
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import NeighbourState, decode, encode
-from traffic.netsim import NetworkConfig
-from traffic.network import GridConfig, RoadNetwork
-from traffic.runtime import run_checked
-from traffic.world import World
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import NeighbourState, decode, encode
+from traffic.mas.netsim import NetworkConfig
+from traffic.mas.runtime import run_checked
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import World
 
 A = "case_a@localhost"
 B = "case_b@localhost"

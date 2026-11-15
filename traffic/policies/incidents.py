@@ -13,8 +13,8 @@ incident a deadlock, which says more about the model than about the response.
 
 from dataclasses import dataclass
 
-from traffic.network import RoadNetwork
-from traffic.world import Incident, World
+from traffic.sim.network import RoadNetwork
+from traffic.sim.world import Incident, World
 
 
 @dataclass(frozen=True)

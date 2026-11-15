@@ -5,33 +5,17 @@ once per process. The small cases live in ``lockstep_cases.py``.
 """
 
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from traffic.metrics import read_events
-from traffic.run_baseline import run_fixed_plan
-from traffic.scenario import load_scenario
+from traffic.experiments.run_baseline import run_fixed_plan
+from traffic.sim.metrics import read_events
+from traffic.sim.scenario import load_scenario
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+from support import RUSH_HOUR, run_python
+
 CASES = Path(__file__).resolve().parent / "lockstep_cases.py"
-RUSH_HOUR = REPO_ROOT / "scenarios" / "rush_hour.json"
-SUBPROCESS_TIMEOUT_S = 120
-
-
-def run_python(*args: str) -> subprocess.CompletedProcess:
-    """Run the current interpreter from the repository root."""
-    return subprocess.run(
-        [sys.executable, *args],
-        cwd=REPO_ROOT,
-        env={**os.environ, "PYTHONPATH": str(REPO_ROOT)},
-        capture_output=True,
-        text=True,
-        timeout=SUBPROCESS_TIMEOUT_S,
-    )
 
 
 def run_case(name: str) -> dict:
@@ -94,7 +78,7 @@ def test_fixed_plan_agents_reproduce_the_baseline_exactly(tmp_path, plan, failur
     scenario_path.write_text(json.dumps(data), encoding="utf-8")
 
     result = run_python(
-        "-m", "traffic.run_agents", str(scenario_path),
+        "-m", "traffic.experiments.run_agents", str(scenario_path),
         "--policy", f"fixed:{plan}", "--seeds", "1", "--output", str(tmp_path),
     )
     assert result.returncode == 0, result.stderr

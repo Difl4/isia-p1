@@ -2,24 +2,24 @@
 
 import json
 import random
-from pathlib import Path
 
 import pytest
 
-from traffic.demand import Trip
-from traffic.incidents import (
+from traffic.policies.incidents import (
     CentralDispatch,
     ConventionalResponse,
     UnitConfig,
     travel_time_s,
 )
-from traffic.metrics import compute_metrics
-from traffic.network import GridConfig, RoadNetwork
-from traffic.scenario import load_scenario
-from traffic.world import Incident, World
+from traffic.sim.demand import Trip
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.scenario import load_scenario
+from traffic.sim.world import Incident, World
 
-ROOT = Path(__file__).resolve().parent.parent
-INCIDENT = ROOT / "scenarios" / "incident.json"
+from support import SCENARIOS
+
+INCIDENT = SCENARIOS / "incident.json"
 WEST_IN = "T_west_0>I_0_0"
 
 
@@ -229,14 +229,14 @@ def test_incident_scenario_loads():
 
 def test_incident_loss_differs_from_incident_only_in_the_loss():
     base = json.loads(INCIDENT.read_text(encoding="utf-8"))
-    lossy = json.loads((ROOT / "scenarios" / "incident_loss.json").read_text(encoding="utf-8"))
+    lossy = json.loads((SCENARIOS / "incident_loss.json").read_text(encoding="utf-8"))
     assert lossy["network"]["loss"] == 0.05
     for data in (base, lossy):
         for key in ("name", "description"):
             del data[key]
         data["network"].pop("loss")
     assert lossy == base
-    assert load_scenario(ROOT / "scenarios" / "incident_loss.json").network.loss == 0.05
+    assert load_scenario(SCENARIOS / "incident_loss.json").network.loss == 0.05
 
 
 @pytest.mark.parametrize(

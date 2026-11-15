@@ -5,9 +5,9 @@ machinery, so a run with these agents must reproduce ``run_baseline`` exactly.
 Any difference points to a bug in the lockstep execution, not in the plan.
 """
 
-from traffic.baseline import FixedPlan
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.views import SignalControl
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.views import SignalControl
+from traffic.policies.fixed_plan import FixedPlan
 
 
 class FixedPlanController(SimAgent):

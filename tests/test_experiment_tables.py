@@ -5,8 +5,9 @@ import json
 
 import pytest
 
-from traffic import experiments
-from traffic.experiments import (
+from traffic.experiments import tables
+from traffic.experiments.run_baseline import simulate
+from traffic.experiments.tables import (
     TABLES,
     Column,
     Config,
@@ -18,10 +19,9 @@ from traffic.experiments import (
     paired_difference,
     render,
 )
-from traffic.max_pressure import PerfectInformationMaxPressure
-from traffic.metrics import compute_metrics
-from traffic.network import GridConfig
-from traffic.run_baseline import simulate
+from traffic.policies.max_pressure import PerfectInformationMaxPressure
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.network import GridConfig
 
 
 def test_paired_difference_compares_seed_by_seed():
@@ -91,7 +91,7 @@ def test_without_delay_the_delayed_policy_is_perfect_information():
 
 
 def test_tables_show_mean_spread_and_paired_difference(tmp_path, monkeypatch):
-    monkeypatch.setattr(experiments, "RESULTS", tmp_path)
+    monkeypatch.setattr(tables, "RESULTS", tmp_path)
     first, second = cfg("rush_hour", "fixed:equal"), cfg("rush_hour", "fixed:tuned")
     for config, delays in ((first, (100.0, 110.0)), (second, (90.0, 98.0))):
         for seed, delay in enumerate(delays, start=1):
@@ -111,7 +111,7 @@ def test_tables_show_mean_spread_and_paired_difference(tmp_path, monkeypatch):
 
 
 def test_event_logs_are_kept_whichever_table_runs_first():
-    from traffic.experiments import keeps_events
+    from traffic.experiments.tables import keeps_events
     # Asked for by the verification table, and reused by the early-call table.
     assert keeps_events(cfg("incident", "fixed:tuned"))
     assert not keeps_events(cfg("incident", "fixed:tuned", report_after_s=300))

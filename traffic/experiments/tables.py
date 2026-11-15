@@ -40,17 +40,17 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from traffic.max_pressure import (
+from traffic.experiments.run_agents import run_with_agents, with_connected
+from traffic.experiments.run_baseline import run_policy
+from traffic.mas.runtime import run_checked
+from traffic.policies.max_pressure import (
     MaxPressureConfig,
     PerfectInformationMaxPressure,
     choose_phase,
     phase_pressure,
 )
-from traffic.run_agents import run_with_agents, with_connected
-from traffic.run_baseline import run_policy
-from traffic.runtime import run_checked
-from traffic.scenario import Scenario, load_scenario
-from traffic.world import World
+from traffic.sim.scenario import Scenario, load_scenario
+from traffic.sim.world import World
 
 RESULTS = Path("results") / "experiments"
 SCENARIOS = Path("scenarios")
@@ -117,7 +117,7 @@ class Config:
         scenario: Name of the scenario file, without ``.json``.
         policy: ``fixed:<plan>``, ``perfect``, ``perfect:<delay>`` for the
             references, or ``agents:<policy>`` with a policy of
-            ``traffic.run_agents``.
+            ``traffic.experiments.run_agents``.
         changes: Changes to the scenario: ``noise_sd``, ``report_after_s``,
             ``share``, ``compliance``, ``loss``, and ``no_incidents`` or
             ``no_failures`` set to True.
@@ -692,7 +692,9 @@ def render(table: Table, seeds: int) -> str:
 
 def main() -> None:
     """List, run or print the experiments."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m traffic.experiments", description=__doc__.splitlines()[0]
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show the tables and their configurations")
     run = commands.add_parser("run", help="run what is missing")

@@ -1,25 +1,25 @@
 """Tests for the max-pressure rule and its perfect-information reference."""
 
 import random
-from pathlib import Path
 
 import pytest
 
-from traffic.demand import Trip
-from traffic.max_pressure import (
+from traffic.experiments.run_baseline import reference_policies, run_policy
+from traffic.experiments.tune_max_pressure import sweep_max_pressure
+from traffic.policies.max_pressure import (
     MaxPressureConfig,
     PerfectInformationMaxPressure,
     choose_phase,
     exits,
     phase_pressure,
 )
-from traffic.network import GridConfig, RoadNetwork
-from traffic.run_baseline import reference_policies, run_policy
-from traffic.scenario import load_scenario
-from traffic.tune_max_pressure import sweep_max_pressure
-from traffic.world import SignalView, World
+from traffic.sim.demand import Trip
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.scenario import load_scenario
+from traffic.sim.world import SignalView, World
 
-RUSH_HOUR = Path(__file__).resolve().parent.parent / "scenarios" / "rush_hour.json"
+from support import RUSH_HOUR
+
 
 
 def queues(values: dict[str, float]):

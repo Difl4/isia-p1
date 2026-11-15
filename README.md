@@ -32,7 +32,7 @@ Instala sempre a partir de `requirements.txt`. Um simples `pip install spade` de
 ## Verificar a instalação
 
 ```bash
-python -m traffic.smoke
+python -m traffic.mas.smoke
 ```
 
 ```bash
@@ -44,19 +44,19 @@ O primeiro comando põe dois agentes a trocar uma mensagem FIPA-ACL e só termin
 ## Correr as referências
 
 ```bash
-python -m traffic.run_baseline scenarios/rush_hour.json
+python -m traffic.experiments.run_baseline scenarios/rush_hour.json
 ```
 
-Corre o cenário com cada política de referência, cinco vezes por política, e escreve os eventos e as métricas em `results/`. As referências são os planos fixos do cenário e o max-pressure com informação perfeita, que lê as filas exatas do simulador e serve de limite superior para os agentes. Nas referências, os incidentes são tratados pela resposta convencional: alguém telefona ao fim de `conventional_response.report_after_s` segundos e um despachante central envia a unidade livre mais próxima (`traffic/incidents.py`). Os veículos de emergência não têm agente: passam à frente das filas, mas num vermelho esperam `emergency_vehicles.red_crossing_s` segundos antes de atravessar com cuidado. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
+Corre o cenário com cada política de referência, cinco vezes por política, e escreve os eventos e as métricas em `results/`. As referências são os planos fixos do cenário e o max-pressure com informação perfeita, que lê as filas exatas do simulador e serve de limite superior para os agentes. Nas referências, os incidentes são tratados pela resposta convencional: alguém telefona ao fim de `conventional_response.report_after_s` segundos e um despachante central envia a unidade livre mais próxima (`traffic/policies/incidents.py`). Os veículos de emergência não têm agente: passam à frente das filas, mas num vermelho esperam `emergency_vehicles.red_crossing_s` segundos antes de atravessar com cuidado. Não usa agentes nem precisa de servidor XMPP. A mesma semente dá sempre os mesmos veículos, seja qual for a política, para os resultados serem comparáveis.
 
 ```bash
-python -m traffic.tune_fixed_plan scenarios/rush_hour.json
+python -m traffic.experiments.tune_fixed_plan scenarios/rush_hour.json
 ```
 
 Experimenta as divisões do verde com o mesmo ciclo. O plano `tuned` do cenário saiu daqui.
 
 ```bash
-python -m traffic.tune_max_pressure scenarios/rush_hour.json
+python -m traffic.experiments.tune_max_pressure scenarios/rush_hour.json
 ```
 
 Experimenta margens de mudança e vermelhos máximos para o max-pressure. Os valores por omissão de `MaxPressureConfig` saíram daqui. Demora cerca de 3 minutos.
@@ -64,7 +64,7 @@ Experimenta margens de mudança e vermelhos máximos para o max-pressure. Os val
 ## Correr agentes
 
 ```bash
-python -m traffic.run_agents scenarios/rush_hour.json --policy maxpressure
+python -m traffic.experiments.run_agents scenarios/rush_hour.json --policy maxpressure
 ```
 
 Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Cada corrida da hora de ponta demora cerca de 20 s e escreve um registo de eventos de cerca de 90 MB, quase todo com as mensagens. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido. Por isso, não corras duas destas experiências ao mesmo tempo: a segunda usaria o servidor da primeira, que desaparece quando esta acaba.
@@ -78,15 +78,15 @@ Políticas:
 `--share` e `--compliance` substituem a fração de veículos ligados e a dos seus condutores que seguem as sugestões, e acrescentam-nas ao nome da pasta dos resultados:
 
 ```bash
-python -m traffic.run_agents scenarios/event.json --policy system --compliance 0.3
+python -m traffic.experiments.run_agents scenarios/event.json --policy system --compliance 0.3
 ```
 
-Num cenário com `controller_failures`, o controlador de cada cruzamento avariado sai da corrida no início da avaria e as mensagens que lhe enviam perdem-se. O semáforo não se apaga: o equipamento local segue o plano `tuned` até ao fim da avaria, e aí arranca um controlador novo, sem nada do que o anterior sabia (`traffic/failures.py`). Nas referências, o cruzamento avariado segue o mesmo plano durante o mesmo tempo, para todas as políticas enfrentarem a mesma avaria.
+Num cenário com `controller_failures`, o controlador de cada cruzamento avariado sai da corrida no início da avaria e as mensagens que lhe enviam perdem-se. O semáforo não se apaga: o equipamento local segue o plano `tuned` até ao fim da avaria, e aí arranca um controlador novo, sem nada do que o anterior sabia (`traffic/sim/failures.py`). Nas referências, o cruzamento avariado segue o mesmo plano durante o mesmo tempo, para todas as políticas enfrentarem a mesma avaria.
 
-Os agentes correm em passos sincronizados com o simulador (`traffic/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
+Os agentes correm em passos sincronizados com o simulador (`traffic/mas/lockstep.py`; ver "Execução em passos sincronizados" em `docs/desenho.md`). Um agente novo segue este molde:
 
 ```python
-from traffic.lockstep import SimAgent, SteppedBehaviour
+from traffic.mas.lockstep import SimAgent, SteppedBehaviour
 
 
 class MyAgent(SimAgent):
@@ -106,7 +106,7 @@ Nos agentes do sistema, a lógica dos protocolos fica numa classe à parte, sem 
 Um script com agentes arranca-os dentro de `run_checked`, em vez de `spade.run`:
 
 ```python
-from traffic.runtime import run_checked
+from traffic.mas.runtime import run_checked
 
 
 async def main():
@@ -172,8 +172,8 @@ Tudo vem do registo de eventos, como as métricas:
 
 ## Notas sobre o SPADE
 
-- Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP, e o `Agent.dispatch` põe-nas na caixa do comportamento através de duas tarefas encadeadas. Por isso, as nossas mensagens passam pela rede simulada (`traffic/netsim.py`), que lhes aplica a latência, a variação e as perdas do cenário e as entrega no segundo certo.
-- Cria as mensagens com `encode` de `traffic/messages.py`, lê-as com `decode` e filtra-as com `template_for`. Dentro de um protocolo FIPA, quem inicia dá um identificador à conversa e todas as mensagens têm de o levar em `thread`; `encode` recusa-as sem ele. Nos agentes do sistema, o identificador vem de `ConversationIds`, como se diz acima; o `new_conversation_id` só serve para scripts avulsos como o `smoke`. O módulo `spade.fipa_message` não serve na versão 4.1.4: `FIPAMessageBuilder` perde os metadados ao construir a mensagem e `FIPAMessageParser` lança `AttributeError` com uma mensagem normal.
+- Agentes no mesmo processo trocam mensagens diretamente pelo `Container`, sem passar pelo servidor XMPP, e o `Agent.dispatch` põe-nas na caixa do comportamento através de duas tarefas encadeadas. Por isso, as nossas mensagens passam pela rede simulada (`traffic/mas/netsim.py`), que lhes aplica a latência, a variação e as perdas do cenário e as entrega no segundo certo.
+- Cria as mensagens com `encode` de `traffic/mas/messages.py`, lê-as com `decode` e filtra-as com `template_for`. Dentro de um protocolo FIPA, quem inicia dá um identificador à conversa e todas as mensagens têm de o levar em `thread`; `encode` recusa-as sem ele. Nos agentes do sistema, o identificador vem de `ConversationIds`, como se diz acima; o `new_conversation_id` só serve para scripts avulsos como o `smoke`. O módulo `spade.fipa_message` não serve na versão 4.1.4: `FIPAMessageBuilder` perde os metadados ao construir a mensagem e `FIPAMessageParser` lança `AttributeError` com uma mensagem normal.
 - Define os metadados de um template com `Template(metadata={...})` ou `set_metadata`. A atribuição `template.metadata = {...}`, que aparece na secção 3.1 de `Spade.pdf`, é ignorada sem erro e o template passa a aceitar qualquer mensagem.
 - Os protocolos de interação FIPA não vêm feitos: escrevemo-los nós, como máquinas de estados por conversa dentro de um `SteppedBehaviour`. O `FSMBehaviour` não serve, porque cada estado é um comportamento que o SPADE corre fora do relógio simulado.
 - O `spade.run`, e portanto o `run_checked`, só pode ser chamado uma vez por processo.
@@ -182,54 +182,61 @@ Tudo vem do registo de eventos, como as métricas:
 ## Estrutura
 
 ```text
-traffic/      código do sistema
-  network.py  rede viária em grelha
-  demand.py   procura: viagens reproduzíveis por semente e rotas das emergências
-  world.py    simulador de tráfego (o ambiente, não é um agente)
-  baseline.py plano fixo de semáforos
-  max_pressure.py     regra de max-pressure e a sua versão com informação perfeita
-  metrics.py  registo de eventos e métricas
-  scenario.py leitura e validação de cenários
-  messages.py esquemas das mensagens FIPA-ACL
-  netsim.py   rede simulada: latência, variação e perdas das mensagens
-  lockstep.py relógio comum aos agentes e ao simulador
-  views.py    o que cada agente pode ver e mudar no mundo
-  agents/     agentes SPADE
-    base.py             mensagens a enviar e identificadores de conversa
-    sensor.py           sensor de via: leituras (FIPA-Subscribe) e suspeitas
-    controller.py       controlador de cruzamento: max-pressure, verificação, contratos, corredores e sugestões
-    verification.py     verificação de incidentes com reputação das fontes
-    contracts.py        Contract Net, lado de quem inicia
-    unit.py             unidade de resposta (reboque), lado de quem licita
-    vehicle.py          veículo ligado e a frota que os liga e desliga
-    advice.py           sugestões de rota, lado do controlador
-    emergency.py        veículo de emergência: pede o corredor (FIPA-Request)
-    corridors.py        corredores verdes, lado do controlador
-    fixed_controller.py plano fixo dentro de um agente, para verificação
-    hotline.py          chamadas telefónicas do público (ambiente, não sistema)
-  incidents.py        unidades e resposta convencional (telefone e despachante)
-  failures.py         avarias dos controladores e o plano de recurso dos semáforos
-  run_baseline.py     corre os planos fixos num cenário
-  run_agents.py       corre um cenário com agentes
-  experiments.py      corre todas as experiências do documento e escreve as tabelas
-  replay.py           escreve a página que reproduz uma ou duas corridas
-  replay_template.html  a página, sem os dados
-  tune_fixed_plan.py  procura a melhor divisão do verde
-  tune_max_pressure.py  procura a melhor margem e o melhor vermelho máximo
-  runtime.py  arranque com deteção de falhas
-  smoke.py    verificação do ambiente
-tests/        testes automáticos
-scenarios/    definição dos cenários de teste
-  rush_hour.json  hora de ponta direcional, sem incidentes
-  incident.json   bloqueio de uma via central, sensores com ruído e um avariado, seis ambulâncias
-  incident_stress.json  o mesmo, com um só reboque e quatro sensores avariados
-  incident_loss.json  o mesmo incidente, com 5% de mensagens perdidas
-  event.json      pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
-  event_stress.json  o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
-docs/         documentação de desenho (desenho.md)
-results/      resultados das simulações (gerado, fora do git)
-demo/         páginas de reprodução (geradas, fora do git)
+traffic/                 código do sistema
+  sim/                   o ambiente: não é um agente e nenhum agente o recebe
+    network.py           rede viária em grelha
+    demand.py            procura: viagens reproduzíveis por semente e rotas das emergências
+    world.py             simulador de tráfego
+    failures.py          avarias dos controladores e o plano de recurso dos semáforos
+    scenario.py          leitura e validação de cenários
+    metrics.py           registo de eventos e métricas
+  policies/              políticas de referência, que leem e mudam o simulador diretamente
+    fixed_plan.py        plano fixo de semáforos
+    max_pressure.py      regra de max-pressure e a sua versão com informação perfeita
+    incidents.py         unidades e resposta convencional (telefone e despachante)
+  mas/                   a base dos agentes
+    lockstep.py          relógio comum aos agentes e ao simulador
+    netsim.py            rede simulada: latência, variação e perdas das mensagens
+    messages.py          esquemas das mensagens FIPA-ACL
+    views.py             o que cada agente pode ver e mudar no mundo
+    runtime.py           arranque com deteção de falhas
+    smoke.py             verificação do ambiente
+  agents/                agentes SPADE
+    base.py              mensagens a enviar e identificadores de conversa
+    sensor.py            sensor de via: leituras (FIPA-Subscribe) e suspeitas
+    controller.py        controlador de cruzamento: max-pressure, verificação, contratos, corredores e sugestões
+    verification.py      verificação de incidentes com reputação das fontes
+    contracts.py         Contract Net, lado de quem inicia
+    unit.py              unidade de resposta (reboque), lado de quem licita
+    vehicle.py           veículo ligado e a frota que os liga e desliga
+    advice.py            sugestões de rota, lado do controlador
+    emergency.py         veículo de emergência: pede o corredor (FIPA-Request)
+    corridors.py         corredores verdes, lado do controlador
+    fixed_controller.py  plano fixo dentro de um agente, para verificação
+    hotline.py           chamadas telefónicas do público (ambiente, não sistema)
+  experiments/           correr os cenários e avaliar
+    run_baseline.py      corre as políticas de referência num cenário
+    run_agents.py        corre um cenário com agentes
+    tune_fixed_plan.py   procura a melhor divisão do verde
+    tune_max_pressure.py procura a melhor margem e o melhor vermelho máximo
+    tables.py            corre as experiências do documento e escreve as tabelas (`python -m traffic.experiments`)
+  replay/                página que reproduz uma ou duas corridas (`python -m traffic.replay`)
+    page.py              extrai os dados do registo de eventos e escreve a página
+    template.html        a página, sem os dados
+tests/                   testes automáticos (`support.py`: caminhos e `run_python`, comuns aos testes)
+scenarios/               definição dos cenários de teste
+  rush_hour.json         hora de ponta direcional, sem incidentes
+  incident.json          bloqueio de uma via central, sensores com ruído e um avariado, seis ambulâncias
+  incident_stress.json   o mesmo, com um só reboque e quatro sensores avariados
+  incident_loss.json     o mesmo incidente, com 5% de mensagens perdidas
+  event.json             pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
+  event_stress.json      o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
+docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx)
+results/                 resultados das simulações (gerado, fora do git)
+demo/                    páginas de reprodução (geradas, fora do git)
 ```
+
+Nem `sim`, nem `policies`, nem `mas` importam os agentes. Os agentes chegam ao mundo só pelas vistas de `mas/views.py`, e `experiments` junta tudo.
 
 ## Convenções
 

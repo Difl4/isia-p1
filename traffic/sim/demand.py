@@ -9,7 +9,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from traffic.network import SIDES, RoadNetwork, Side
+from traffic.sim.network import SIDES, RoadNetwork, Side
 
 
 @dataclass(frozen=True)

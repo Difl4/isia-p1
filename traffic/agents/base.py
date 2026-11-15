@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from spade.message import Message
 
-from traffic.messages import Payload, encode
+from traffic.mas.messages import Payload, encode
 
 
 @dataclass(frozen=True)

@@ -1,23 +1,23 @@
 """Check the environment by having two agents exchange one FIPA-ACL message.
 
-The message goes through the real schemas in ``traffic.messages``, so this also
-checks that their metadata and templates work between running agents.
+The message goes through the real schemas in ``traffic.mas.messages``, so this
+also checks that their metadata and templates work between running agents.
 
-Run with ``python -m traffic.smoke``. The exit code is 0 only if the message
+Run with ``python -m traffic.mas.smoke``. The exit code is 0 only if the message
 arrives intact.
 """
 
 from spade.agent import Agent
 from spade.behaviour import OneShotBehaviour
 
-from traffic.messages import (
+from traffic.mas.messages import (
     SensorReading,
     decode,
     encode,
     new_conversation_id,
     template_for,
 )
-from traffic.runtime import run_checked
+from traffic.mas.runtime import run_checked
 
 SENDER_JID = "smoke_sender@localhost"
 RECEIVER_JID = "smoke_receiver@localhost"

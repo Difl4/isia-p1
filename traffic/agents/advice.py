@@ -24,8 +24,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from traffic.agents.base import Outgoing
-from traffic.messages import RouteAdvice
-from traffic.network import RoadNetwork
+from traffic.mas.messages import RouteAdvice
+from traffic.sim.network import RoadNetwork
 
 QueueLookup = Callable[[str], float | None]
 INCIDENT = "incident"

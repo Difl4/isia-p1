@@ -32,8 +32,8 @@ from spade.behaviour import CyclicBehaviour
 from spade.message import Message
 from spade.template import Template
 
-from traffic.netsim import EventSink, NetworkConfig, SimulatedNetwork
-from traffic.world import World
+from traffic.mas.netsim import EventSink, NetworkConfig, SimulatedNetwork
+from traffic.sim.world import World
 
 STEP_TIMEOUT_S = 30.0
 

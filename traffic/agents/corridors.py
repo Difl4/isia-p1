@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from traffic.agents.base import Outgoing
-from traffic.messages import (
+from traffic.mas.messages import (
     CorridorCancel,
     CorridorCancelled,
     CorridorDone,
@@ -38,8 +38,8 @@ from traffic.messages import (
     CorridorRequest,
     Payload,
 )
-from traffic.network import Axis, RoadNetwork
-from traffic.world import EmergencyCrossing
+from traffic.sim.network import Axis, RoadNetwork
+from traffic.sim.world import EmergencyCrossing
 
 Log = Callable[..., None]
 CORRIDOR_SCHEMAS = (CorridorRequest, CorridorCancel)

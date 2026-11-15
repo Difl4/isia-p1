@@ -1,6 +1,9 @@
 """Run a scenario with SPADE agents, in lockstep with the simulator.
 
-Run with ``python -m traffic.run_agents scenarios/rush_hour.json --policy fixed:tuned``.
+Run with::
+
+    python -m traffic.experiments.run_agents scenarios/rush_hour.json --policy fixed:tuned
+
 The results go to the same place and in the same format as those of
 ``run_baseline``, so the two can be compared directly.
 
@@ -25,7 +28,7 @@ Policies:
 
 In a scenario with controller failures, each failing controller leaves the run
 at the start of its failure, and its signal follows the ``tuned`` plan, as in
-the references (``traffic.failures``). At the end of the failure a new
+the references (``traffic.sim.failures``). At the end of the failure a new
 controller starts, knowing nothing of the old one.
 
 ``--share`` and ``--compliance`` replace the scenario's share of connected
@@ -52,21 +55,21 @@ from traffic.agents.sensor import LinkSensor
 from traffic.agents.unit import ResponseUnit
 from traffic.agents.vehicle import ConnectedFleet
 from traffic.agents.verification import VerificationConfig
-from traffic.lockstep import SimAgent, Simulation
-from traffic.demand import emergency_trips
-from traffic.failures import FALLBACK_PLAN, SignalCabinet, transitions
-from traffic.metrics import EventLog, compute_metrics, read_events
-from traffic.network import RoadNetwork
-from traffic.run_baseline import (
+from traffic.experiments.run_baseline import (
     conventional_dispatch,
     log_run_end,
     new_world,
     save_summary,
 )
-from traffic.runtime import run_checked
-from traffic.scenario import Scenario, load_scenario
-from traffic.views import EmergencyView, LinkSensing
-from traffic.world import EventSink, World
+from traffic.mas.lockstep import SimAgent, Simulation
+from traffic.mas.runtime import run_checked
+from traffic.mas.views import EmergencyView, LinkSensing
+from traffic.sim.demand import emergency_trips
+from traffic.sim.failures import FALLBACK_PLAN, SignalCabinet, transitions
+from traffic.sim.metrics import EventLog, compute_metrics, read_events
+from traffic.sim.network import RoadNetwork
+from traffic.sim.scenario import Scenario, load_scenario
+from traffic.sim.world import EventSink, World
 
 XMPP_DOMAIN = "localhost"
 PASSWORD = "traffic"

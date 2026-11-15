@@ -14,9 +14,7 @@ import pytest
 from traffic.agents.controller import ControllerLogic
 from traffic.agents.corridors import CorridorConfig, CorridorManager
 from traffic.agents.emergency import EmergencyLogic, RequestConfig
-from traffic.baseline import FixedPlan
-from traffic.demand import EmergencyConfig, EmergencyTrip, EmergencyVehicle, Trip, emergency_trips
-from traffic.messages import (
+from traffic.mas.messages import (
     CorridorCancel,
     CorridorCancelled,
     CorridorDone,
@@ -26,13 +24,21 @@ from traffic.messages import (
     CorridorRequest,
     SensorReading,
 )
-from traffic.metrics import compute_metrics
-from traffic.network import GridConfig, RoadNetwork
-from traffic.scenario import load_scenario
-from traffic.views import EmergencyView
-from traffic.world import EmergencyCrossing, SignalView, World
+from traffic.mas.views import EmergencyView
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.demand import (
+    EmergencyConfig,
+    EmergencyTrip,
+    EmergencyVehicle,
+    Trip,
+    emergency_trips,
+)
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.scenario import load_scenario
+from traffic.sim.world import EmergencyCrossing, SignalView, World
 
-from test_lockstep import REPO_ROOT, run_python
+from support import SCENARIOS, run_python
 
 WEST_IN = "T_west_0>I_0_0"
 NORTH_IN = "T_north_0>I_0_0"
@@ -113,7 +119,7 @@ def test_emergency_vehicle_drives_past_the_queue_and_does_not_count_in_it():
 
 
 def test_emergency_vehicle_is_not_held_by_a_blockage():
-    from traffic.world import Incident
+    from traffic.sim.world import Incident
 
     network = single_intersection()
     events = []
@@ -153,7 +159,7 @@ def test_emergency_routes_depend_only_on_the_name():
 
 
 def test_scenario_rejects_emergency_vehicles_it_cannot_route(tmp_path):
-    data = json.loads((REPO_ROOT / "scenarios" / "incident.json").read_text(encoding="utf-8"))
+    data = json.loads((SCENARIOS / "incident.json").read_text(encoding="utf-8"))
     data["emergency_vehicles"]["vehicles"][0]["origin"] = "T_west_9"
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -411,7 +417,7 @@ def test_emergency_metrics_from_known_events():
 
 
 def small_emergency_scenario(tmp_path: Path) -> Path:
-    data = json.loads((REPO_ROOT / "scenarios" / "incident.json").read_text(encoding="utf-8"))
+    data = json.loads((SCENARIOS / "incident.json").read_text(encoding="utf-8"))
     data["grid"].update(rows=3, cols=3)
     data["duration_s"] = 1200
     data["demand"][0]["end_s"] = 900
@@ -430,7 +436,7 @@ def small_emergency_scenario(tmp_path: Path) -> Path:
 
 def run_policy(tmp_path: Path, scenario: Path, policy: str) -> tuple[list[dict], dict]:
     result = run_python(
-        "-m", "traffic.run_agents", str(scenario), "--policy", policy,
+        "-m", "traffic.experiments.run_agents", str(scenario), "--policy", policy,
         "--seeds", "1", "--output", str(tmp_path),
     )
     assert result.returncode == 0, result.stderr

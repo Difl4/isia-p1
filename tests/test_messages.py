@@ -7,7 +7,7 @@ import pytest
 import slixmpp
 from spade.message import Message
 
-from traffic.messages import (
+from traffic.mas.messages import (
     CONTRACT_NET,
     REQUEST,
     SUBSCRIBE,
