@@ -17,7 +17,7 @@ from traffic.mas.messages import (
     new_conversation_id,
     template_for,
 )
-from traffic.mas.runtime import run_checked
+from traffic.mas.runtime import XMPP_CLIENT_PORT, run_checked
 
 SENDER_JID = "smoke_sender@localhost"
 RECEIVER_JID = "smoke_receiver@localhost"
@@ -71,8 +71,8 @@ async def main() -> None:
     Raises:
         RuntimeError: If the message is missing or its content differs.
     """
-    receiver = ReceiverAgent(RECEIVER_JID, PASSWORD)
-    sender = SenderAgent(SENDER_JID, PASSWORD)
+    receiver = ReceiverAgent(RECEIVER_JID, PASSWORD, port=XMPP_CLIENT_PORT)
+    sender = SenderAgent(SENDER_JID, PASSWORD, port=XMPP_CLIENT_PORT)
     await receiver.start()
     await sender.start()
 
