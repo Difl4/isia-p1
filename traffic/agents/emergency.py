@@ -7,6 +7,15 @@ knows that second from the moment it enters the link. Each request is a
 conversation of its own, and the vehicle asks only the next intersection, which
 keeps a corridor short and leaves the others free to serve their traffic.
 
+Each request carries a sealed bid for the priority auction that the controller
+runs if two corridors collide (``traffic.agents.corridors``): the urgency of
+the call, from the triage. The auction prices each vehicle at the delay it
+imposes on the others, so bidding the true urgency is the best the vehicle can
+do, and it does just that. When a corridor ends with ``CorridorDone``, the
+vehicle pays the price it carries out of its priority credits for the trip.
+Once they run out it bids 0: its delay then counts for nothing, and it goes
+after any vehicle that still bids.
+
 A request with no answer is sent again in the same conversation and with the
 same ``msg_id``, a limited number of times; the controller answers a repetition
 with the answer it already gave. A refusal, or no answer at all, leaves the
@@ -82,6 +91,8 @@ class EmergencyLogic:
         network: RoadNetwork,
         controller_for: ControllerFor,
         config: RequestConfig | None = None,
+        urgency: int = 1,
+        credits: int = 0,
     ) -> None:
         """Create the logic of one emergency vehicle.
 
@@ -91,9 +102,13 @@ class EmergencyLogic:
             network: Topology of the roads.
             controller_for: JID of the controller of an intersection.
             config: How the vehicle insists on an answer.
+            urgency: Triage level of the call, which the vehicle bids.
+            credits: Priority credits for the whole trip.
         """
         self.view = view
         self.config = config or RequestConfig()
+        self.urgency = urgency
+        self.credits = credits
         self._network = network
         self._controller_for = controller_for
         self._ids = ConversationIds(jid)
@@ -104,6 +119,10 @@ class EmergencyLogic:
         """State of the last request for a link, for tests and logs."""
         latest = [r for r in self._requests.values() if r.link == link]
         return latest[-1].status if latest else None
+
+    def bid(self) -> int:
+        """Return the bid for the next request: the urgency, or 0 without credits."""
+        return self.urgency if self.credits > 0 else 0
 
     def handle(
         self, payload: Payload, sender: str, thread: str | None, now: int
@@ -137,6 +156,8 @@ class EmergencyLogic:
         elif isinstance(payload, (CorridorRefused, NotUnderstood)):
             request.status = "refused"
         elif isinstance(payload, CorridorDone):
+            if request.status != "done":
+                self.credits = max(0, self.credits - payload.price)
             request.status = "done"
         elif isinstance(payload, CorridorFailed):
             request.status = "failed"
@@ -189,6 +210,7 @@ class EmergencyLogic:
             vehicle=self.view.vehicle,
             from_link=link,
             eta_s=eta_s,
+            bid=self.bid(),
         )
         self._requests[thread] = _Request(
             link=link,

@@ -7,3 +7,8 @@ spade_bdi==0.3.3
 pyjabber==0.4.5
 SQLAlchemy==2.1.8
 greenlet==3.5.6
+
+# Usadas diretamente por traffic/runtime.py, para arrancar o servidor XMPP
+# embebido; vêm com o SPADE, mas ficam fixadas por serem importadas.
+attrs==26.1.0
+loguru==0.7.3

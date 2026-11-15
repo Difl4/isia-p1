@@ -17,11 +17,48 @@ R3). The controller works in two windows before the expected arrival:
 * in the ``hold_s`` seconds before that it only refuses to leave that phase, so
   that a late switch away cannot leave the minimum green in the way.
 
-A request whose windows, up to its expected arrival, overlap those of a
-corridor already granted on the other axis is refused: two emergency vehicles
-cannot have green on crossing approaches at once. The vehicle then crosses as
-it would without a corridor. If a vehicle with a corridor is late, the
-corridor expected first keeps the priority until it ends.
+Priority auction
+----------------
+
+Two corridors on crossing axes conflict when their windows, up to the expected
+arrivals, overlap: both cannot have green at once, so one vehicle crosses
+first and the other waits for the switch. The controller decides that order
+with a sealed-bid **VCG auction** (Vickrey-Clarke-Groves):
+
+* **Bids.** Every request carries a sealed bid (``CorridorRequest.bid``): the
+  urgency of the call, from the triage, which says how much one second of that
+  vehicle's delay is worth. The controller opens the bids only when there is a
+  conflict, and no vehicle sees another's bid.
+* **Order.** The newcomer either crosses before the granted corridors it
+  conflicts with, all on the other axis, or after them. For each order the
+  controller estimates the delays: the group that goes first crosses on time,
+  and the other waits until ``lead_s`` seconds after the last vehicle of the
+  first group, the time it takes to clear the intersection and switch. It
+  picks the order with the lowest sum of bid times delay. On a tie the granted
+  corridors go first, which is the old first-come rule. Nobody is refused:
+  every vehicle keeps its corridor, and the controller serves them in that
+  order.
+* **Price.** Each vehicle pays the delay it imposes on the others, weighted by
+  their bids: the Clarke pivot rule. The vehicle that goes first pays the
+  weighted delay of the one that waits; the one that waits usually pays
+  nothing. With these prices, bidding the true urgency is a dominant strategy
+  in each auction. The price is charged when the corridor is used, in
+  ``CorridorDone``, out of the vehicle's priority credits for the trip; a
+  vehicle that has run out bids 0 (``traffic.agents.emergency``).
+
+When the arrivals are a few seconds apart, crossing in order of arrival delays
+nobody, and the auction keeps that order whatever the bids. It only puts a more
+urgent vehicle first when they arrive almost together, which is when the order
+matters. An earlier version gave the whole intersection to the highest bid and
+withdrew the other corridor; the runs showed that it cost the loser 7 to 13 s
+to save the winner nothing, because the controller could have served both.
+
+The auction needs no extra messages, because the bids travel with the requests,
+and it is decided at once, with no rounds to wait for: an emergency vehicle
+asks only about 23 s before it arrives. ``CorridorConfig.auction`` set to False
+restores the first-come rule, in which a conflicting request is refused, so
+that the experiments can measure the auction. If a vehicle with a corridor is
+late, the corridor ranked first keeps the priority until it ends.
 """
 
 from collections.abc import Callable, Iterable
@@ -62,11 +99,14 @@ class CorridorConfig:
             vehicle's phase red when it arrives.
         grace_s: Seconds after the expected arrival before an unused corridor
             is released with ``CorridorFailed``.
+        auction: Whether a priority auction orders conflicting corridors. If
+            False, the later request is refused, first come, first served.
     """
 
     lead_s: int = 5
     hold_s: int = 15
     grace_s: int = 30
+    auction: bool = True
 
     def __post_init__(self) -> None:
         """Reject windows that are not positive."""
@@ -86,6 +126,12 @@ class _Corridor:
     link: str
     axis: Axis
     eta_s: int
+    bid: int
+    # Order in which the controller serves the corridors: the expected arrival,
+    # unless an auction put the corridor before or after others.
+    rank: float = 0.0
+    # Credits owed for the auctions so far, charged when the vehicle crosses.
+    price: int = 0
 
 
 class CorridorManager:
@@ -150,32 +196,135 @@ class CorridorManager:
         if axis is None:
             return [self._refuse(request, sender, thread, now, "not an approach of " + self._node)]
         start = self.config.protects_from(request.eta_s)
-        for corridor in self._open.values():
-            other_start = self.config.protects_from(corridor.eta_s)
-            if corridor.axis != axis and start <= corridor.eta_s and other_start <= request.eta_s:
-                return [self._refuse(request, sender, thread, now, "conflicting corridor")]
-        self._open[thread] = _Corridor(
+        conflicts = [
+            corridor
+            for corridor in self._open.values()
+            if corridor.axis != axis
+            and start <= corridor.eta_s
+            and self.config.protects_from(corridor.eta_s) <= request.eta_s
+        ]
+        corridor = _Corridor(
             thread=thread,
             requester=sender,
             vehicle=request.vehicle,
             link=request.from_link,
             axis=axis,
             eta_s=request.eta_s,
+            bid=request.bid,
+            rank=request.eta_s,
         )
+        if not conflicts:
+            return [self._grant(corridor, now, delay_s=0)]
+        if not self.config.auction:
+            return [self._refuse(request, sender, thread, now, "conflicting corridor")]
+        return [self._auction(corridor, conflicts, now)]
+
+    def _delays(self, first: list[_Corridor], then: list[_Corridor]) -> dict[str, int]:
+        """Estimate each vehicle's delay if one group crosses before the other.
+
+        Args:
+            first: Corridors served first, which cross on time.
+            then: Corridors served after them, on the other axis.
+
+        Returns:
+            The delay of each corridor, by conversation.
+        """
+        clear_s = max(corridor.eta_s for corridor in first) + self.config.lead_s
+        delays = {corridor.thread: 0 for corridor in first}
+        delays.update({c.thread: max(0, clear_s - c.eta_s) for c in then})
+        return delays
+
+    def _cheapest(
+        self, newcomer: _Corridor | None, defenders: list[_Corridor]
+    ) -> tuple[bool, dict[str, int], int]:
+        """Find the order with the lowest weighted delay.
+
+        Args:
+            newcomer: The new corridor, or None to leave it out.
+            defenders: Granted corridors it conflicts with.
+
+        Returns:
+            Whether the newcomer goes first, the delays of that order, and
+            its weighted delay. A side left empty delays nobody.
+        """
+        if newcomer is None or not defenders:
+            return False, {}, 0
+        bids = {c.thread: c.bid for c in [newcomer, *defenders]}
+        best = None
+        # Defenders first comes first, so that it wins ties.
+        for newcomer_first in (False, True):
+            order = ([newcomer], defenders) if newcomer_first else (defenders, [newcomer])
+            delays = self._delays(*order)
+            cost = sum(bids[thread] * delay for thread, delay in delays.items())
+            if best is None or cost < best[2]:
+                best = (newcomer_first, delays, cost)
+        return best
+
+    def _auction(
+        self, newcomer: _Corridor, defenders: list[_Corridor], now: int
+    ) -> Outgoing:
+        """Order a new corridor and the granted ones it conflicts with, and price them.
+
+        The rules are in the module docstring.
+
+        Args:
+            newcomer: The new corridor, not yet granted.
+            defenders: Granted corridors on the other axis whose windows overlap.
+            now: Current simulated second.
+
+        Returns:
+            The grant of the new corridor.
+        """
+        newcomer_first, delays, _ = self._cheapest(newcomer, defenders)
+        everyone = [newcomer, *defenders]
+
+        def weighted(thread_out: str, delays: dict[str, int]) -> int:
+            return sum(
+                c.bid * delays.get(c.thread, 0) for c in everyone if c.thread != thread_out
+            )
+
+        prices = {}
+        for corridor in everyone:
+            rest = [c for c in defenders if c.thread != corridor.thread]
+            alone = None if corridor is newcomer else newcomer
+            _, _, without = self._cheapest(alone, rest)
+            prices[corridor.thread] = weighted(corridor.thread, delays) - without
+        for corridor in everyone:
+            corridor.price += prices[corridor.thread]
+        if newcomer_first:
+            newcomer.rank = min(c.rank for c in defenders) - 0.5
+        else:
+            newcomer.rank = max(newcomer.eta_s, max(c.rank for c in defenders) + 0.5)
+        order = sorted(everyone, key=lambda c: (c.rank, c.thread))
+        self._log(
+            "corridor_auction",
+            node=self._node,
+            vehicle=order[0].vehicle,
+            challenger=newcomer.vehicle,
+            order=[c.vehicle for c in order],
+            bids={c.vehicle: c.bid for c in everyone},
+            delays={c.vehicle: delays[c.thread] for c in everyone},
+            prices={c.vehicle: prices[c.thread] for c in everyone},
+        )
+        return self._grant(newcomer, now, delay_s=delays[newcomer.thread])
+
+    def _grant(self, corridor: _Corridor, now: int, delay_s: int) -> Outgoing:
+        self._open[corridor.thread] = corridor
         self._log(
             "corridor_granted",
             node=self._node,
-            vehicle=request.vehicle,
-            link=request.from_link,
-            eta_s=request.eta_s,
+            vehicle=corridor.vehicle,
+            link=corridor.link,
+            eta_s=corridor.eta_s,
+            bid=corridor.bid,
         )
         granted = CorridorGranted(
             sim_time=now,
-            ttl_s=max(1, request.eta_s - now + self.config.grace_s),
-            vehicle=request.vehicle,
-            green_at=max(request.eta_s, now + self.config.lead_s),
+            ttl_s=max(1, corridor.eta_s - now + self.config.grace_s),
+            vehicle=corridor.vehicle,
+            green_at=max(corridor.eta_s + delay_s, now + self.config.lead_s),
         )
-        return [self._answer(sender, granted, thread)]
+        return self._answer(corridor.requester, granted, corridor.thread)
 
     def _refuse(
         self, request: CorridorRequest, sender: str, thread: str, now: int, reason: str
@@ -214,7 +363,7 @@ class CorridorManager:
             now: Current simulated second.
 
         Returns:
-            One ``CorridorDone`` per corridor used.
+            One ``CorridorDone`` per corridor used, with the price it owes.
         """
         messages = []
         for crossing in crossings:
@@ -227,8 +376,11 @@ class CorridorManager:
                     node=self._node,
                     vehicle=corridor.vehicle,
                     late_s=crossing.t - corridor.eta_s,
+                    price=corridor.price,
                 )
-                done = CorridorDone(sim_time=now, vehicle=corridor.vehicle)
+                done = CorridorDone(
+                    sim_time=now, vehicle=corridor.vehicle, price=corridor.price
+                )
                 messages.append(self._answer(corridor.requester, done, thread))
         return messages
 
@@ -260,9 +412,10 @@ class CorridorManager:
             now: Current simulated second.
 
         Returns:
-            The phase of the corridor expected first, and whether the
-            controller must switch to it (True) or only keep it (False). None
-            when no corridor needs anything yet.
+            The phase of the corridor ranked first, and whether the controller
+            must switch to it (True) or only keep it (False). None when no
+            corridor needs anything yet. Corridors are ranked by expected
+            arrival, unless an auction ordered them otherwise.
         """
         due = [
             corridor
@@ -271,5 +424,5 @@ class CorridorManager:
         ]
         if not due:
             return None
-        first = min(due, key=lambda corridor: (corridor.eta_s, corridor.thread))
+        first = min(due, key=lambda corridor: (corridor.rank, corridor.thread))
         return first.axis, now >= first.eta_s - self.config.lead_s

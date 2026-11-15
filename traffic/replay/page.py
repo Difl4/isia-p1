@@ -99,6 +99,7 @@ POLICY_LABELS = {
     "agents_system_strict": "Sistema, só fontes independentes",
     "agents_system_noverify": "Sistema sem verificação",
     "agents_system_nocorridor": "Sistema sem corredores",
+    "agents_system_fcfs": "Sistema sem leilão de prioridade",
 }
 
 
@@ -481,6 +482,7 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                 "origin": event["origin"],
                 "destination": event["destination"],
                 "depart": event["depart_s"],
+                "urgency": event.get("urgency", 1),
                 "crossings": [],
                 "finish": None,
                 "delay": None,
@@ -502,6 +504,9 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                     "vehicle": event["vehicle"],
                     "eta": event.get("eta_s"),
                     "reason": event.get("reason"),
+                    "order": event.get("order"),
+                    "bids": event.get("bids"),
+                    "prices": event.get("prices"),
                 }
             )
         elif kind == "vehicle_rerouted":

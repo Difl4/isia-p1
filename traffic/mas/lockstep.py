@@ -33,6 +33,7 @@ from spade.message import Message
 from spade.template import Template
 
 from traffic.mas.netsim import EventSink, NetworkConfig, SimulatedNetwork
+from traffic.mas.runtime import XMPP_CLIENT_PORT
 from traffic.sim.world import World
 
 STEP_TIMEOUT_S = 30.0
@@ -307,7 +308,7 @@ class SimAgent(Agent):
             password: Password for the XMPP server.
             sim: The simulation the agent lives in.
         """
-        super().__init__(jid, password)
+        super().__init__(jid, password, port=XMPP_CLIENT_PORT)
         self.sim = sim
         sim.network.attach(self)
 

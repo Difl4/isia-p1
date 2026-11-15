@@ -368,6 +368,27 @@ TABLES: tuple[Table, ...] = (
          Column("Corredores falhados", "corridors_failed")),
     ),
     Table(
+        "emergencies_auction",
+        "Ambulâncias que se cruzam: leilão de prioridade",
+        (
+            Row("Plano afinado", cfg("emergencies", "fixed:tuned")),
+            Row("Max-pressure, informação perfeita", cfg("emergencies", "perfect")),
+            Row("Sistema sem corredor (`system:nocorridor`)",
+                cfg("emergencies", "agents:system:nocorridor")),
+            Row("Quem pede primeiro (`system:fcfs`)", cfg("emergencies", "agents:system:fcfs")),
+            Row("Leilão de prioridade (`system`)", cfg("emergencies", "agents:system"),
+                versus="Quem pede primeiro (`system:fcfs`)"),
+        ),
+        (EMERGENCY, Column("Atraso pesado pela urgência (s)", "weighted_emergency_delay_s"),
+         Column("Urgência 3 (s)", "mean_emergency_delay_u3_s"),
+         Column("Urgência 2 (s)", "mean_emergency_delay_u2_s"),
+         Column("Urgência 1 (s)", "mean_emergency_delay_u1_s"), EMERGENCY_MAX,
+         Column("Corredores recusados", "corridors_refused"),
+         Column("Leilões", "corridor_auctions"),
+         Column("Atraso dos outros (s)", "mean_delay_s", True)),
+        compared="weighted_emergency_delay_s",
+    ),
+    Table(
         "incident_advice",
         "Incidente: sugestões de rota",
         tuple(

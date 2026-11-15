@@ -1,0 +1,146 @@
+{
+  "name": "emergencies",
+  "description": "Cinco pares de ambulâncias que chegam ao mesmo cruzamento por eixos cruzados, sobre tráfego moderado e sem incidentes. Em dois pares a mais urgente chega 1 a 2 s depois da outra; num chega 5 s depois; num as duas têm a mesma urgência; noutro a mais urgente chega primeiro. Mede o leilão de prioridade contra a regra de quem pede primeiro.",
+  "duration_s": 3000,
+  "warmup_s": 300,
+  "snapshot_every_s": 10,
+  "grid": {
+    "rows": 5,
+    "cols": 5,
+    "free_flow_s": 25,
+    "capacity": 40,
+    "saturation_veh_s": 0.5
+  },
+  "signals": {
+    "min_green_s": 10,
+    "clearance_s": 3
+  },
+  "network": {
+    "latency_s": 1,
+    "jitter_s": 0,
+    "loss": 0.0
+  },
+  "sensors": {
+    "noise_sd": 1.0
+  },
+  "connected_vehicles": {
+    "share": 0.1,
+    "observe_s": 10,
+    "compliance": 1.0,
+    "max_detour_links": 2
+  },
+  "fixed_plans": {
+    "equal": {
+      "ns_green_s": 27,
+      "ew_green_s": 27
+    },
+    "tuned": {
+      "ns_green_s": 20,
+      "ew_green_s": 34
+    }
+  },
+  "demand": [
+    {
+      "start_s": 0,
+      "end_s": 2400,
+      "flows": [
+        {
+          "origin": "west",
+          "destination": "east",
+          "veh_per_hour": 450
+        },
+        {
+          "origin": "east",
+          "destination": "west",
+          "veh_per_hour": 200
+        },
+        {
+          "origin": "north",
+          "destination": "south",
+          "veh_per_hour": 200
+        },
+        {
+          "origin": "south",
+          "destination": "north",
+          "veh_per_hour": 200
+        }
+      ]
+    }
+  ],
+  "emergency_vehicles": {
+    "red_crossing_s": 15,
+    "priority_credits": 60,
+    "vehicles": [
+      {
+        "name": "amb_1",
+        "origin": "T_west_1",
+        "destination": "T_east_1",
+        "depart_s": 400,
+        "urgency": 1
+      },
+      {
+        "name": "amb_2",
+        "origin": "T_north_1",
+        "destination": "T_south_1",
+        "depart_s": 401,
+        "urgency": 3
+      },
+      {
+        "name": "amb_3",
+        "origin": "T_east_3",
+        "destination": "T_west_3",
+        "depart_s": 800,
+        "urgency": 1
+      },
+      {
+        "name": "amb_4",
+        "origin": "T_south_3",
+        "destination": "T_north_3",
+        "depart_s": 802,
+        "urgency": 3
+      },
+      {
+        "name": "amb_5",
+        "origin": "T_west_2",
+        "destination": "T_east_2",
+        "depart_s": 1200,
+        "urgency": 2
+      },
+      {
+        "name": "amb_6",
+        "origin": "T_north_2",
+        "destination": "T_south_2",
+        "depart_s": 1205,
+        "urgency": 3
+      },
+      {
+        "name": "amb_7",
+        "origin": "T_west_3",
+        "destination": "T_east_3",
+        "depart_s": 1600,
+        "urgency": 2
+      },
+      {
+        "name": "amb_8",
+        "origin": "T_north_3",
+        "destination": "T_south_3",
+        "depart_s": 1601,
+        "urgency": 2
+      },
+      {
+        "name": "amb_9",
+        "origin": "T_east_1",
+        "destination": "T_west_1",
+        "depart_s": 1999,
+        "urgency": 3
+      },
+      {
+        "name": "amb_10",
+        "origin": "T_south_3",
+        "destination": "T_north_3",
+        "depart_s": 1950,
+        "urgency": 1
+      }
+    ]
+  }
+}

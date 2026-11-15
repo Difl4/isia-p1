@@ -13,7 +13,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Normas do sistema | As regras R1 a R7 da secção "Regras organizacionais" | Sem despachante central e com prioridade às emergências, como pede o tema. O verde mínimo e a limpeza entre fases valem para qualquer política. |
 | Granularidade dos agentes | Grelha 5×5 com um controlador por cruzamento, sensores por entrada, 20 a 50 veículos ligados como agentes e o resto da procura como fluxos no simulador. | Um agente por veículo dá milhares de agentes sem ganho para a coordenação. Medimos 300 agentes sem lógica a trocar 1500 mensagens/s com latência p95 de 0,6 ms e arranque de 14,7 s; com 100, o arranque foi de 1,8 s. A 5×5 dá cerca de 150 a 180 agentes, abaixo do que medimos, e tem 9 cruzamentos interiores, com quatro vizinhos, contra 4 na 4×4. A 6×6 teria 16, mas cerca de 230 agentes, já perto do limite medido e com agentes mais pesados do que os do teste. Se o número de agentes apertar, um sensor por cruzamento a cobrir as quatro entradas reduz os sensores de 100 para 25. |
 | Esquemas de mensagens | JSON no corpo; `performative`, `protocol`, `ontology`, `schema` e `reply-by` nos metadados; `thread` como `conversation-id` do FIPA, obrigatório dentro de um protocolo | Os metadados permitem filtrar com templates sem abrir o corpo (`template_for`). Os agentes do sistema não precisam disso, porque cada um tem um só comportamento, que escolhe o tratamento pelo esquema (ver "Arquitetura interna dos agentes"). Só as mensagens que transportam observações têm `confidence`: num pedido de propostas não teria significado. |
-| Mecanismos de negociação ou de mercado | Contract Net para atribuir reboques e equipas, com o tempo estimado de chegada como lance | É um leilão reverso de primeiro preço. As unidades são da cidade e não ganham nada em mentir, por isso não precisamos de um mecanismo à prova de manipulação como o VCG. Se aparecer um cenário com unidades concorrentes, esta hipótese cai. |
+| Mecanismos de negociação ou de mercado | Contract Net para atribuir reboques e equipas, com o tempo estimado de chegada como lance. Leilão VCG de lance fechado para decidir a ordem de passagem quando dois corredores de emergência se cruzam (ver "Leilão de prioridade"). | O Contract Net é um leilão reverso de primeiro preço. As unidades são da cidade e não ganham nada em mentir, por isso não precisamos de um mecanismo à prova de manipulação como o VCG. Se aparecer um cenário com unidades concorrentes, esta hipótese cai. Nas ambulâncias é ao contrário: cada tripulação acha que o seu doente é o mais urgente, e a urgência declarada decide quem passa. Aí o VCG faz falta, porque com ele declarar a urgência verdadeira é a melhor estratégia. |
 | Verificação e confiança | Incidente confirmado com pelo menos 2 fontes independentes numa janela temporal, ou por uma só fonte com boa reputação cuja paragem persiste e não se explica pelo que está a jusante; voto pesado pela reputação de cada fonte, atualizada quando a confirmação se revela certa ou errada | Exigir mais fontes reduz falsos alarmes e atrasa a resposta. A persistência cobre o caso em que as fontes faltam, e foi acrescentada depois de uma corrida em que o incidente só foi confirmado pela chamada telefónica, aos 601 s (ver os resultados do cenário de incidente). |
 | Protocolos de interação | FIPA-Subscribe (leituras), FIPA-Request (corredor de emergência), FIPA-Contract-Net (unidades), `inform` simples (estado dos vizinhos, avisos), como máquinas de estados por conversa dentro de comportamentos por passos | São os protocolos dados nas aulas. O SPADE não os traz feitos. Seguimos as especificações em `FIPA.pdf`, incluindo o cancelamento e o `not-understood`. O `FSMBehaviour` não serve: cada estado é um comportamento que o SPADE corre por conta própria, fora do relógio simulado. |
 | Tratamento de falhas | Ver "Modos de falha" | |
@@ -27,7 +27,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Saída quase cheia | Fila a 80% da capacidade ou mais; deixa de contar abaixo de 60% | A histerese evita que a sugestão mude a cada segundo à volta de um só limiar. |
 | Leituras com ruído | Quando o sensor declara confiança abaixo de 1, o controlador pesa a média das últimas 3 leituras válidas de cada via, e envia essas médias aos vizinhos | Com ruído de 2 veículos, a média das últimas leituras tira a maior parte do custo do ruído (ver "Custo da descentralização"). Sem ruído, o sensor declara confiança 1 e conta só a última leitura, porque a média só acrescentaria atraso. |
 | Bloqueios conhecidos pelos vizinhos | O `IncidentConfirmed` e o `IncidentCleared` avisam logo, e as vias bloqueadas seguem também em todos os `NeighbourState` | Um aviso enviado uma só vez perde-se com a rede. Com o bloqueio no estado periódico, o vizinho corrige-se no segundo seguinte, e um incidente longo nunca é esquecido enquanto o seu controlador fala. |
-| Pedidos de corredor em conflito | Recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo | Dois verdes em eixos cruzados não podem coexistir. Recusar é o mais simples; pôr o segundo pedido em espera fica como melhoria possível. |
+| Pedidos de corredor em conflito | Conceder os dois e decidir a ordem de passagem com um leilão VCG, em que cada ambulância licita a urgência da chamada e paga o atraso que impõe às outras. A variante `system:fcfs` mantém a regra antiga: recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo. | Dois verdes em eixos cruzados não podem coexistir, por isso uma ambulância passa primeiro e a outra espera pela mudança. Recusar o segundo pedido deixava a ordem ao acaso de quem pediu primeiro, e o recusado ficava sem garantia de que o sinal mudaria a seu favor. Experimentámos primeiro dar o cruzamento inteiro ao lance mais alto e retirar o outro corredor. Custava 7 a 13 s ao perdedor sem poupar nada ao vencedor, porque o controlador conseguia servir os dois. |
 | Veículos ligados | 10% das viagens no cenário de incidente, sorteadas com a semente da corrida, cada uma com um agente que vive o tempo da viagem | Um agente por viagem ligada mantém o número de agentes vivos baixo (cerca de 30 de cada vez) e dá a cada relato uma fonte distinta. |
 | Referência para os incidentes | Resposta convencional: chamada telefónica ao fim de 600 s e despachante central que envia a unidade livre mais próxima | É o que uma cidade faz sem o sistema, e é exatamente o despachante central que o tema pede para dispensar. Os 600 s são uma hipótese; a secção dos resultados mostra o efeito de a variar. |
 | Chamadas com o sistema | As mesmas chamadas, à mesma hora, chegam ao controlador local como mais uma fonte | As pessoas continuam a telefonar. Sem elas, um incidente sem veículos ligados por perto ficaria por confirmar para sempre: com uma só fonte, o sensor nunca chega. |
@@ -369,6 +369,37 @@ Enquanto o corredor está aberto, o pedido prevalece sobre o max-pressure e sobr
 
 A segunda janela evita que o max-pressure mude de fase pouco antes da primeira e que o verde mínimo da fase nova impeça a mudança a tempo. Os dois valores saem dos limites dos sinais do cenário (`corridor_config` em `traffic/experiments/run_agents.py`).
 
+#### Leilão de prioridade
+
+Dois corredores em eixos cruzados entram em conflito quando as suas janelas se sobrepõem, isto é, quando as ambulâncias chegam a menos de 20 s uma da outra. Não podem ter verde as duas ao mesmo tempo: uma passa primeiro e a outra espera pela mudança de fase. Quem passa primeiro decide-se com um **leilão VCG** (Vickrey-Clarke-Groves) de lance fechado, que o controlador do cruzamento conduz sozinho (`CorridorManager._auction` em `traffic/agents/corridors.py`).
+
+- **Lance.** Cada `CorridorRequest` leva um lance fechado (`bid`): a urgência da chamada, de 1 a 3, que diz quanto vale cada segundo de atraso dessa ambulância. A urgência vem da triagem da chamada (campo `urgency` de cada ambulância no cenário), não da tripulação. O controlador só abre os lances se houver conflito, e nenhuma ambulância vê o lance das outras.
+- **Ordem.** O controlador compara as duas ordens possíveis: a ambulância nova antes dos corredores já concedidos com que colide, ou depois deles. Para cada ordem estima os atrasos: quem passa primeiro passa à hora prevista, e os outros esperam até 5 s (`lead_s`) depois da última ambulância do primeiro grupo, o tempo de limpar o cruzamento e mudar de fase. Escolhe a ordem com menor soma de lance × atraso. Em caso de empate passam primeiro os corredores já concedidos, que é a regra antiga de quem pede primeiro.
+- **Ninguém é recusado.** As duas ambulâncias ficam com corredor, e o controlador serve-as pela ordem decidida: cada corredor tem uma posição (`rank`), que por omissão é a hora prevista e que o leilão muda quando inverte a ordem. Se a ambulância nova vai em segundo, o `green_at` da concessão diz-lhe quando conta ter verde. A que já tinha corredor e passa para segundo não é avisada: o FIPA-Request não tem mensagem para mudar um acordo, e o corredor continua garantido, só mais tarde.
+- **Preço.** Cada ambulância paga o atraso que impõe às outras, pesado pelos lances delas: é a regra do pivô de Clarke. Quem passa primeiro paga o atraso pesado de quem espera, e quem espera não paga nada. Com estes preços, declarar a urgência verdadeira é estratégia dominante em cada leilão. O preço vai no `CorridorDone` e só se paga se o corredor for usado.
+- **Créditos.** Cada ambulância tem um orçamento de créditos de prioridade para a viagem (`priority_credits`, 60 por omissão; um crédito é um segundo de atraso de uma chamada de urgência 1). Paga os preços com eles. Sem créditos, licita 0: o seu atraso deixa de contar e passa depois de quem ainda licita. Sem o orçamento, o preço não custava nada, e todas as tripulações teriam razão para declarar urgência 3.
+
+Exemplo, com a ambulância A (urgência 1) a chegar ao segundo 100 e B (urgência 3) ao 101, em eixos cruzados:
+
+| Ordem | Atraso de A | Atraso de B | Custo pesado |
+|---|---:|---:|---:|
+| A primeiro | 0 | 100 + 5 − 101 = 4 s | 3 × 4 = 12 |
+| B primeiro | 101 + 5 − 100 = 6 s | 0 | 1 × 6 = 6 |
+
+Passa B primeiro e paga 6 créditos, o atraso que impõe a A. Se B chegasse 5 s depois de A, a ordem de chegada não atrasava ninguém (100 + 5 − 105 = 0), e o leilão mantinha-a fossem quais fossem os lances. O leilão só inverte a ordem quando as chegadas estão muito próximas, que é quando a ordem importa.
+
+Porque é este leilão e não outro:
+
+- **Uma só ronda, sem mensagens a mais.** A ambulância pede cerca de 23 s antes de chegar, e o controlador precisa de 20 s para preparar o verde. Não há tempo para um leilão inglês ou holandês, com várias rondas. Os lances vão nos próprios pedidos, e o controlador decide logo que recebe o segundo.
+- **VCG em vez de "ganha o lance mais alto".** O objetivo é o menor atraso pesado pela urgência, e o VCG escolhe exatamente a ordem que o minimiza, dados os lances. Com um só corredor de cada lado, o preço é o de Vickrey: o perdedor tinha o lance que decide quanto custa ganhar.
+- **Contra o Contract Net.** O Contract Net é um leilão reverso (ganha o menor tempo de chegada) de primeiro preço, para atribuir uma tarefa a uma unidade. Este é um leilão direto (conta a maior urgência) de preços VCG, para ordenar o acesso a um recurso partilhado, o verde do cruzamento.
+
+Limites conhecidos:
+
+- **O modelo de atraso é simples.** Supõe que a segunda ambulância espera 5 s depois da primeira. Se a fase da primeira acabou de abrir, o verde mínimo pode fazê-la esperar mais. Nas corridas do cenário `emergencies`, 46 das 50 estimativas acertaram com 1 s de diferença, e nas outras 4 a espera real foi 3 a 6 s maior, por causa do verde mínimo.
+- **A verdade só é dominante em cada leilão isolado.** Com o orçamento da viagem, uma ambulância podia guardar créditos para um cruzamento mais à frente. Como as ambulâncias são da cidade, a urgência vem da triagem e os conflitos são raros, não nos parece um risco prático.
+- **O controlador confia no preço que a própria ambulância desconta.** Uma ambulância que não descontasse ficaria com créditos para sempre. Numa cidade a sério, a contabilidade dos créditos teria de ser auditada, por exemplo pela central que faz a triagem.
+
 ### Sugestões de rota
 
 Implementadas em `traffic/agents/advice.py` (o controlador, papel ACONSELHAMENTO_ROTAS) e `traffic/agents/vehicle.py` (o veículo ligado, papel VIAGEM_LIGADA).
@@ -405,12 +436,12 @@ O modelo de serviços do Gaia descreve, para cada agente, as funções que cumpr
 | Verificar incidente | Controlador (VERIFICAÇÃO_INCIDENTES) | `IncidentReport` dos sensores, veículos e linha telefónica | `IncidentConfirmed` aos vizinhos | 2 fontes com peso de 0,8, ou uma fonte persistente, numa janela de 300 s | a via sai da pressão e abre-se um concurso (R5) |
 | Contratar unidade | Controlador (GESTÃO_CONTRATOS) | incidente confirmado, `Proposal` e `ProposalDeclined` | `CallForProposals`, `ProposalAccepted`, `ProposalRejected` | incidente confirmado | uma unidade adjudicada de cada vez (R7); sem lances, nova chamada 30 s depois |
 | Fechar incidente | Controlador (VERIFICAÇÃO_INCIDENTES) | `TaskDone` ou `TaskFailed` | `IncidentCleared` aos vizinhos | contrato adjudicado | reputação das fontes sobe ou cai para metade |
-| Conceder corredor | Controlador (CONTROLO_SINAIS) | `CorridorRequest` | `CorridorGranted` ou `CorridorRefused`; depois `CorridorDone` ou `CorridorFailed` | pedido de uma das suas entradas, sem colidir com outro corredor no eixo cruzado | verde na fase do veículo à chegada; o corredor acaba no máximo 30 s depois da hora prevista |
+| Conceder corredor | Controlador (CONTROLO_SINAIS) | `CorridorRequest` | `CorridorGranted` ou `CorridorRefused`; depois `CorridorDone` (com o preço) ou `CorridorFailed` | pedido de uma das suas entradas; se colidir com outro corredor no eixo cruzado, leilão de prioridade para a ordem de passagem | verde na fase do veículo à chegada, ou logo a seguir ao corredor que passa antes; o corredor acaba no máximo 30 s depois da hora prevista |
 | Aconselhar rotas | Controlador (ACONSELHAMENTO_ROTAS) | `VehicleApproaching`, `NeighbourState`, `IncidentConfirmed` | `RouteAdvice` | alguma saída bloqueada ou com fila de 80% da capacidade | cada veículo recebe cada conjunto de saídas uma só vez |
 | Anunciar aproximação | Veículo ligado (VIAGEM_LIGADA) | entrada numa via que acaba num cruzamento | `VehicleApproaching` ao controlador desse cruzamento | — | o controlador guarda-o durante 180 s |
 | Relatar obstáculo | Veículo ligado (VIAGEM_LIGADA) | a fila em que está | `IncidentReport` com confiança 0,9 | na fila de uma via bloqueada há 10 s | um só relato por bloqueio |
 | Avaliar sugestão | Veículo ligado (VIAGEM_LIGADA) | `RouteAdvice` do controlador seguinte | nova rota, ou nenhuma | a rota que falta usa uma via a evitar e o condutor segue sugestões | desvio de, no máximo, mais 2 vias |
-| Pedir corredor | Veículo de emergência (TRÂNSITO_EMERGÊNCIA) | entrada numa via que acaba num cruzamento | `CorridorRequest` | — | sem resposta em 3 s repete, até 2 vezes; depois atravessa como sem corredor |
+| Pedir corredor | Veículo de emergência (TRÂNSITO_EMERGÊNCIA) | entrada numa via que acaba num cruzamento | `CorridorRequest` com a urgência como lance (0 sem créditos) | — | sem resposta em 3 s repete, até 2 vezes; depois atravessa como sem corredor; desconta dos créditos o preço que vem no `CorridorDone` |
 | Licitar | Unidade (RESPOSTA_INCIDENTE) | `CallForProposals` | `Proposal` com o tempo de chegada, ou `ProposalDeclined` | livre e sem outro lance pendente | um lance aceite compromete-a; caduca 10 s depois do prazo |
 | Resolver incidente | Unidade (RESPOSTA_INCIDENTE) | `ProposalAccepted`, o local | `TaskDone` ou `TaskFailed` (`nothing found`) | adjudicação recebida | via livre, ou alarme falso comunicado |
 
@@ -438,10 +469,10 @@ Implementados em `traffic/mas/messages.py`, seguindo as especificações em `FIP
 | `TaskFailed` | failure | fipa-contract-net | unidade → controlador | `incident_id`, `reason` |
 | `TaskCancel` | cancel | fipa-contract-net | controlador → unidade | `incident_id` |
 | `TaskCancelled` | inform (done) | fipa-contract-net | unidade → controlador | `incident_id` |
-| `CorridorRequest` | request | fipa-request | emergência → controlador | `vehicle`, `from_link`, `eta_s` |
+| `CorridorRequest` | request | fipa-request | emergência → controlador | `vehicle`, `from_link`, `eta_s`, `bid` |
 | `CorridorGranted` | agree | fipa-request | controlador → emergência | `vehicle`, `green_at` |
 | `CorridorRefused` | refuse | fipa-request | controlador → emergência | `vehicle`, `reason` |
-| `CorridorDone` | inform (done) | fipa-request | controlador → emergência | `vehicle` |
+| `CorridorDone` | inform (done) | fipa-request | controlador → emergência | `vehicle`, `price` |
 | `CorridorFailed` | failure | fipa-request | controlador → emergência | `vehicle`, `reason` |
 | `CorridorCancel` | cancel | fipa-request | emergência → controlador | `vehicle` |
 | `CorridorCancelled` | inform (done) | fipa-request | controlador → emergência | `vehicle` |
@@ -569,12 +600,15 @@ Na semente 1 do cenário `incident`, com o sistema completo, o diagrama é exata
 sequenceDiagram
   participant E as Veículo de emergência
   participant C as Controlador do cruzamento seguinte
-  E->>C: request (CorridorRequest: via de entrada, chegada prevista)
-  alt vem de uma entrada e não colide com outro corredor
+  E->>C: request (CorridorRequest: via de entrada, chegada prevista, lance)
+  alt vem de uma entrada
+    opt colide com um corredor concedido no eixo cruzado
+      Note over C: leilão VCG: escolhe a ordem com menor atraso pesado pelos lances
+    end
     C-->>E: agree (CorridorGranted: verde a partir de)
-    Note over C: 15 s antes não sai da fase, e 5 s antes muda para ela
+    Note over C: 15 s antes não sai da fase, e 5 s antes muda para ela (pela ordem decidida)
     alt o veículo atravessa
-      C-->>E: inform-done (CorridorDone)
+      C-->>E: inform-done (CorridorDone: preço)
     else não atravessa até 30 s depois da hora prevista
       C-->>E: failure (CorridorFailed)
     end
@@ -586,6 +620,7 @@ sequenceDiagram
 - Cada cruzamento é uma conversa. O veículo pede ao entrar na via, o que dá cerca de 23 s de antecedência.
 - Sem resposta em 3 s, o veículo repete até 2 vezes e depois atravessa como se não houvesse sistema. A um pedido repetido, o controlador dá a mesma resposta.
 - Depois de um `CorridorFailed`, se o veículo ainda estiver na via, pede outra vez, uma só vez, numa conversa nova.
+- O leilão de prioridade não acrescenta mensagens: o lance vai no pedido e o preço na conclusão. Na variante `system:fcfs`, o pedido que colide é recusado (`CorridorRefused`, `conflicting corridor`).
 - O controlador trata `CorridorCancel` e responde `CorridorCancelled`, mas nenhum veículo o envia, porque os veículos de emergência não mudam de rota.
 
 #### AnunciarAproximação e AconselharRota (`inform`)
@@ -648,6 +683,7 @@ Calculadas em `traffic/sim/metrics.py` a partir do registo de eventos, sem conta
 | Maior paragem sem chegadas | Deteta bloqueio permanente | Implementada |
 | Tempo e atraso do veículo de emergência, vermelhos atravessados | Prioridade | Implementada |
 | Corredores concedidos, recusados e falhados | Funcionamento do protocolo | Implementada |
+| Atraso das ambulâncias pesado pela urgência, atraso por nível de urgência, leilões de prioridade | O que o leilão de prioridade ganha | Implementada |
 | Tempo de deteção, falsos alarmes, tempo até resolver | Incidentes | Implementada |
 | Veículos que mudaram de rota, e vias acrescentadas por cada mudança | Uso das sugestões | Implementada |
 | Atraso por grupo (trânsito do evento e de fundo) e, no de fundo, de quem atravessa a zona do evento e de quem fica fora dela | Efeito do desvio de rotas nos corredores vizinhos | Implementada |
@@ -661,6 +697,7 @@ O enunciado exige pelo menos três cenários contrastantes.
 |---|---|---|---|---|
 | Hora de ponta direcional (`rush_hour`) | Adaptação dos sinais | 700 veículos/h por terminal de oeste para este durante 15 min, 150 nos outros sentidos | Plano fixo igual e afinado | Pronto |
 | Incidente com sensores ruidosos e ambulâncias (`incident`) | Verificação, Contract Net, prioridade | Via bloqueada, ruído e sensor avariado, seis ambulâncias a atravessar | Resposta convencional; sem verificação; sem corredor | Pronto |
+| Ambulâncias que se cruzam (`emergencies`) | Leilão de prioridade | Cinco pares de ambulâncias que chegam ao mesmo cruzamento por eixos cruzados, com 0 a 5 s de diferença e urgências diferentes, sobre o tráfego moderado do `incident`, sem incidentes | Regra de quem pede primeiro (`system:fcfs`); sem corredor; planos fixos; max-pressure com informação perfeita | Pronto |
 | Chegada a um evento (`event`) e o mesmo com perdas e um controlador avariado (`event_stress`) | Efeito do desvio nos corredores vizinhos e robustez | 90 veículos/h por terminal para `T_east_2` durante 15 min, sobre 150 veículos/h em todos os sentidos; 30% de veículos ligados; no `event_stress`, 5% de perdas e `I_2_3` avariado entre 700 e 1300 s | Adesão de 0%, 30% e 100% às sugestões; plano igual e plano afinado para o evento (NS 22 s, EW 32 s); max-pressure com informação perfeita | Pronto |
 | Incidente com perdas (`incident_loss`) | Os protocolos e os avisos de incidente com a rede a perder mensagens | O `incident` com 5% de mensagens perdidas | O mesmo sistema sem perdas | Pronto |
 
@@ -818,7 +855,34 @@ O que daqui se tira:
 - **O corredor tira todo o atraso às ambulâncias.** Em todas as sementes, cada ambulância pediu um corredor por cruzamento (38 pedidos), todos foram concedidos e concluídos, sem falhas, e nenhuma atravessou um vermelho. Sem corredor, perdem 41 a 45 s por viagem, à espera em vermelhos. O ganho depende da hipótese dos 15 s: se uma ambulância esperasse mais em cada vermelho, o corredor valeria mais.
 - **O controlo adaptativo, sozinho, quase não ajuda as ambulâncias.** Passar do plano afinado ao max-pressure tira 3 a 4 s por viagem. A prioridade tem de ser pedida: o max-pressure olha para as filas, e uma ambulância é um veículo entre muitos.
 - **O custo para os outros veículos não se distingue da variação entre sementes:** +2,4 ± 7,6 s no `incident` e +17,3 ± 29,9 s no `incident_stress`. As diferenças por semente vêm da deteção do incidente, não do corredor: os sinais mudam um pouco, o trânsito muda com eles, e isso decide se algum veículo ligado chega à via bloqueada. Para medir o custo do corredor sem esta interferência, falta um cenário com ambulâncias e sem incidentes.
-- **Os pedidos em conflito ficaram por testar em grande escala.** Com as ambulâncias a 300 s umas das outras, nunca duas pediram o mesmo cruzamento em eixos cruzados ao mesmo tempo. Esse caso só está coberto pelos testes automáticos.
+- **Os pedidos em conflito não aparecem neste cenário.** Com as ambulâncias a 300 s umas das outras, nunca duas pediram o mesmo cruzamento em eixos cruzados ao mesmo tempo. O cenário `emergencies` existe para isso (ver "Resultados do leilão de prioridade").
+
+### Resultados do leilão de prioridade
+
+Cenário `emergencies`: a grelha 5×5 e o tráfego moderado do `incident`, sem incidentes, e cinco pares de ambulâncias que chegam ao mesmo cruzamento por eixos cruzados. Por ordem: urgência 1 e 3 com 1 s de diferença, 1 e 3 com 2 s, 2 e 3 com 5 s, 2 e 2 com 1 s, e 3 e 1 com a mais urgente primeiro. Duas ambulâncias de urgência 3, duas de 2 e uma de 1 ficam para trás com a regra antiga; 50 cruzamentos no total. As três primeiras linhas são referências sem corredor. `system:fcfs` é o sistema com corredores e a regra antiga, que recusa o segundo pedido; `system` é o sistema com o leilão.
+
+Tabela `emergencies_auction`:
+
+Sementes 1 a 5. Diferença emparelhada: `weighted_emergency_delay_s`, semente a semente.
+
+| Configuração | Atraso médio da ambulância (s) | Atraso pesado pela urgência (s) | Urgência 3 (s) | Urgência 2 (s) | Urgência 1 (s) | Pior atraso da ambulância (s) | Corredores recusados | Leilões | Atraso dos outros (s) | Diferença emparelhada (IC 95%) | Em relação a |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Plano afinado | 32,4 | 33,0 | 35,5 | 28,7 | 32,0 | 45,0 | — | — | 97,0 ± 1,2 |  |  |
+| Max-pressure, informação perfeita | 29,9 | 29,9 | 28,4 | 34,0 | 27,9 | 54,8 | — | — | 54,1 ± 0,9 |  |  |
+| Sistema sem corredor (`system:nocorridor`) | 30,5 | 31,1 | 32,4 | 29,7 | 28,9 | 55,6 | — | — | 57,9 ± 0,9 |  |  |
+| Quem pede primeiro (`system:fcfs`) | 2,6 | 2,9 | 3,8 | 1,3 | 2,3 | 9,8 | 5,0 | 0,0 | 58,5 ± 1,0 |  |  |
+| Leilão de prioridade (`system`) | 2,0 | 1,3 | 0,4 | 1,0 | 5,2 | 7,2 | 0,0 | 5,0 | 58,1 ± 0,8 | −1,6 ± 1,4 | Quem pede primeiro (`system:fcfs`) |
+
+Outras diferenças emparelhadas do leilão em relação a quem pede primeiro, com intervalo de confiança de 95%: urgência 3, −3,4 ± 2,2 s; urgência 1, +2,9 ± 2,1 s; atraso médio das ambulâncias, −0,6 ± 1,3 s; atraso dos outros veículos, −0,4 ± 0,5 s.
+
+O que daqui se tira:
+
+- **O leilão faz o que promete, e pouco mais.** Baixa o atraso pesado pela urgência em 1,6 s por ambulância, em todas as sementes, e as ambulâncias de urgência 3 quase deixam de esperar (3,8 → 0,4 s). Paga-o a de urgência 1, que espera mais 2,9 s. O atraso médio, sem pesos, não muda de forma que se distinga, e os outros veículos também não.
+- **O leilão inverteu a ordem só quando compensava.** As estatísticas dos leilões vêm dos registos de eventos de uma repetição destas corridas com `traffic.experiments.run_agents`, que dá nomes diferentes aos agentes e, por isso, um ruído ligeiramente diferente. Nos 25 leilões (5 por semente), inverteu a ordem de chegada 10 vezes: nos dois pares em que a mais urgente chegava 1 a 2 s depois. No par com 5 s de diferença, no par com urgências iguais e no par em que a mais urgente chegava primeiro, manteve a ordem.
+- **Os preços são os previstos.** Quem passou primeiro pagou 4 a 8 créditos, o atraso que impôs. Com 60 créditos por viagem, nenhuma ambulância ficou sem eles.
+- **A regra antiga funcionava melhor do que parecia.** O recusado não tinha corredor, mas o max-pressure costumava mudar a fase logo a seguir, e com 5 s de diferença passava quase sem esperar. O ganho do leilão está nas chegadas quase simultâneas, e mede-se em segundos, não em dezenas de segundos: num cruzamento, a mudança de fase custa 3 s de limpeza. O leilão decide a quem cabe essa espera curta, não a elimina.
+- **O primeiro desenho, que excluía o perdedor, era pior do que nada.** Dava o cruzamento ao lance mais alto e retirava o corredor do outro. Numa sonda com uma semente, numa primeira versão do cenário com cerca de 5 s entre as ambulâncias de cada par, as de urgência 1 e 2 perdiam 7 a 13 s, e o atraso total das ambulâncias subia de 3 s, com a regra antiga, para 39 s. Ordenar, em vez de excluir, foi o que tornou o leilão útil.
+- **O modelo de atraso falha quando o verde mínimo pesa.** O controlador estima o atraso de cada ambulância em cada leilão (50 estimativas). Em 46, a espera real ficou a 1 s da estimada. Nas outras 4, foi 3 a 6 s maior, porque a fase da ambulância que passou primeiro tinha aberto há pouco e o verde mínimo atrasou a mudança. Com estimativas assim, o leilão pode escolher mal quando as duas ordens têm custos parecidos. Um modelo que soubesse há quanto tempo a fase está aberta acertaria nestes casos.
 
 ### Resultados das sugestões de rota
 

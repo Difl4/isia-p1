@@ -13,7 +13,8 @@ Policies:
   intersection and one sensor per link entering an intersection. The sensors
   report every ``period`` seconds, 1 if omitted. A controller without fresh
   readings follows the scenario's ``tuned`` plan.
-* ``system``, ``system:strict`` or ``system:noverify``: the whole system. On top
+* ``system``, ``system:strict``, ``system:noverify``, ``system:nocorridor`` or
+  ``system:fcfs``: the whole system. On top
   of the above, the sensors report stalls, connected vehicles report what they
   see, the controllers verify incidents and contract the units. Phone calls still come,
   as late as in the conventional response, but go to the local controller as one
@@ -21,7 +22,8 @@ Policies:
   controller ahead for a green corridor. ``strict`` confirms only with
   independent sources; ``noverify`` confirms an incident on its first report;
   ``nocorridor`` leaves the emergency vehicles without agents, so they cross as
-  they would without the system.
+  they would without the system; ``fcfs`` keeps the corridors but settles two
+  that collide by who asked first, instead of by the priority auction.
 * ``fixed:<plan>``: one agent per intersection follows a fixed plan of the
   scenario. Its results must match ``run_baseline`` exactly, which checks the
   lockstep execution.
@@ -310,7 +312,7 @@ def emergency_jid(prefix: str, name: str) -> str:
     return agent_jid(prefix, f"emerg_{name}")
 
 
-def corridor_config(scenario: Scenario) -> CorridorConfig:
+def corridor_config(scenario: Scenario, auction: bool = True) -> CorridorConfig:
     """Corridor windows that fit the signal limits of a scenario.
 
     The lead covers the clearance, and the hold before it covers a whole
@@ -319,11 +321,14 @@ def corridor_config(scenario: Scenario) -> CorridorConfig:
 
     Args:
         scenario: Scenario being run.
+        auction: Whether conflicting corridors go to a priority auction,
+            rather than to whoever asked first.
     """
     signals = scenario.signals
     return CorridorConfig(
         lead_s=signals.clearance_s + 2,
         hold_s=signals.min_green_s + signals.clearance_s + 2,
+        auction=auction,
     )
 
 
@@ -346,6 +351,8 @@ def emergency_agents(scenario: Scenario, sim: Simulation, prefix: str) -> list[S
             EmergencyView(sim.world, trip.name),
             sim.world.network,
             controller_for=lambda node: controller_jid(prefix, node),
+            urgency=trip.urgency,
+            credits=scenario.emergency.priority_credits,
         )
         agents.append(EmergencyVehicleAgent(jid, PASSWORD, sim, logic, trip.depart_s))
     return agents
@@ -386,9 +393,11 @@ def system_agents(
         prefix: Prefix of the JIDs of this run.
         variant: Empty for the system as designed; ``strict`` to confirm only
             with independent sources, without the persistence rule;
-            ``noverify`` to confirm an incident on the first report; or
-            ``nocorridor`` to leave the emergency vehicles without agents. The
-            variants measure what each part of the system buys.
+            ``noverify`` to confirm an incident on the first report;
+            ``nocorridor`` to leave the emergency vehicles without agents; or
+            ``fcfs`` to settle conflicting corridors by who asked first,
+            without the priority auction. The variants measure what each part
+            of the system buys.
 
     Returns:
         The agents, not yet started, and the connected fleet.
@@ -401,13 +410,14 @@ def system_agents(
         "strict": VerificationConfig(persistence=0),
         "noverify": VerificationConfig(min_sources=1, min_weight=0),
         "nocorridor": VerificationConfig(),
+        "fcfs": VerificationConfig(),
     }
     if variant not in variants:
         raise ValueError(f"Unknown variant of the system: {variant!r}")
     config = dataclasses.replace(
         ControllerConfig(),
         verification=variants[variant],
-        corridor=corridor_config(scenario),
+        corridor=corridor_config(scenario, auction=variant != "fcfs"),
     )
     network = sim.world.network
     fleet = ConnectedFleet(
