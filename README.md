@@ -67,11 +67,11 @@ Experimenta margens de mudança e vermelhos máximos para o max-pressure. Os val
 python -m traffic.experiments.run_agents scenarios/rush_hour.json --policy maxpressure
 ```
 
-Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Cada corrida da hora de ponta demora cerca de 20 s e escreve um registo de eventos de cerca de 90 MB, quase todo com as mensagens. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido. Por isso, não corras duas destas experiências ao mesmo tempo: a segunda usaria o servidor da primeira, que desaparece quando esta acaba.
+Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `results/`, no mesmo formato de `run_baseline`. Cada corrida da hora de ponta demora cerca de 20 s e escreve um registo de eventos de cerca de 90 MB, quase todo com as mensagens. Não precisa de `spade run`: se não houver servidor XMPP na porta 5222, arranca o embebido. Por isso, não corras duas destas experiências ao mesmo tempo na mesma porta: a segunda usaria o servidor da primeira, que desaparece quando esta acaba. Para as correr em paralelo, dá a cada uma a sua porta com `TRAFFIC_XMPP_PORT` (ver abaixo), ou deixa um `spade run` aberto noutro terminal, que todas partilham.
 
 Políticas:
 
-- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências. As variantes medem o que vale cada parte do sistema.
+- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Se dois corredores se cruzam, o controlador decide quem passa primeiro com um leilão de prioridade (VCG): cada ambulância licita a urgência da chamada e paga, em créditos da viagem, o atraso que impõe às outras. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências, e `system:fcfs` mantém os corredores mas resolve os conflitos por quem pediu primeiro, recusando o outro pedido, sem leilão. As variantes medem o que vale cada parte do sistema.
 - `maxpressure` ou `maxpressure:<período>`: só os sensores e os controladores max-pressure. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário. Os incidentes ficam para a resposta convencional.
 - `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
 
@@ -118,6 +118,15 @@ if __name__ == "__main__":
 ```
 
 O `spade.run` termina com código 0 mesmo quando `main` lança uma exceção, o que esconderia falhas nos scripts de cenários. Sem servidor XMPP, os agentes ficam à espera sem qualquer mensagem. O `run_checked` propaga a exceção, aceita um limite de tempo e escolhe o servidor: usa o que estiver à escuta na porta 5222 (por exemplo, `spade run` noutro terminal) e, se não houver nenhum, arranca o embebido.
+
+A porta vem da variável de ambiente `TRAFFIC_XMPP_PORT` (5222 por omissão), e a porta entre servidores é essa mais 47 (`TRAFFIC_XMPP_SERVER_PORT`, se for preciso outra). Serve para quando a 5222 já está ocupada, por exemplo por um Prosody instalado no sistema: os agentes ligam-se a `localhost:5222`, chegam ao servidor errado e falham com erros de TLS ou `DisconnectedException`. Nesse caso:
+
+```bash
+export TRAFFIC_XMPP_PORT=5232
+python -m traffic.mas.smoke
+```
+
+O servidor embebido do próprio SPADE só usa a 5222, por isso o `run_checked` arranca o pyjabber diretamente, na porta escolhida, e todos os agentes recebem `port=XMPP_CLIENT_PORT`. Ao arrancá-lo, corrige duas coisas do pyjabber que deixavam processos pendurados: calcula as senhas em threads em vez de num conjunto de processos, que ficavam órfãos com a porta aberta quando uma corrida era interrompida, e dá ao servidor no máximo 5 s para parar no fim, porque sem isso esperava para sempre que todos os clientes se desligassem. Para usar `spade run` com outra porta, arranca-o com `spade run --client_port <porta>` e exporta a mesma porta.
 
 ## Reproduzir as tabelas do documento de desenho
 
@@ -210,8 +219,8 @@ traffic/                 código do sistema
     unit.py              unidade de resposta (reboque), lado de quem licita
     vehicle.py           veículo ligado e a frota que os liga e desliga
     advice.py            sugestões de rota, lado do controlador
-    emergency.py         veículo de emergência: pede o corredor (FIPA-Request)
-    corridors.py         corredores verdes, lado do controlador
+    emergency.py         veículo de emergência: pede o corredor (FIPA-Request) e licita a urgência
+    corridors.py         corredores verdes e leilão de prioridade, lado do controlador
     fixed_controller.py  plano fixo dentro de um agente, para verificação
     hotline.py           chamadas telefónicas do público (ambiente, não sistema)
   experiments/           correr os cenários e avaliar
@@ -229,6 +238,7 @@ scenarios/               definição dos cenários de teste
   incident.json          bloqueio de uma via central, sensores com ruído e um avariado, seis ambulâncias
   incident_stress.json   o mesmo, com um só reboque e quatro sensores avariados
   incident_loss.json     o mesmo incidente, com 5% de mensagens perdidas
+  emergencies.json       cinco pares de ambulâncias que chegam juntas ao mesmo cruzamento, com urgências diferentes, para medir o leilão de prioridade
   event.json             pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
   event_stress.json      o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
 docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx)

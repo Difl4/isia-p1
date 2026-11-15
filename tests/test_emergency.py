@@ -141,6 +141,16 @@ def test_emergency_trips_are_checked():
         World(network, [], red_crossing_s=-1)
 
 
+def test_urgency_is_checked_and_reaches_the_trip():
+    with pytest.raises(ValueError):
+        EmergencyVehicle("a", "T_west_0", "T_east_0", 0, urgency=4)
+    with pytest.raises(ValueError):
+        EmergencyConfig(priority_credits=-1)
+    config = EmergencyConfig(vehicles=(EmergencyVehicle("a", "T_west_0", "T_east_0", 0, 3),))
+    [trip] = emergency_trips(single_intersection(), config)
+    assert trip.urgency == 3
+
+
 def test_emergency_routes_depend_only_on_the_name():
     network = RoadNetwork(GridConfig(rows=3, cols=3))
     config = EmergencyConfig(vehicles=(
@@ -170,16 +180,20 @@ def test_scenario_rejects_emergency_vehicles_it_cannot_route(tmp_path):
 # The controller's side: CorridorManager
 
 
-def request(eta_s: int, now: int = 0, link: str = WEST_IN, vehicle: str = "amb"):
-    return CorridorRequest(sim_time=now, vehicle=vehicle, from_link=link, eta_s=eta_s)
+def request(
+    eta_s: int, now: int = 0, link: str = WEST_IN, vehicle: str = "amb", bid: int = 0
+):
+    return CorridorRequest(
+        sim_time=now, vehicle=vehicle, from_link=link, eta_s=eta_s, bid=bid
+    )
 
 
-def manager(log: list | None = None) -> CorridorManager:
+def manager(log: list | None = None, auction: bool = True) -> CorridorManager:
     def record(kind: str, **fields) -> None:
         if log is not None:
             log.append(kind)
 
-    config = CorridorConfig(lead_s=5, hold_s=15, grace_s=30)
+    config = CorridorConfig(lead_s=5, hold_s=15, grace_s=30, auction=auction)
     return CorridorManager(single_intersection(), NODE, config, log=record)
 
 
@@ -206,16 +220,111 @@ def test_request_for_another_intersection_is_refused():
     assert isinstance(reply.payload, CorridorRefused)
 
 
-def test_crossing_corridors_that_overlap_are_refused_and_parallel_ones_granted():
-    corridors = manager()
-    corridors.handle(request(100), VEHICLE_JID, "c1", 0)
-    [crossing] = corridors.handle(request(110, link=NORTH_IN, vehicle="b"), "b@l", "c2", 0)
+def test_without_auction_crossing_corridors_that_overlap_are_refused():
+    corridors = manager(auction=False)
+    corridors.handle(request(100, bid=1), VEHICLE_JID, "c1", 0)
+    [crossing] = corridors.handle(
+        request(110, link=NORTH_IN, vehicle="b", bid=3), "b@l", "c2", 0
+    )
     assert isinstance(crossing.payload, CorridorRefused)
     assert crossing.payload.reason == "conflicting corridor"
     [same_axis] = corridors.handle(request(110, link="T_east_0>I_0_0", vehicle="c"), "c@l", "c3", 0)
     assert isinstance(same_axis.payload, CorridorGranted)
     [later] = corridors.handle(request(300, link=NORTH_IN, vehicle="d"), "d@l", "c4", 0)
     assert isinstance(later.payload, CorridorGranted)
+
+
+# The priority auction (lead_s = 5: the second group waits until 5 s after the first)
+
+
+def auction_log() -> tuple[list, CorridorManager]:
+    events = []
+
+    def record(kind: str, **fields) -> None:
+        events.append((kind, fields))
+
+    config = CorridorConfig(lead_s=5, hold_s=15, grace_s=30)
+    return events, CorridorManager(single_intersection(), NODE, config, log=record)
+
+
+def auctions(events: list) -> list[dict]:
+    return [fields for kind, fields in events if kind == "corridor_auction"]
+
+
+def test_arrivals_far_enough_apart_keep_their_order_whatever_the_bids():
+    events, corridors = auction_log()
+    corridors.handle(request(100, bid=1), VEHICLE_JID, "c1", 0)
+    [reply] = corridors.handle(request(105, link=NORTH_IN, vehicle="b", bid=3), "b@l", "c2", 0)
+    # Nobody is refused: b keeps a corridor and goes second, without delay.
+    assert isinstance(reply.payload, CorridorGranted)
+    assert corridors.open_corridors() == ("amb", "b")
+    [auction] = auctions(events)
+    assert auction["order"] == ["amb", "b"]
+    assert auction["delays"] == {"b": 0, "amb": 0}
+    assert auction["prices"] == {"b": 0, "amb": 0}
+    assert corridors.priority(95) == ("EW", True)
+
+
+def test_more_urgent_vehicle_arriving_together_goes_first_and_pays_the_delay_it_imposes():
+    events, corridors = auction_log()
+    corridors.handle(request(100, bid=1), VEHICLE_JID, "c1", 0)
+    [reply] = corridors.handle(request(101, link=NORTH_IN, vehicle="b", bid=3), "b@l", "c2", 0)
+    assert reply.payload.green_at == 101
+    [auction] = auctions(events)
+    # amb first: b waits 4 s, cost 3 * 4 = 12. b first: amb waits 6 s, cost 1 * 6 = 6.
+    assert auction["order"] == ["b", "amb"]
+    assert auction["delays"] == {"b": 0, "amb": 6}
+    assert auction["prices"] == {"b": 6, "amb": 0}
+    # The controller serves b first although amb is expected a second earlier.
+    assert corridors.priority(96) == ("NS", True)
+    [done] = corridors.observe([EmergencyCrossing(t=101, vehicle="b", link=NORTH_IN)], 102)
+    assert done.payload.price == 6
+    assert corridors.priority(102) == ("EW", True)
+    [done] = corridors.observe([EmergencyCrossing(t=107, vehicle="amb", link=WEST_IN)], 108)
+    assert done.payload.price == 0
+
+
+def test_a_tie_keeps_the_corridor_granted_first():
+    events, corridors = auction_log()
+    corridors.handle(request(100, bid=2), VEHICLE_JID, "c1", 0)
+    [reply] = corridors.handle(request(100, link=NORTH_IN, vehicle="b", bid=2), "b@l", "c2", 0)
+    [auction] = auctions(events)
+    # Either order delays one of them 5 s, at 2 a second: amb was granted first.
+    assert auction["order"] == ["amb", "b"]
+    assert reply.payload.green_at == 105
+    assert auction["prices"] == {"b": 0, "amb": 10}
+
+
+def test_the_order_of_arrival_wins_when_the_bids_are_equal():
+    events, corridors = auction_log()
+    corridors.handle(request(101, bid=2), VEHICLE_JID, "c1", 0)
+    corridors.handle(request(100, link=NORTH_IN, vehicle="b", bid=2), "b@l", "c2", 0)
+    [auction] = auctions(events)
+    # amb first delays b 6 s; b first delays amb only 4 s.
+    assert auction["order"] == ["b", "amb"]
+    assert auction["prices"] == {"b": 8, "amb": 0}
+
+
+def test_a_newcomer_must_be_worth_more_than_all_the_corridors_it_would_delay():
+    events, corridors = auction_log()
+    corridors.handle(request(100, bid=2), VEHICLE_JID, "c1", 0)
+    corridors.handle(request(101, link="T_east_0>I_0_0", vehicle="e", bid=2), "e@l", "c2", 0)
+    corridors.handle(request(101, link=NORTH_IN, vehicle="b", bid=3), "b@l", "c3", 0)
+    [auction] = auctions(events)
+    # Defenders first: b waits 5 s, 15. b first: amb waits 6 s and e 5 s, 22.
+    assert auction["order"] == ["amb", "e", "b"]
+    # Clarke: without amb, b would go first and delay e 5 s (10 instead of 15),
+    # so amb pays 5; without e, either order costs 12, so e pays 15 - 12 = 3.
+    assert auction["prices"] == {"b": 0, "amb": 5, "e": 3}
+
+
+def test_vehicle_without_credits_bids_nothing_and_waits():
+    events, corridors = auction_log()
+    corridors.handle(request(101, bid=0), VEHICLE_JID, "c1", 0)
+    corridors.handle(request(100, link=NORTH_IN, vehicle="b", bid=1), "b@l", "c2", 0)
+    [auction] = auctions(events)
+    assert auction["order"] == ["b", "amb"]
+    assert auction["prices"] == {"b": 0, "amb": 0}
 
 
 def test_repeated_request_gets_the_same_answer_once():
@@ -309,11 +418,11 @@ class FakeView:
         self.finished = False
 
 
-def vehicle(**config) -> tuple[EmergencyLogic, FakeView]:
+def vehicle(urgency: int = 1, credits: int = 0, **config) -> tuple[EmergencyLogic, FakeView]:
     view = FakeView()
     logic = EmergencyLogic(
         VEHICLE_JID, view, single_intersection(), lambda node: f"ctrl_{node}@l",
-        RequestConfig(**config),
+        RequestConfig(**config), urgency=urgency, credits=credits,
     )
     return logic, view
 
@@ -366,6 +475,18 @@ def test_failed_corridor_is_asked_again_once_while_still_needed():
     assert logic.handle(failure, again.to, again.thread, 100) == []
 
 
+def test_vehicle_bids_its_urgency_while_it_has_credits():
+    logic, view = vehicle(urgency=3, credits=10)
+    view.link, view.stop_line_at = WEST_IN, 25
+    [sent] = logic.drive(1)
+    assert sent.payload.bid == 3
+    done = CorridorDone(sim_time=26, vehicle="amb", price=12)
+    logic.handle(done, sent.to, sent.thread, 26)
+    logic.handle(done, sent.to, sent.thread, 27)  # a duplicate is not charged twice
+    assert logic.credits == 0
+    assert logic.bid() == 0
+
+
 def test_vehicle_rejects_messages_outside_its_protocol():
     logic, _ = vehicle()
     with pytest.raises(ValueError):
@@ -396,10 +517,11 @@ def test_emergency_metrics_from_known_events():
         {"t": 0, "type": "emergency_spawned", "vehicle": "c"},
         {"t": 1, "type": "corridor_granted"},
         {"t": 2, "type": "corridor_refused"},
+        {"t": 3, "type": "corridor_auction"},
         {"t": 60, "type": "emergency_finished", "vehicle": "a", "travel_s": 60,
-         "delay_s": 10, "red_wait_s": 10, "red_crossings": 1},
+         "delay_s": 10, "red_wait_s": 10, "red_crossings": 1, "urgency": 3},
         {"t": 90, "type": "emergency_finished", "vehicle": "b", "travel_s": 80,
-         "delay_s": 30, "red_wait_s": 30, "red_crossings": 2},
+         "delay_s": 30, "red_wait_s": 30, "red_crossings": 2, "urgency": 1},
         {"t": 100, "type": "snapshot", "queues": {}, "backlog": 0},
         {"t": 100, "type": "run_ended", "active": 0},
     ]
@@ -411,12 +533,15 @@ def test_emergency_metrics_from_known_events():
     assert metrics["mean_emergency_red_crossings"] == 1.5
     assert (metrics["corridors_granted"], metrics["corridors_refused"]) == (1, 1)
     assert metrics["corridors_failed"] == 0
+    assert metrics["corridor_auctions"] == 1
+    assert metrics["weighted_emergency_delay_s"] == (3 * 10 + 1 * 30) / 4
+    assert (metrics["mean_emergency_delay_u3_s"], metrics["mean_emergency_delay_u1_s"]) == (10, 30)
 
 
 # Whole runs
 
 
-def small_emergency_scenario(tmp_path: Path) -> Path:
+def small_emergency_scenario(tmp_path: Path, urgency: dict[str, int] | None = None) -> Path:
     data = json.loads((SCENARIOS / "incident.json").read_text(encoding="utf-8"))
     data["grid"].update(rows=3, cols=3)
     data["duration_s"] = 1200
@@ -429,6 +554,8 @@ def small_emergency_scenario(tmp_path: Path) -> Path:
         {"name": "b", "origin": "T_north_1", "destination": "T_south_1", "depart_s": 360},
         {"name": "c", "origin": "T_north_0", "destination": "T_south_2", "depart_s": 600},
     ]
+    for item in data["emergency_vehicles"]["vehicles"]:
+        item["urgency"] = (urgency or {}).get(item["name"], 1)
     path = tmp_path / "emergency_small.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
@@ -457,11 +584,43 @@ def test_corridors_spare_the_emergency_vehicles_the_red_lights(tmp_path):
     done = sum(1 for e in events if e["type"] == "corridor_done")
     assert done == granted
     crossed = [e for e in events if e["type"] == "emergency_crossed"]
-    # a and b cross I_1_1 within seconds of each other, on crossing axes, so one
-    # of them is refused there and may wait; every other crossing is on green.
-    assert metrics["corridors_refused"] == 1
+    # a and b cross I_1_1 within seconds of each other, on crossing axes, so a
+    # priority auction orders them there and one may wait; every other
+    # crossing is on green.
+    assert (metrics["corridors_refused"], metrics["corridor_auctions"]) == (0, 1)
     assert sum(e["on_red"] for e in crossed) <= 1
     assert metrics["mean_emergency_delay_s"] < without["mean_emergency_delay_s"]
     schemas = {e["schema"] for e in events if e["type"] == "message_sent"}
     assert "NotUnderstood" not in schemas
     assert {"CorridorRequest", "CorridorGranted", "CorridorDone"} <= schemas
+
+
+def crossed_on_red(events: list[dict], vehicle: str, node: str) -> bool:
+    [crossing] = [
+        e for e in events
+        if e["type"] == "emergency_crossed" and e["vehicle"] == vehicle and e["node"] == node
+    ]
+    return crossing["on_red"]
+
+
+def test_priority_auction_orders_the_crossing_and_nobody_is_refused(tmp_path):
+    # a and b meet at I_1_1 on crossing axes; b's call is more urgent.
+    scenario = small_emergency_scenario(tmp_path, urgency={"a": 1, "b": 3})
+    events, metrics = run_policy(tmp_path, scenario, "system")
+    _, fcfs = run_policy(tmp_path, scenario, "system:fcfs")
+
+    assert (metrics["corridor_auctions"], metrics["corridors_refused"]) == (1, 0)
+    [auction] = [e for e in events if e["type"] == "corridor_auction"]
+    assert auction["node"] == "I_1_1" and auction["bids"] == {"b": 3, "a": 1}
+    first = auction["order"][0]
+    assert not crossed_on_red(events, first, "I_1_1")
+    [done] = [
+        e for e in events
+        if e["type"] == "corridor_done" and e["vehicle"] == first and e["node"] == "I_1_1"
+    ]
+    assert done["price"] == auction["prices"][first]
+    assert metrics["corridors_failed"] == 0
+    assert metrics["corridors_granted"] == sum(1 for e in events if e["type"] == "corridor_done")
+
+    assert (fcfs["corridors_refused"], fcfs["corridor_auctions"]) == (1, 0)
+    assert metrics["weighted_emergency_delay_s"] <= fcfs["weighted_emergency_delay_s"]

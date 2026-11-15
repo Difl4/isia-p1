@@ -348,11 +348,26 @@ class TaskCancelled(Payload):
 
 
 # fipa-request: green corridor for emergency vehicles
+#
+# The request carries a sealed bid. The controller only opens it when two
+# corridors on crossing axes overlap, and then runs a VCG auction for the order
+# in which they cross (``traffic.agents.corridors``). The price is charged when
+# the corridor is used, in ``CorridorDone``.
 
 
 @dataclass(frozen=True, kw_only=True)
 class CorridorRequest(Payload):
-    """Asks the next controller to hold green until the vehicle has crossed."""
+    """Asks the next controller to hold green until the vehicle has crossed.
+
+    Attributes:
+        vehicle: Name of the emergency vehicle.
+        from_link: Link on which it approaches the intersection.
+        eta_s: Second at which it reaches the stop line.
+        bid: What one second of its delay is worth, used only if another
+            vehicle wants the intersection at the same time: the urgency of
+            the call, or 0 once its priority credits run out. Other vehicles
+            never see it.
+    """
 
     performative: ClassVar[str] = "request"
     protocol: ClassVar[str] = REQUEST
@@ -360,6 +375,12 @@ class CorridorRequest(Payload):
     vehicle: str
     from_link: str
     eta_s: int
+    bid: int = 0
+
+    def __post_init__(self) -> None:
+        """Reject a negative bid."""
+        if self.bid < 0:
+            raise ValueError("A bid cannot be negative")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -386,12 +407,20 @@ class CorridorRefused(Payload):
 
 @dataclass(frozen=True, kw_only=True)
 class CorridorDone(Payload):
-    """Reports that the vehicle has crossed the intersection (an ``inform-done``)."""
+    """Reports that the vehicle has crossed the intersection (an ``inform-done``).
+
+    Attributes:
+        vehicle: Name of the emergency vehicle.
+        price: Priority credits the vehicle pays for the corridor: the delay
+            it imposed on the vehicles it went before, weighted by their bids,
+            0 if nobody contested the intersection.
+    """
 
     performative: ClassVar[str] = "inform"
     protocol: ClassVar[str] = REQUEST
 
     vehicle: str
+    price: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)

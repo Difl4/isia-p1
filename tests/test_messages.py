@@ -52,9 +52,9 @@ CONVERSATION = "conversation-1"
 
 # Sequences of messages that the FIPA specifications allow.
 REQUEST_DONE = [
-    CorridorRequest(sim_time=1, vehicle="e1", from_link="a>b", eta_s=20),
+    CorridorRequest(sim_time=1, vehicle="e1", from_link="a>b", eta_s=20, bid=3),
     CorridorGranted(sim_time=2, vehicle="e1", green_at=21),
-    CorridorDone(sim_time=25, vehicle="e1"),
+    CorridorDone(sim_time=25, vehicle="e1", price=2),
 ]
 REQUEST_FAILED = [
     CorridorRequest(sim_time=1, vehicle="e1", from_link="a>b", eta_s=20),
@@ -330,3 +330,8 @@ def test_malformed_body_is_rejected(body):
     message.set_metadata("schema", "Proposal")
     with pytest.raises(ValueError, match="Invalid"):
         decode(message)
+
+
+def test_corridor_bid_cannot_be_negative():
+    with pytest.raises(ValueError):
+        CorridorRequest(sim_time=1, vehicle="e1", from_link="a>b", eta_s=20, bid=-1)

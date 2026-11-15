@@ -80,6 +80,24 @@ class Trip:
     group: str | None = None
 
 
+#: Highest triage level of an emergency call, such as a cardiac arrest. The
+#: lowest, 1, is a call with no immediate risk to life.
+MAX_URGENCY = 3
+
+
+def check_urgency(urgency: int) -> None:
+    """Reject a triage level outside 1..``MAX_URGENCY``.
+
+    Args:
+        urgency: The triage level.
+
+    Raises:
+        ValueError: If the level is out of range.
+    """
+    if not 1 <= urgency <= MAX_URGENCY:
+        raise ValueError(f"Urgency must be between 1 and {MAX_URGENCY}, got {urgency}")
+
+
 @dataclass(frozen=True)
 class EmergencyTrip:
     """A trip of an emergency vehicle, such as an ambulance on call.
@@ -88,16 +106,20 @@ class EmergencyTrip:
         name: Unique name, which the controllers recognise as it crosses.
         depart_s: Second at which it enters the network.
         route: Identifiers of the links it will traverse.
+        urgency: Triage level of the call, from 1 (least urgent) to
+            ``MAX_URGENCY``. Only the vehicle's agent uses it, to bid.
     """
 
     name: str
     depart_s: int
     route: tuple[str, ...]
+    urgency: int = 1
 
     def __post_init__(self) -> None:
         """Reject a trip with no route or a negative departure."""
         if not self.route or self.depart_s < 0:
             raise ValueError("An emergency trip needs a route and a departure time")
+        check_urgency(self.urgency)
 
 
 @dataclass(frozen=True)
@@ -109,12 +131,19 @@ class EmergencyVehicle:
         origin: Terminal where it enters.
         destination: Terminal where it leaves.
         depart_s: Second at which it enters.
+        urgency: Triage level of the call, from 1 to ``MAX_URGENCY``. It is
+            given by whoever triaged the call, not chosen by the crew.
     """
 
     name: str
     origin: str
     destination: str
     depart_s: int
+    urgency: int = 1
+
+    def __post_init__(self) -> None:
+        """Reject a triage level out of range."""
+        check_urgency(self.urgency)
 
 
 @dataclass(frozen=True)
@@ -126,16 +155,24 @@ class EmergencyConfig:
             crossing against it, with care. It stands for slowing down, making
             sure cross traffic has stopped, and going. Without a corridor every
             red costs up to this much.
+        priority_credits: Credits each vehicle gets for a trip, to pay for
+            the delay it imposes on others when a priority auction lets it
+            cross first. One credit is one second of delay of a call of
+            urgency 1. They make a high bid cost something, so that no crew
+            gains by claiming more urgency than the call has.
         vehicles: The emergency calls of the run.
     """
 
     red_crossing_s: int = 15
+    priority_credits: int = 60
     vehicles: tuple[EmergencyVehicle, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject a negative wait and repeated names."""
         if self.red_crossing_s < 0:
             raise ValueError("The wait before crossing a red light cannot be negative")
+        if self.priority_credits < 0:
+            raise ValueError("Priority credits cannot be negative")
         if len({vehicle.name for vehicle in self.vehicles}) < len(self.vehicles):
             raise ValueError("Emergency vehicles need unique names")
 
@@ -166,7 +203,9 @@ def emergency_trips(
         route = network.route(
             vehicle.origin, vehicle.destination, random.Random(vehicle.name)
         )
-        trips.append(EmergencyTrip(vehicle.name, vehicle.depart_s, route))
+        trips.append(
+            EmergencyTrip(vehicle.name, vehicle.depart_s, route, vehicle.urgency)
+        )
     return tuple(sorted(trips, key=lambda trip: trip.depart_s))
 
 

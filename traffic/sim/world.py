@@ -538,6 +538,7 @@ class World:
                 destination=self.network.links[trip.route[-1]].target,
                 depart_s=trip.depart_s,
                 free_flow_s=self.network.free_flow_time(trip.route),
+                urgency=trip.urgency,
             )
 
     def _move_emergencies(self) -> None:
@@ -589,6 +590,7 @@ class World:
             delay_s=travel_s - self.network.free_flow_time(trip.route),
             red_wait_s=emergency.red_wait_s,
             red_crossings=emergency.red_crossings,
+            urgency=trip.urgency,
         )
 
     def _put_on_link(self, vehicle: _Vehicle, link: Link) -> None:

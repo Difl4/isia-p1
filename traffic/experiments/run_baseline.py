@@ -45,8 +45,11 @@ REPORTED_METRICS = (
     "mean_emergency_delay_s",
     "max_emergency_delay_s",
     "mean_emergency_red_crossings",
+    "weighted_emergency_delay_s",
+    "mean_emergency_delay_u3_s",
     "corridors_granted",
     "corridors_failed",
+    "corridor_auctions",
     "rerouted_vehicles",
     "mean_detour_links",
 )

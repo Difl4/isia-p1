@@ -347,7 +347,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     for (const c of run.corridors) {
       const key = c.node + "|" + c.vehicle;
       if (c.kind === "granted") open[key] = { node: c.node, vehicle: c.vehicle, from: c.t, to: null };
-      else if (open[key]) { open[key].to = c.t; run.corridorSpans.push(open[key]); delete open[key]; }
+      else if (["done", "failed", "cancelled"].includes(c.kind) && open[key]) { open[key].to = c.t; run.corridorSpans.push(open[key]); delete open[key]; }
     }
     Object.values(open).forEach(s => { s.to = DURATION; run.corridorSpans.push(s); });
     run.failureSpans = [];
@@ -446,7 +446,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     });
     run.emergencies.forEach(e => {
       const sel = { kind: "agent", name: `emerg_${e.id}` };
-      add(e.depart, "emergency", `${e.id} parte de ${e.origin} para ${e.destination}`, sel);
+      add(e.depart, "emergency", `${e.id} (urgência ${e.urgency ?? 1}) parte de ${e.origin} para ${e.destination}`, sel);
       if (e.finish != null) add(e.finish, "emergency", `${e.id} chega, com ${num(e.delay)} s de atraso`, sel);
       e.crossings.filter(c => c[3]).forEach(c => add(c[0], "emergency", `${e.id} atravessa ${c[1]} no vermelho, depois de esperar ${c[2]} s`, sel));
     });
@@ -455,6 +455,11 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (c.kind === "granted") add(c.t, "corridor", `${c.node} concede corredor a ${c.vehicle}`, sel);
       else if (c.kind === "refused") add(c.t, "corridor", `${c.node} recusa corredor a ${c.vehicle}${c.reason ? ": " + c.reason : ""}`, sel);
       else if (c.kind === "failed") add(c.t, "corridor", `Corredor de ${c.vehicle} em ${c.node} falhou`, sel);
+      else if (c.kind === "auction") {
+        const bids = Object.entries(c.bids || {}).map(([v, b]) => `${v} ${b}`).join(", ");
+        const paid = Object.entries(c.prices || {}).filter(([, p]) => p > 0).map(([v, p]) => `${v} paga ${p}`).join(", ");
+        add(c.t, "corridor", `Leilão de prioridade em ${c.node} (lances: ${bids}): passa ${(c.order || []).join(", depois ")}${paid ? "; " + paid : ""}`, sel);
+      }
     });
     run.reroutes.forEach(([t, link, extra, id]) => add(t, "route", `Veículo ${id ?? ""} evita ${arrow(link)} (+${extra} vias)`, id != null ? { kind: "vehicle", id } : null));
     run.failures.forEach(([t, node, failed]) => add(t, "failure", failed ? `Controlador de ${node} avaria; o semáforo segue o plano afinado` : `Controlador de ${node} volta, sem memória`, { kind: "agent", name: `ctrl_${node.toLowerCase()}` }));
@@ -465,7 +470,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   // ---------- layout ----------
   const SCENARIO_TITLES = {
     incident: "Acidente numa via central", incident_stress: "Acidente com um só reboque e sensores avariados",
-    event: "Chegada a um evento", event_stress: "Evento com mensagens perdidas e um controlador avariado", rush_hour: "Hora de ponta",
+    event: "Chegada a um evento", event_stress: "Evento com mensagens perdidas e um controlador avariado", rush_hour: "Hora de ponta", emergencies: "Ambulâncias que se cruzam",
   };
   document.getElementById("title").textContent = SCENARIO_TITLES[S.name] || S.name;
   document.title = `${SCENARIO_TITLES[S.name] || S.name} · reprodução`;
@@ -1516,7 +1521,7 @@ const DATA = /*__REPLAY_DATA__*/null;
           if (e) {
             const crossed = e.crossings.filter(c => c[0] <= t);
             const corr = run.corridors.filter(c => c.vehicle === a.emergency && c.t <= t);
-            body = kv([["Percurso", `${e.origin} → ${e.destination}`], ["Partida", fmt(e.depart)],
+            body = kv([["Percurso", `${e.origin} → ${e.destination}`], ["Urgência", String(e.urgency ?? 1)], ["Partida", fmt(e.depart)],
               ["Estado", t < e.depart ? "ainda não partiu" : e.finish != null && t >= e.finish ? `chegou com ${num(e.delay)} s de atraso` : `a caminho, ${crossed.length} cruzamentos passados`],
               ["Esperas no vermelho", `${num(crossed.reduce((s, c) => s + c[2], 0))} s`],
               ["Corredores", `${corr.filter(c => c.kind === "granted").length} concedidos, ${corr.filter(c => c.kind === "refused").length} recusados, ${corr.filter(c => c.kind === "failed").length} falhados`]]);

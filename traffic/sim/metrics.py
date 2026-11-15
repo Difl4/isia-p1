@@ -84,10 +84,14 @@ def compute_metrics(
 
     Runs with emergency vehicles also get their mean travel time and delay, the
     worst delay, the mean time each waited at red lights, the red lights each
-    crossed against, and ``emergency_unfinished``. Emergency vehicles are not
-    counted among the other vehicles, and their metrics cover the whole run,
-    since each one matters. Runs where controllers grant corridors also get
-    ``corridors_granted``, ``corridors_refused`` and ``corridors_failed``.
+    crossed against, and ``emergency_unfinished``. They also get
+    ``weighted_emergency_delay_s``, the delays weighted by the urgency of each
+    call, and ``mean_emergency_delay_u<level>_s`` for each urgency level.
+    Emergency vehicles are not counted among the other vehicles, and their
+    metrics cover the whole run, since each one matters. Runs where
+    controllers grant corridors also get ``corridors_granted``,
+    ``corridors_refused``, ``corridors_failed`` and ``corridor_auctions``, the
+    priority auctions run between conflicting corridors.
 
     Runs where vehicles change route also get ``rerouted_vehicles``, the
     vehicles that changed route at least once, ``reroutes`` and
@@ -241,6 +245,16 @@ def compute_metrics(
             metrics["mean_emergency_red_crossings"] = statistics.mean(
                 e["red_crossings"] for e in emergencies
             )
+            # Weighting each delay by the urgency of the call is what the
+            # priority auction tries to minimise. Old logs have no urgency.
+            urgency = [e.get("urgency", 1) for e in emergencies]
+            metrics["weighted_emergency_delay_s"] = sum(
+                u * e["delay_s"] for u, e in zip(urgency, emergencies)
+            ) / sum(urgency)
+            for level in sorted(set(urgency)):
+                metrics[f"mean_emergency_delay_u{level}_s"] = statistics.mean(
+                    e["delay_s"] for u, e in zip(urgency, emergencies) if u == level
+                )
     if detours:
         metrics["rerouted_vehicles"] = len(rerouted)
         metrics["reroutes"] = len(detours)
@@ -248,6 +262,7 @@ def compute_metrics(
     if corridors:
         for outcome in ("granted", "refused", "failed"):
             metrics[f"corridors_{outcome}"] = corridors[outcome]
+        metrics["corridor_auctions"] = corridors["auction"]
     for side, values in sorted(delay_by_side.items()):
         metrics[f"mean_delay_from_{side}_s"] = statistics.mean(values)
     for label, values in sorted(delay_by_label.items()):
