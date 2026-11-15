@@ -396,7 +396,7 @@ Porque é este leilão e não outro:
 
 Limites conhecidos:
 
-- **O modelo de atraso é simples.** Supõe que a segunda ambulância espera 5 s depois da primeira. Se a fase da primeira acabou de abrir, o verde mínimo pode fazê-la esperar mais. Nas corridas do cenário `emergencies`, a estimativa acertou com 1 s de diferença em 22 dos 25 leilões, e nos outros 3 a espera real foi 4 a 6 s maior do que a prevista, por causa do verde mínimo.
+- **O modelo de atraso é simples.** Supõe que a segunda ambulância espera 5 s depois da primeira. Se a fase da primeira acabou de abrir, o verde mínimo pode fazê-la esperar mais. Nas corridas do cenário `emergencies`, 46 das 50 estimativas acertaram com 1 s de diferença, e nas outras 4 a espera real foi 3 a 6 s maior, por causa do verde mínimo.
 - **A verdade só é dominante em cada leilão isolado.** Com o orçamento da viagem, uma ambulância podia guardar créditos para um cruzamento mais à frente. Como as ambulâncias são da cidade, a urgência vem da triagem e os conflitos são raros, não nos parece um risco prático.
 - **O controlador confia no preço que a própria ambulância desconta.** Uma ambulância que não descontasse ficaria com créditos para sempre. Numa cidade a sério, a contabilidade dos créditos teria de ser auditada, por exemplo pela central que faz a triagem.
 
@@ -859,38 +859,30 @@ O que daqui se tira:
 
 ### Resultados do leilão de prioridade
 
-Cenário `emergencies`: a grelha 5×5 e o tráfego moderado do `incident`, sem incidentes, e cinco pares de ambulâncias que chegam ao mesmo cruzamento por eixos cruzados. Por ordem: urgência 1 e 3 com 1 s de diferença, 1 e 3 com 2 s, 2 e 3 com 5 s, 2 e 2 com 1 s, e 3 e 1 com a mais urgente primeiro. Duas ambulâncias de urgência 3, duas de 2 e uma de 1 ficam para trás com a regra antiga; 50 cruzamentos no total. Sementes 1 a 5. As três primeiras colunas são referências sem corredor. `system:fcfs` é o sistema com corredores e a regra antiga, que recusa o segundo pedido; `system` é o sistema com o leilão.
+Cenário `emergencies`: a grelha 5×5 e o tráfego moderado do `incident`, sem incidentes, e cinco pares de ambulâncias que chegam ao mesmo cruzamento por eixos cruzados. Por ordem: urgência 1 e 3 com 1 s de diferença, 1 e 3 com 2 s, 2 e 3 com 5 s, 2 e 2 com 1 s, e 3 e 1 com a mais urgente primeiro. Duas ambulâncias de urgência 3, duas de 2 e uma de 1 ficam para trás com a regra antiga; 50 cruzamentos no total. As três primeiras linhas são referências sem corredor. `system:fcfs` é o sistema com corredores e a regra antiga, que recusa o segundo pedido; `system` é o sistema com o leilão.
 
-| Métrica | Plano afinado | Max-pressure, inf. perfeita | `system:nocorridor` | `system:fcfs` | `system` |
-|---|---:|---:|---:|---:|---:|
-| Atraso médio das ambulâncias (s) | 32,4 | 29,9 ± 7,0 | 26,5 ± 2,9 | 2,5 ± 0,6 | 2,1 ± 0,6 |
-| Atraso pesado pela urgência (s) | 33,0 | 29,9 ± 7,5 | 26,8 ± 4,7 | 2,9 ± 0,9 | **1,1 ± 0,3** |
-| Atraso das de urgência 3 (s) | 35,5 | 28,4 ± 7,9 | 26,7 ± 9,2 | 3,6 ± 2,1 | **0,0** |
-| Atraso das de urgência 2 (s) | 28,7 | 34,0 ± 10,2 | 27,7 ± 7,1 | 2,3 ± 1,4 | 1,0 |
-| Atraso das de urgência 1 (s) | 32,0 | 27,9 ± 7,8 | 25,1 ± 3,8 | 1,2 ± 0,3 | 6,0 ± 2,1 |
-| Pior atraso de uma ambulância (s) | 45,0 | 54,8 ± 9,5 | 49,4 ± 2,8 | 10,8 ± 2,2 | 8,4 ± 3,4 |
-| Corredores concedidos / recusados | — | — | — | 45 / 5 | 50 / 0 |
-| Leilões | — | — | — | 0 | 5 |
-| Atraso médio dos outros veículos (s) | 97,0 ± 1,2 | 54,1 ± 0,9 | 56,3 ± 1,3 | 56,9 ± 1,3 | 56,7 ± 1,3 |
+Tabela `emergencies_auction`:
 
-Diferenças emparelhadas por semente, `system` menos `system:fcfs`, com intervalo de confiança de 95%:
+Sementes 1 a 5. Diferença emparelhada: `weighted_emergency_delay_s`, semente a semente.
 
-| Métrica | Diferença (s) |
-|---|---:|
-| Atraso pesado pela urgência | −1,8 ± 1,1 |
-| Atraso das de urgência 3 | −3,6 ± 2,6 |
-| Atraso das de urgência 1 | +4,8 ± 2,6 |
-| Atraso médio das ambulâncias | −0,4 ± 1,0 |
-| Atraso médio dos outros veículos | −0,2 ± 1,2 |
+| Configuração | Atraso médio da ambulância (s) | Atraso pesado pela urgência (s) | Urgência 3 (s) | Urgência 2 (s) | Urgência 1 (s) | Pior atraso da ambulância (s) | Corredores recusados | Leilões | Atraso dos outros (s) | Diferença emparelhada (IC 95%) | Em relação a |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Plano afinado | 32,4 | 33,0 | 35,5 | 28,7 | 32,0 | 45,0 | — | — | 97,0 ± 1,2 |  |  |
+| Max-pressure, informação perfeita | 29,9 | 29,9 | 28,4 | 34,0 | 27,9 | 54,8 | — | — | 54,1 ± 0,9 |  |  |
+| Sistema sem corredor (`system:nocorridor`) | 30,5 | 31,1 | 32,4 | 29,7 | 28,9 | 55,6 | — | — | 57,9 ± 0,9 |  |  |
+| Quem pede primeiro (`system:fcfs`) | 2,6 | 2,9 | 3,8 | 1,3 | 2,3 | 9,8 | 5,0 | 0,0 | 58,5 ± 1,0 |  |  |
+| Leilão de prioridade (`system`) | 2,0 | 1,3 | 0,4 | 1,0 | 5,2 | 7,2 | 0,0 | 5,0 | 58,1 ± 0,8 | −1,6 ± 1,4 | Quem pede primeiro (`system:fcfs`) |
+
+Outras diferenças emparelhadas do leilão em relação a quem pede primeiro, com intervalo de confiança de 95%: urgência 3, −3,4 ± 2,2 s; urgência 1, +2,9 ± 2,1 s; atraso médio das ambulâncias, −0,6 ± 1,3 s; atraso dos outros veículos, −0,4 ± 0,5 s.
 
 O que daqui se tira:
 
-- **O leilão faz o que promete, e pouco mais.** Baixa o atraso pesado pela urgência em 1,8 s por ambulância, em todas as sementes, e as ambulâncias de urgência 3 deixam de esperar. Paga-o a de urgência 1, que espera mais 4,8 s. O atraso médio, sem pesos, não muda de forma que se distinga, e os outros veículos também não.
-- **O leilão inverteu a ordem só quando compensava.** Nos 25 leilões (5 por semente), inverteu a ordem de chegada 10 vezes: nos dois pares em que a mais urgente chegava 1 a 2 s depois. No par com 5 s de diferença, manteve a ordem e ninguém esperou. No par com urgências iguais e no par em que a mais urgente chegava primeiro, também manteve.
-- **Os preços são os previstos.** Quem passou primeiro pagou entre 4 e 8 créditos, o atraso que impôs. Com 60 créditos por viagem, nenhuma ambulância ficou sem eles.
-- **A regra antiga funcionava melhor do que parecia.** O recusado não tinha corredor, mas o max-pressure costumava mudar a fase logo a seguir, e com 5 s de diferença passava sem esperar. O ganho do leilão está nas chegadas quase simultâneas, e mede-se em segundos, não em dezenas de segundos: num cruzamento, a mudança de fase custa 3 s de limpeza. Com urgências diferentes e chegadas próximas, o leilão tira à ambulância mais urgente uma espera de até 7 s.
+- **O leilão faz o que promete, e pouco mais.** Baixa o atraso pesado pela urgência em 1,6 s por ambulância, em todas as sementes, e as ambulâncias de urgência 3 quase deixam de esperar (3,8 → 0,4 s). Paga-o a de urgência 1, que espera mais 2,9 s. O atraso médio, sem pesos, não muda de forma que se distinga, e os outros veículos também não.
+- **O leilão inverteu a ordem só quando compensava.** As estatísticas dos leilões vêm dos registos de eventos de uma repetição destas corridas com `traffic.experiments.run_agents`, que dá nomes diferentes aos agentes e, por isso, um ruído ligeiramente diferente. Nos 25 leilões (5 por semente), inverteu a ordem de chegada 10 vezes: nos dois pares em que a mais urgente chegava 1 a 2 s depois. No par com 5 s de diferença, no par com urgências iguais e no par em que a mais urgente chegava primeiro, manteve a ordem.
+- **Os preços são os previstos.** Quem passou primeiro pagou 4 a 8 créditos, o atraso que impôs. Com 60 créditos por viagem, nenhuma ambulância ficou sem eles.
+- **A regra antiga funcionava melhor do que parecia.** O recusado não tinha corredor, mas o max-pressure costumava mudar a fase logo a seguir, e com 5 s de diferença passava quase sem esperar. O ganho do leilão está nas chegadas quase simultâneas, e mede-se em segundos, não em dezenas de segundos: num cruzamento, a mudança de fase custa 3 s de limpeza. O leilão decide a quem cabe essa espera curta, não a elimina.
 - **O primeiro desenho, que excluía o perdedor, era pior do que nada.** Dava o cruzamento ao lance mais alto e retirava o corredor do outro. Numa sonda com uma semente, numa primeira versão do cenário com cerca de 5 s entre as ambulâncias de cada par, as de urgência 1 e 2 perdiam 7 a 13 s, e o atraso total das ambulâncias subia de 3 s, com a regra antiga, para 39 s. Ordenar, em vez de excluir, foi o que tornou o leilão útil.
-- **O modelo de atraso falha quando o verde mínimo pesa.** Em 22 dos 25 leilões, a espera real ficou a 1 s da prevista. Em 3, foi 4 a 6 s maior, porque a fase da primeira ambulância tinha aberto há pouco e o verde mínimo atrasou a mudança. Dois desses erros estão no par com 2 s de diferença, onde o leilão pôs a de urgência 3 primeiro com um custo estimado de 7, contra 9 de manter a ordem. Com a espera real (11 e 13 s), a troca custou mais do que a estimativa de manter a ordem. Um modelo que soubesse há quanto tempo a fase está aberta acertaria nestes casos.
+- **O modelo de atraso falha quando o verde mínimo pesa.** O controlador estima o atraso de cada ambulância em cada leilão (50 estimativas). Em 46, a espera real ficou a 1 s da estimada. Nas outras 4, foi 3 a 6 s maior, porque a fase da ambulância que passou primeiro tinha aberto há pouco e o verde mínimo atrasou a mudança. Com estimativas assim, o leilão pode escolher mal quando as duas ordens têm custos parecidos. Um modelo que soubesse há quanto tempo a fase está aberta acertaria nestes casos.
 
 ### Resultados das sugestões de rota
 

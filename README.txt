@@ -51,7 +51,7 @@ deixa de fora o greenlet, e "import spade" falha com ImportError.
 3. VERIFICAR A INSTALAÇÃO (alguns segundos)
 -------------------------------------------
 
-    python -m traffic.smoke
+    python -m traffic.mas.smoke
 
 Dois agentes SPADE trocam uma mensagem FIPA-ACL. Termina com
 "Smoke test passed: the message arrived intact." se o Python, o SPADE e o
@@ -67,11 +67,11 @@ para os resultados serem comparáveis.
 a) Referências, sem agentes: dois planos fixos de semáforos e o max-pressure
    com informação perfeita, 5 sementes cada (20 a 50 segundos):
 
-    python -m traffic.run_baseline scenarios/incident.json
+    python -m traffic.experiments.run_baseline scenarios/incident.json
 
 b) O sistema multiagente completo, com uma semente (cerca de 2,5 minutos):
 
-    python -m traffic.run_agents scenarios/incident.json --policy system --seeds 1
+    python -m traffic.experiments.run_agents scenarios/incident.json --policy system --seeds 1
 
 Cada comando escreve no fim um resumo das métricas principais (atraso médio,
 filas, tempo de deteção do incidente, atraso das ambulâncias, mensagens).
@@ -101,13 +101,14 @@ Cenários (pasta scenarios/):
   incident.json          bloqueio de uma via central, sensores com ruído e
                          um avariado, seis ambulâncias
   incident_stress.json   o mesmo, com um só reboque e quatro sensores avariados
+  incident_loss.json     o mesmo incidente, com 5% de mensagens perdidas
   emergencies.json       cinco pares de ambulâncias que chegam juntas ao mesmo
                          cruzamento, com urgências diferentes
   event.json             pico de chegadas a um evento, sobre tráfego de fundo
   event_stress.json      o mesmo, com 5% de mensagens perdidas e um
                          controlador avariado durante 10 minutos
 
-Políticas de run_agents (--policy):
+Políticas de traffic.experiments.run_agents (--policy):
 
   system              o sistema completo: max-pressure nos sinais, verificação
                       de incidentes, Contract Net para os reboques, corredores
@@ -119,7 +120,7 @@ Políticas de run_agents (--policy):
   maxpressure         só sensores e controladores max-pressure
   fixed:tuned         o plano fixo dentro de agentes (verificação)
 
-Opções úteis de run_agents:
+Opções úteis de traffic.experiments.run_agents:
 
   --seeds N           número de corridas (5 por omissão)
   --compliance X      fração dos condutores que seguem as sugestões de rota
@@ -131,8 +132,8 @@ emergencies.
 
 Exemplo, o leilão de prioridade contra a regra de quem pede primeiro:
 
-    python -m traffic.run_agents scenarios/emergencies.json --policy system --seeds 1
-    python -m traffic.run_agents scenarios/emergencies.json --policy system:fcfs --seeds 1
+    python -m traffic.experiments.run_agents scenarios/emergencies.json --policy system --seeds 1
+    python -m traffic.experiments.run_agents scenarios/emergencies.json --policy system:fcfs --seeds 1
 
 
 7. SE A PORTA 5222 ESTIVER OCUPADA
@@ -175,15 +176,16 @@ docs/desenho.md, na secção "Avaliação".
 ------------
 
   traffic/            código do sistema
-    world.py          simulador de tráfego (o ambiente, não é um agente)
-    lockstep.py       relógio comum aos agentes e ao simulador
-    messages.py       esquemas das mensagens FIPA-ACL
+    sim/              o ambiente: rede, procura, simulador, cenários, métricas
+    policies/         referências sem agentes: plano fixo, max-pressure,
+                      resposta convencional aos incidentes
+    mas/              a base dos agentes: relógio comum, rede simulada,
+                      mensagens FIPA-ACL, vistas, arranque e verificação
     agents/           agentes SPADE: controlador, sensor, veículo ligado,
                       unidade de resposta, veículo de emergência
-    run_baseline.py   corre as referências
-    run_agents.py     corre um cenário com agentes
-    replay.py         escreve a página que reproduz uma corrida
-    smoke.py          verificação da instalação
+    experiments/      correr os cenários (run_baseline, run_agents) e
+                      refazer as tabelas do desenho (python -m traffic.experiments)
+    replay/           página que reproduz uma corrida (python -m traffic.replay)
   scenarios/          definição dos cenários
   docs/desenho.md     documentação do desenho e resultados
   requirements.txt    bibliotecas e versões
