@@ -1,10 +1,10 @@
 """Find the switch margin and maximum red that suit max-pressure best.
 
-Run with ``python -m traffic.tune_max_pressure scenarios/rush_hour.json``. The
-sweep uses max-pressure with perfect information and the same seeds as the tuning
-of the fixed plan, which the experiments do not use. The controller agents then
-use the chosen values as they are, so the two policies differ only in the
-information they get.
+Run with ``python -m traffic.experiments.tune_max_pressure scenarios/rush_hour.json``.
+The sweep uses max-pressure with perfect information and the same seeds as the
+tuning of the fixed plan, which the experiments do not use. The controller
+agents then use the chosen values as they are, so the two policies differ only
+in the information they get.
 """
 
 import argparse
@@ -12,11 +12,14 @@ import itertools
 import statistics
 from pathlib import Path
 
-from traffic.max_pressure import MaxPressureConfig, PerfectInformationMaxPressure
-from traffic.metrics import compute_metrics
-from traffic.run_baseline import simulate
-from traffic.scenario import Scenario, load_scenario
-from traffic.tune_fixed_plan import TUNING_SEEDS
+from traffic.experiments.run_baseline import simulate
+from traffic.experiments.tune_fixed_plan import TUNING_SEEDS
+from traffic.policies.max_pressure import (
+    MaxPressureConfig,
+    PerfectInformationMaxPressure,
+)
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.scenario import Scenario, load_scenario
 
 SWITCH_MARGINS = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0)
 MAX_REDS_S = (30, 45, 60, 90, 120)

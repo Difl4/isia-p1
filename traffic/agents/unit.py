@@ -4,7 +4,7 @@ It is the participant in the Contract Net. A free unit bids for a call it can
 serve, with its time of arrival as the price, and declines otherwise. Because an
 accepted bid commits it, a unit bids for one call at a time.
 
-Once awarded, it travels to the incident, as ``traffic.incidents`` models the
+Once awarded, it travels to the incident, as ``traffic.policies.incidents`` models the
 trip, and only there learns whether there is a blockage and how much work it
 needs. It reports ``TaskDone`` once the link is clear, or a ``TaskFailed`` with
 reason ``nothing found`` if the alarm was false. It then stays where the
@@ -15,9 +15,8 @@ from dataclasses import dataclass
 
 from traffic.agents.base import Outgoing
 from traffic.agents.contracts import NOTHING_FOUND
-from traffic.incidents import UnitConfig, travel_time_s
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import (
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import (
     CallForProposals,
     NotUnderstood,
     Payload,
@@ -32,8 +31,9 @@ from traffic.messages import (
     decode,
     not_understood,
 )
-from traffic.network import RoadNetwork
-from traffic.views import OnSiteAccess
+from traffic.mas.views import OnSiteAccess
+from traffic.policies.incidents import UnitConfig, travel_time_s
+from traffic.sim.network import RoadNetwork
 
 # Seconds after the bidding deadline that a bid stays binding. An award lost on
 # the way would otherwise keep the unit waiting for ever.

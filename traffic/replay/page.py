@@ -26,12 +26,12 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from traffic.incidents import travel_time_s
-from traffic.network import RoadNetwork
-from traffic.scenario import Scenario, load_scenario
+from traffic.policies.incidents import travel_time_s
+from traffic.sim.network import RoadNetwork
+from traffic.sim.scenario import Scenario, load_scenario
 
-SCENARIOS = Path(__file__).resolve().parent.parent / "scenarios"
-TEMPLATE = Path(__file__).resolve().parent / "replay_template.html"
+SCENARIOS = Path(__file__).resolve().parents[2] / "scenarios"
+TEMPLATE = Path(__file__).resolve().parent / "template.html"
 DATA_MARKER = "/*__REPLAY_DATA__*/null"
 
 #: Seconds per bucket of the message counts.
@@ -649,7 +649,9 @@ def render(replay: dict) -> str:
 
 def main() -> None:
     """Write the replay page of the runs given on the command line."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m traffic.replay", description=__doc__.splitlines()[0]
+    )
     parser.add_argument(
         "runs", nargs="+", type=Path, help="run folders (seed_<n>) or event logs; at most 2"
     )

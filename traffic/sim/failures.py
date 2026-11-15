@@ -17,8 +17,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
-from traffic.baseline import FixedPlan
-from traffic.world import World
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.world import World
 
 FALLBACK_PLAN = "tuned"
 

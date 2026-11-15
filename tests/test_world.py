@@ -4,10 +4,10 @@ import random
 
 import pytest
 
-from traffic.baseline import FixedPlan
-from traffic.demand import DemandWindow, Flow, Trip, generate_trips
-from traffic.network import GridConfig, RoadNetwork
-from traffic.world import SignalConfig, World
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.demand import DemandWindow, Flow, Trip, generate_trips
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import SignalConfig, World
 
 
 def single_intersection(**grid_options) -> RoadNetwork:

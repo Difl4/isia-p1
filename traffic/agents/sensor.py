@@ -22,8 +22,8 @@ import random
 from dataclasses import dataclass
 
 from traffic.agents.base import Outgoing
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import (
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import (
     IncidentReport,
     NotUnderstood,
     Payload,
@@ -36,7 +36,7 @@ from traffic.messages import (
     decode,
     not_understood,
 )
-from traffic.views import LinkSensing, Measurement
+from traffic.mas.views import LinkSensing, Measurement
 
 READING_TTL_PERIODS = 3
 STALL_CONFIDENCE = 0.6

@@ -1,11 +1,11 @@
 """Find the best split of green time for a fixed plan with the same cycle.
 
-Run with ``python -m traffic.tune_fixed_plan scenarios/rush_hour.json``. The tuned
-plan is the strongest reference available: it stands for a traffic engineer who
-knows the demand in advance. The sweep uses seeds that the experiments do not, so
-the plan is not fitted to the runs it is later evaluated on. It also leaves out
-the scenario's incidents: an engineer tunes a plan for a normal day, not for an
-accident nobody can predict.
+Run with ``python -m traffic.experiments.tune_fixed_plan scenarios/rush_hour.json``.
+The tuned plan is the strongest reference available: it stands for a traffic
+engineer who knows the demand in advance. The sweep uses seeds that the
+experiments do not, so the plan is not fitted to the runs it is later evaluated
+on. It also leaves out the scenario's incidents: an engineer tunes a plan for a
+normal day, not for an accident nobody can predict.
 """
 
 import argparse
@@ -13,10 +13,10 @@ import dataclasses
 import statistics
 from pathlib import Path
 
-from traffic.baseline import FixedPlan
-from traffic.metrics import compute_metrics
-from traffic.run_baseline import simulate
-from traffic.scenario import Scenario, load_scenario
+from traffic.experiments.run_baseline import simulate
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.sim.metrics import compute_metrics
+from traffic.sim.scenario import Scenario, load_scenario
 
 TUNING_SEEDS = tuple(range(101, 111))
 

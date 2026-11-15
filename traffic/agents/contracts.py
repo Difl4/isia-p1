@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from traffic.agents.base import ConversationIds, Outgoing
-from traffic.messages import (
+from traffic.mas.messages import (
     CallForProposals,
     Payload,
     Proposal,

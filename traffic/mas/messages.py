@@ -15,7 +15,7 @@ The three interaction protocols follow the FIPA specifications:
   protocol message without one. The system's agents draw it from
   ``traffic.agents.base.ConversationIds``, which gives the same identifiers in
   every run with the same seed; :func:`new_conversation_id` is random and only
-  suits one-off scripts such as ``traffic.smoke``. A Contract Net uses
+  suits one-off scripts such as ``traffic.mas.smoke``. A Contract Net uses
   the same identifier for all participants and tells replies apart by sender.
 * ``reply-by`` is the FIPA deadline parameter, expressed here in simulated
   seconds rather than as a calendar date, because agents run on simulated time.

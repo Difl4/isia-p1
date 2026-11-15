@@ -22,8 +22,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from traffic.agents.base import ConversationIds, Outgoing
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import (
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import (
     CorridorCancelled,
     CorridorDone,
     CorridorFailed,
@@ -35,8 +35,8 @@ from traffic.messages import (
     decode,
     not_understood,
 )
-from traffic.network import RoadNetwork
-from traffic.views import EmergencyView
+from traffic.mas.views import EmergencyView
+from traffic.sim.network import RoadNetwork
 
 ControllerFor = Callable[[str], str]
 

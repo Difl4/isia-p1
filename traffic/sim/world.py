@@ -13,8 +13,8 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from traffic.demand import EmergencyTrip, Trip
-from traffic.network import Axis, Link, RoadNetwork
+from traffic.sim.demand import EmergencyTrip, Trip
+from traffic.sim.network import Axis, Link, RoadNetwork
 
 EventSink = Callable[[dict], None]
 

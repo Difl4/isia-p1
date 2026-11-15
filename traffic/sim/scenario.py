@@ -4,8 +4,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from traffic.baseline import FixedPlan
-from traffic.demand import (
+from traffic.mas.netsim import NetworkConfig
+from traffic.mas.views import ConnectedVehicles, FaultySensor, SensorConfig
+from traffic.policies.fixed_plan import FixedPlan
+from traffic.policies.incidents import ConventionalResponse, UnitConfig
+from traffic.sim.demand import (
     DemandWindow,
     EmergencyConfig,
     EmergencyVehicle,
@@ -13,12 +16,9 @@ from traffic.demand import (
     emergency_trips,
     flow_destinations,
 )
-from traffic.failures import FALLBACK_PLAN, ControllerFailure
-from traffic.incidents import ConventionalResponse, UnitConfig
-from traffic.netsim import NetworkConfig
-from traffic.network import GridConfig, RoadNetwork
-from traffic.views import ConnectedVehicles, FaultySensor, SensorConfig
-from traffic.world import Incident, SignalConfig
+from traffic.sim.failures import FALLBACK_PLAN, ControllerFailure
+from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.world import Incident, SignalConfig
 
 
 @dataclass(frozen=True)

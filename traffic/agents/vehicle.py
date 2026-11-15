@@ -23,8 +23,8 @@ import random
 from collections.abc import Callable
 
 from traffic.agents.base import Outgoing
-from traffic.lockstep import SimAgent, Simulation, SteppedBehaviour
-from traffic.messages import (
+from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
+from traffic.mas.messages import (
     IncidentReport,
     Payload,
     RouteAdvice,
@@ -32,8 +32,8 @@ from traffic.messages import (
     decode,
     not_understood,
 )
-from traffic.network import RoadNetwork
-from traffic.views import ConnectedVehicles, VehicleView
+from traffic.mas.views import ConnectedVehicles, VehicleView
+from traffic.sim.network import RoadNetwork
 
 SIGHTING_CONFIDENCE = 0.9
 REPORT_TTL_S = 120

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from traffic.network import RoadNetwork
-from traffic.replay import (
+from traffic.experiments.run_baseline import run_fixed_plan
+from traffic.replay.page import (
     DATA_MARKER,
     DELIVERED,
     UNREACHABLE,
@@ -16,10 +16,11 @@ from traffic.replay import (
     policy_label,
     render,
 )
-from traffic.run_baseline import run_fixed_plan
-from traffic.scenario import load_scenario
+from traffic.sim.network import RoadNetwork
+from traffic.sim.scenario import load_scenario
 
-SCENARIOS = Path(__file__).resolve().parent.parent / "scenarios"
+from support import SCENARIOS
+
 INCIDENT = load_scenario(SCENARIOS / "incident.json")
 
 

@@ -3,8 +3,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from traffic.network import Axis
-from traffic.world import SignalView, World
+from traffic.sim.network import Axis
+from traffic.sim.world import SignalView, World
 
 
 @dataclass(frozen=True)

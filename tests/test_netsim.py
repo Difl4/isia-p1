@@ -6,8 +6,8 @@ import random
 
 import pytest
 
-from traffic.messages import IncidentReport, NeighbourState, encode
-from traffic.netsim import NetworkConfig, SimulatedNetwork
+from traffic.mas.messages import IncidentReport, NeighbourState, encode
+from traffic.mas.netsim import NetworkConfig, SimulatedNetwork
 
 
 class FakeBehaviour:

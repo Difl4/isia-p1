@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from traffic.metrics import compute_metrics, read_events, summarise
-from traffic.run_baseline import run_fixed_plan
-from traffic.scenario import load_scenario
-from traffic.tune_fixed_plan import sweep_green_split
+from traffic.experiments.run_baseline import run_fixed_plan
+from traffic.experiments.tune_fixed_plan import sweep_green_split
+from traffic.sim.metrics import compute_metrics, read_events, summarise
+from traffic.sim.scenario import load_scenario
 
-RUSH_HOUR = Path(__file__).resolve().parent.parent / "scenarios" / "rush_hour.json"
+from support import RUSH_HOUR
+
 
 
 def write_scenario(tmp_path: Path, **changes) -> Path:
