@@ -4,8 +4,10 @@ Each schema is a frozen dataclass that fixes its performative and protocol. The
 body travels as JSON. Metadata carries the performative, ontology, language and
 schema name, so behaviours can select messages with a template.
 
-The three interaction protocols follow the FIPA specifications:
+The four interaction protocols follow the FIPA specifications:
 
+* ``fipa-query`` carries a ``query-ref`` answered by an ``inform`` or a
+  ``refuse``. The participant answers at once, so it needs no ``agree``.
 * ``fipa-request``, ``fipa-subscribe`` and ``fipa-contract-net`` include the
   outcomes that each participant owes after agreeing or being accepted, and the
   cancel meta-protocol, in which the initiator sends ``cancel`` and the
@@ -40,6 +42,7 @@ LANGUAGE = "json"
 SUBSCRIBE = "fipa-subscribe"
 REQUEST = "fipa-request"
 CONTRACT_NET = "fipa-contract-net"
+QUERY = "fipa-query"
 
 _SCHEMAS: dict[str, type["Payload"]] = {}
 
@@ -482,6 +485,190 @@ class RouteAdvice(Payload):
     performative: ClassVar[str] = "inform"
 
     avoid_links: tuple[str, ...]
+    reason: str
+
+
+# City-level supervision of incidents (traffic.agents.incident_manager)
+#
+# The controllers, and the emergency vehicles, keep the city's incident manager
+# informed with single ``inform`` acts. The manager asks a controller for
+# observations with FIPA-Query and for interventions on its contracts with
+# FIPA-Request. The controller does the action at once, so it answers with
+# ``inform`` or ``refuse`` and no ``agree``, which FIPA allows.
+
+
+@dataclass(frozen=True, kw_only=True)
+class IncidentStatus(Payload):
+    """Tells the incident manager how an incident a controller confirmed stands.
+
+    The controller sends one whenever the stage, or the unit, changes.
+
+    Attributes:
+        incident_id: The incident.
+        link: Its link.
+        node: Intersection at the end of the link, whose controller manages it.
+        stage: ``bidding`` while the units bid, ``awarded`` once one is on its
+            way or at work, ``waiting`` while no unit bid and the controller
+            waits to call again, ``resolved`` once it is over.
+        sources: Sources whose reports confirmed it.
+        persistent: True if one source confirmed it by repeating its report.
+        unit: Name of the unit awarded, if any.
+        arrive_at: Second at which the awarded unit should reach the incident.
+        real: Once resolved, whether the unit found a blockage.
+    """
+
+    performative: ClassVar[str] = "inform"
+
+    incident_id: str
+    link: str
+    node: str
+    stage: str
+    sources: tuple[str, ...]
+    persistent: bool = False
+    unit: str | None = None
+    arrive_at: int | None = None
+    real: bool | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CongestionAlert(Payload):
+    """Tells the incident manager which exits of an intersection are nearly full.
+
+    Sent when the set changes; an empty set means the congestion is over.
+
+    Attributes:
+        node: The intersection.
+        links: Its exits that are nearly full.
+    """
+
+    performative: ClassVar[str] = "inform"
+
+    node: str
+    links: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmergencyRoute(Payload):
+    """Tells the incident manager where an emergency vehicle is still going.
+
+    Sent on entering each link; an empty route means the trip is over.
+
+    Attributes:
+        vehicle: Name of the vehicle.
+        links: The links still ahead, the current one first.
+        urgency: Triage level of the call.
+    """
+
+    performative: ClassVar[str] = "inform"
+
+    vehicle: str
+    links: tuple[str, ...]
+    urgency: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObservationRequest(Payload):
+    """Asks a controller what its sensor now measures on a link with an incident."""
+
+    performative: ClassVar[str] = "query-ref"
+    protocol: ClassVar[str] = QUERY
+
+    incident_id: str
+    link: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObservationReport(Payload):
+    """What the controller's sensor measures on the link (``inform``).
+
+    Attributes:
+        incident_id: The incident.
+        link: Its link.
+        queue: Queue at the stop line now, smoothed like the readings it weighs.
+        min_queue: Smallest smoothed queue over the last seconds. A blockage at
+            the end of the link keeps vehicles at the stop line, so it never
+            falls to zero.
+        occupancy: Vehicles on the link now.
+        capacity: Vehicles the link holds.
+    """
+
+    performative: ClassVar[str] = "inform"
+    protocol: ClassVar[str] = QUERY
+
+    incident_id: str
+    link: str
+    queue: float
+    min_queue: float
+    occupancy: int
+    capacity: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObservationRefused(Payload):
+    """The controller cannot observe the link, for example without readings."""
+
+    performative: ClassVar[str] = "refuse"
+    protocol: ClassVar[str] = QUERY
+
+    incident_id: str
+    reason: str
+
+
+RELEASE = "release"
+CALL_NOW = "call_now"
+DISMISS = "dismiss"
+
+
+@dataclass(frozen=True, kw_only=True)
+class InterventionRequest(Payload):
+    """Asks the controller of an incident to act on its Contract Net.
+
+    Attributes:
+        incident_id: The incident.
+        action: ``release`` to withdraw the unit on its way, and not call again
+            for ``hold_s`` seconds; ``call_now`` to call the units at once
+            instead of waiting for the next round; ``dismiss`` to close the
+            incident as a false alarm, which the controller does only if its
+            own readings agree.
+        hold_s: Seconds the controller waits before calling again after a
+            release.
+        reason: Why the manager asks, for the log.
+    """
+
+    performative: ClassVar[str] = "request"
+    protocol: ClassVar[str] = REQUEST
+
+    incident_id: str
+    action: str
+    hold_s: int = 0
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        """Reject an unknown action."""
+        if self.action not in (RELEASE, CALL_NOW, DISMISS):
+            raise ValueError(f"Unknown intervention {self.action!r}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class InterventionDone(Payload):
+    """Reports that the controller did what was asked (an ``inform-done``)."""
+
+    performative: ClassVar[str] = "inform"
+    protocol: ClassVar[str] = REQUEST
+
+    incident_id: str
+    action: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class InterventionRefused(Payload):
+    """Declines the intervention, for example because the unit is already there."""
+
+    performative: ClassVar[str] = "refuse"
+    protocol: ClassVar[str] = REQUEST
+
+    incident_id: str
+    action: str
     reason: str
 
 

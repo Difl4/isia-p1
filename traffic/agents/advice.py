@@ -86,6 +86,11 @@ class RouteAdvisor:
         """Exits the advisor currently advises against."""
         return self._avoid
 
+    @property
+    def congested(self) -> frozenset[str]:
+        """Exits that are nearly full, blocked or not."""
+        return frozenset(self._congested)
+
     def approach(self, sender: str, link: str, now: int) -> list[Outgoing]:
         """Put a vehicle that is coming on the list, and advise it if needed.
 

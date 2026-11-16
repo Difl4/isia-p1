@@ -312,6 +312,16 @@ class World:
             return None
         return emergency.trip.route[emergency.position]
 
+    def emergency_route_ahead(self, name: str) -> tuple[str, ...]:
+        """Return the links an emergency vehicle has still to drive, its own first.
+
+        Empty outside the network.
+        """
+        emergency = self._emergencies.get(name)
+        if emergency is None:
+            return ()
+        return emergency.trip.route[emergency.position:]
+
     def emergency_stop_line_at(self, name: str) -> int | None:
         """Return the second an emergency vehicle reaches, or reached, its stop line.
 

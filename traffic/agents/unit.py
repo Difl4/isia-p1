@@ -9,6 +9,9 @@ trip, and only there learns whether there is a blockage and how much work it
 needs. It reports ``TaskDone`` once the link is clear, or a ``TaskFailed`` with
 reason ``nothing found`` if the alarm was false. It then stays where the
 incident was, which is where its next trip starts.
+
+A unit told to cancel on its way stops at the last intersection it passed, and
+its next trip starts there.
 """
 
 from dataclasses import dataclass
@@ -56,6 +59,8 @@ class _Task:
     thread: str
     manager: str
     arrive_at: int
+    origin: str
+    depart_at: int
     done_at: int | None = None
 
 
@@ -118,6 +123,8 @@ class UnitLogic:
             return []
         if isinstance(payload, TaskCancel):
             if self.task is not None and self.task.thread == thread:
+                if self.task.done_at is None:
+                    self.position = self._reached(self.task, now)
                 self.task = None
                 cancelled = TaskCancelled(sim_time=now, incident_id=payload.incident_id)
                 return [Outgoing(sender, cancelled, thread)]
@@ -153,8 +160,36 @@ class UnitLogic:
             failed = TaskFailed(sim_time=now, incident_id=award.incident_id, reason="no such bid")
             return [Outgoing(sender, failed, thread)]
         self._bid = None
-        self.task = _Task(bid.incident_id, bid.link, thread, sender, arrive_at=now + bid.eta_s)
+        self.task = _Task(
+            bid.incident_id, bid.link, thread, sender, arrive_at=now + bid.eta_s,
+            origin=self.position, depart_at=now,
+        )
         return []
+
+    def _reached(self, task: _Task, now: int) -> str:
+        """Last intersection passed on the way to a task, at second ``now``.
+
+        The unit drives along a shortest route at free-flow speed, choosing the
+        first link in name order where there is a choice, so the answer is the
+        same in every run.
+        """
+        network = self._network
+        target = network.links[task.link].source
+        node = task.origin
+        elapsed = now - task.depart_at
+        while node != target:
+            options = sorted(
+                (link for link in network.out_links[node]
+                 if not network.is_terminal(link.target)
+                 and network.hops(link.target, target) == network.hops(node, target) - 1),
+                key=lambda link: link.id,
+            )
+            step = options[0]
+            if elapsed < step.free_flow_s:
+                break
+            elapsed -= step.free_flow_s
+            node = step.target
+        return node
 
     def work(self, now: int) -> list[Outgoing]:
         """Travel, work and report, as time passes.

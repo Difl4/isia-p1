@@ -93,6 +93,14 @@ def compute_metrics(
     ``corridors_refused``, ``corridors_failed`` and ``corridor_auctions``, the
     priority auctions run between conflicting corridors.
 
+    Runs with the city's incident manager also get ``manager_observations``,
+    the questions it asked the controllers, ``manager_dismissals``, the
+    incidents closed on its request because their link flowed again, ``manager_reallocations``, the units it
+    decided to send first to another incident, and ``interventions_done`` and
+    ``interventions_refused``, what the controllers did with its requests. Runs
+    where units respond also get ``false_alarm_trips``, the trips that found
+    nothing.
+
     Runs where vehicles change route also get ``rerouted_vehicles``, the
     vehicles that changed route at least once, ``reroutes`` and
     ``mean_detour_links``, the links each change added to the route.
@@ -143,6 +151,8 @@ def compute_metrics(
     corridors: dict[str, int] = defaultdict(int)
     rerouted: set[int] = set()
     detours: list[int] = []
+    manager: dict[str, int] = defaultdict(int)
+    unit_reports: dict[str, int] = defaultdict(int)
 
     for event in events:
         kind = event["type"]
@@ -162,12 +172,25 @@ def compute_metrics(
             incident_durations.append(event["t"] - incident_started.pop(event["link"]))
             if awaiting_detection.pop(event["link"], None) is not None:
                 undetected += 1
+        elif kind == "incident_resolved" and event.get("dismissed"):
+            manager["dismissed"] += 1
         elif kind == "incident_confirmed":
             confirmations += 1
             if event["link"] not in incident_started:
                 false_alarms += 1
             elif event["link"] in awaiting_detection:
                 detections.append(event["t"] - awaiting_detection.pop(event["link"]))
+        elif kind == "manager_request":
+            manager["requests"] += 1
+            if event["action"] == "observe":
+                manager["observations"] += 1
+        elif kind == "manager_reasoning":
+            if event["step"] == "adopt" and event["what"] == "reallocate":
+                manager["reallocate"] += 1
+        elif kind == "intervention":
+            manager["done" if event["done"] else "refused"] += 1
+        elif kind == "unit_reported":
+            unit_reports[event["schema"]] += 1
         elif kind == "message_sent":
             messages_sent += 1
             messages_lost += bool(event.get("lost"))
@@ -255,6 +278,14 @@ def compute_metrics(
                 metrics[f"mean_emergency_delay_u{level}_s"] = statistics.mean(
                     e["delay_s"] for u, e in zip(urgency, emergencies) if u == level
                 )
+    if unit_reports:
+        metrics["false_alarm_trips"] = unit_reports["TaskFailed"]
+    if manager:
+        metrics["manager_observations"] = manager["observations"]
+        metrics["manager_dismissals"] = manager["dismissed"]
+        metrics["manager_reallocations"] = manager["reallocate"]
+        metrics["interventions_done"] = manager["done"]
+        metrics["interventions_refused"] = manager["refused"]
     if detours:
         metrics["rerouted_vehicles"] = len(rerouted)
         metrics["reroutes"] = len(detours)

@@ -25,6 +25,11 @@ once, in a new conversation.
 
 The vehicle knows the controllers from the topology and the configuration, not
 from a directory (rule R1).
+
+If the city has an incident manager (``traffic.agents.incident_manager``), the
+vehicle also tells it, on entering each link, which links it still has to
+drive, and that its trip is over when it ends (``EmergencyRoute``). The manager
+uses it to clear first the incidents on the way of an emergency.
 """
 
 from collections.abc import Callable
@@ -39,6 +44,7 @@ from traffic.mas.messages import (
     CorridorGranted,
     CorridorRefused,
     CorridorRequest,
+    EmergencyRoute,
     NotUnderstood,
     Payload,
     decode,
@@ -93,6 +99,7 @@ class EmergencyLogic:
         config: RequestConfig | None = None,
         urgency: int = 1,
         credits: int = 0,
+        supervisor: str | None = None,
     ) -> None:
         """Create the logic of one emergency vehicle.
 
@@ -104,6 +111,8 @@ class EmergencyLogic:
             config: How the vehicle insists on an answer.
             urgency: Triage level of the call, which the vehicle bids.
             credits: Priority credits for the whole trip.
+            supervisor: JID of the city's incident manager, to tell the route
+                to, or None.
         """
         self.view = view
         self.config = config or RequestConfig()
@@ -114,6 +123,8 @@ class EmergencyLogic:
         self._ids = ConversationIds(jid)
         self._requests: dict[str, _Request] = {}
         self._opened: dict[str, int] = {}
+        self._supervisor = supervisor
+        self._told_route: tuple[str, ...] | None = None
 
     def status(self, link: str) -> str | None:
         """State of the last request for a link, for tests and logs."""
@@ -192,7 +203,29 @@ class EmergencyLogic:
         if link is not None and link not in self._opened:
             if not self._network.is_terminal(self._network.links[link].target):
                 messages += self._open(link, now)
-        return messages
+        return messages + self._tell_route(self.view.route_ahead, now)
+
+    def arrive(self, now: int) -> list[Outgoing]:
+        """Tell the incident manager, once, that the trip is over.
+
+        Args:
+            now: Current simulated second.
+
+        Returns:
+            The empty route to send, if the manager has not been told yet.
+        """
+        return self._tell_route((), now)
+
+    def _tell_route(self, route: tuple[str, ...], now: int) -> list[Outgoing]:
+        if self._supervisor is None or route == self._told_route:
+            return []
+        if self._told_route is None and not route:
+            return []
+        self._told_route = route
+        notice = EmergencyRoute(
+            sim_time=now, vehicle=self.view.vehicle, links=route, urgency=self.urgency
+        )
+        return [Outgoing(self._supervisor, notice)]
 
     def _open(self, link: str, now: int) -> list[Outgoing]:
         opened = self._opened.get(link, 0)
@@ -266,6 +299,7 @@ class EmergencyVehicleAgent(SimAgent):
                 except ValueError as error:
                     await self.send(not_understood(message, str(error), now))
             if logic.view.finished:
+                outgoing += logic.arrive(now)
                 self.sleep_until(10**9)
             elif now < self.agent.depart_s:
                 self.sleep_until(self.agent.depart_s)

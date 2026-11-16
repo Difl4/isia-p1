@@ -63,7 +63,7 @@ class SignalControl:
 
 
 class EmergencyView:
-    """What an emergency vehicle knows: its own link and when it reaches the end.
+    """What an emergency vehicle knows: its route, its link and when it reaches the end.
 
     Attributes:
         vehicle: Name of the vehicle.
@@ -83,6 +83,11 @@ class EmergencyView:
     def link(self) -> str | None:
         """Link the vehicle is on, or None outside the network."""
         return self._world.emergency_link(self.vehicle)
+
+    @property
+    def route_ahead(self) -> tuple[str, ...]:
+        """Links the vehicle has still to drive, its own first."""
+        return self._world.emergency_route_ahead(self.vehicle)
 
     @property
     def stop_line_at(self) -> int | None:

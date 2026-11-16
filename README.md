@@ -71,7 +71,7 @@ Corre o cenário com agentes SPADE, cinco vezes, e escreve os resultados em `res
 
 Políticas:
 
-- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Se dois corredores se cruzam, o controlador decide quem passa primeiro com um leilão de prioridade (VCG): cada ambulância licita a urgência da chamada e paga, em créditos da viagem, o atraso que impõe às outras. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências, e `system:fcfs` mantém os corredores mas resolve os conflitos por quem pediu primeiro, recusando o outro pedido, sem leilão. As variantes medem o que vale cada parte do sistema.
+- `system`: o sistema completo. Além dos sensores e controladores max-pressure, os sensores relatam paragens suspeitas, os veículos ligados relatam os obstáculos que veem, os controladores verificam os incidentes e contratam um reboque por Contract Net, e não há resposta convencional. Os veículos de emergência pedem um corredor verde ao controlador de cada cruzamento à frente. Se dois corredores se cruzam, o controlador decide quem passa primeiro com um leilão de prioridade (VCG): cada ambulância licita a urgência da chamada e paga, em créditos da viagem, o atraso que impõe às outras. Os veículos ligados avisam o controlador do cruzamento seguinte de que se aproximam, e ele sugere-lhes que evitem as saídas bloqueadas ou quase cheias; segue a sugestão a fração `connected_vehicles.compliance` dos condutores. `system:strict` só confirma com fontes independentes, sem a regra da paragem persistente, e `system:noverify` confirma um incidente logo no primeiro relato. `system:nocorridor` deixa os veículos de emergência sem agente, como nas referências, e `system:fcfs` mantém os corredores mas resolve os conflitos por quem pediu primeiro, recusando o outro pedido, sem leilão. `system:bdi` acrescenta o gestor de incidentes da cidade, um agente BDI com os planos em AgentSpeak que decide para onde vão primeiro as unidades, questiona os incidentes mal corroborados e pede aos controladores que fechem os falsos alarmes. As variantes medem o que vale cada parte do sistema.
 - `maxpressure` ou `maxpressure:<período>`: só os sensores e os controladores max-pressure. Os sensores enviam uma leitura a cada `período` segundos (1, se omitido). Um controlador sem leituras frescas segue o plano `tuned` do cenário. Os incidentes ficam para a resposta convencional.
 - `fixed:<plano>`: o plano fixo dentro de um agente por cruzamento. Tem de dar exatamente o mesmo que `run_baseline` e serve para verificar a execução em passos sincronizados.
 
@@ -79,6 +79,16 @@ Políticas:
 
 ```bash
 python -m traffic.experiments.run_agents scenarios/event.json --policy system --compliance 0.3
+```
+
+O gestor de incidentes BDI mede-se contra o sistema sem ele, no cenário com um só reboque e quatro sensores avariados. O registo de eventos da segunda corrida tem o raciocínio do gestor (`manager_reasoning`, `manager_request`) e o que os controladores fizeram com os pedidos (`intervention`):
+
+```bash
+python -m traffic.experiments.run_agents scenarios/incident_stress.json --policy system --compliance 0 --seeds 1
+```
+
+```bash
+python -m traffic.experiments.run_agents scenarios/incident_stress.json --policy system:bdi --compliance 0 --seeds 1
 ```
 
 Num cenário com `controller_failures`, o controlador de cada cruzamento avariado sai da corrida no início da avaria e as mensagens que lhe enviam perdem-se. O semáforo não se apaga: o equipamento local segue o plano `tuned` até ao fim da avaria, e aí arranca um controlador novo, sem nada do que o anterior sabia (`traffic/sim/failures.py`). Nas referências, o cruzamento avariado segue o mesmo plano durante o mesmo tempo, para todas as políticas enfrentarem a mesma avaria.
@@ -186,6 +196,7 @@ Tudo vem do registo de eventos, como as métricas:
 - Define os metadados de um template com `Template(metadata={...})` ou `set_metadata`. A atribuição `template.metadata = {...}`, que aparece na secção 3.1 de `Spade.pdf`, é ignorada sem erro e o template passa a aceitar qualquer mensagem.
 - Os protocolos de interação FIPA não vêm feitos: escrevemo-los nós, como máquinas de estados por conversa dentro de um `SteppedBehaviour`. O `FSMBehaviour` não serve, porque cada estado é um comportamento que o SPADE corre fora do relógio simulado.
 - O `spade.run`, e portanto o `run_checked`, só pode ser chamado uma vez por processo.
+- O SPADE-BDI corre o interpretador de AgentSpeak num `CyclicBehaviour`, fora do relógio simulado, e a sua ação `.send` só envia mensagens com a performativa `BDI`. O gestor de incidentes usa o mesmo interpretador (python-agentspeak, que vem com o SPADE-BDI) através de `traffic/mas/bdi.py`, que o corre por passos dentro de um `SteppedBehaviour`, guarda as crenças por ordem fixa (num `set`, a ordem mudaria de processo para processo) e deixa os planos agir por ações em Python que enviam FIPA-ACL. Num `.asl`, `end`, `if`, `else`, `while`, `for`, `begin`, `include`, `div` e `mod` são palavras reservadas e não servem de átomo.
 - Os scripts precisam de `if __name__ == "__main__":`. O servidor embebido arranca subprocessos e, sem esta guarda, o script volta a correr em cada um deles e a execução falha.
 
 ## Estrutura
@@ -210,6 +221,7 @@ traffic/                 código do sistema
     views.py             o que cada agente pode ver e mudar no mundo
     runtime.py           arranque com deteção de falhas
     smoke.py             verificação do ambiente
+    bdi.py               interpretador de AgentSpeak (o do SPADE-BDI) no relógio simulado
   agents/                agentes SPADE
     base.py              mensagens a enviar e identificadores de conversa
     sensor.py            sensor de via: leituras (FIPA-Subscribe) e suspeitas
@@ -223,6 +235,8 @@ traffic/                 código do sistema
     corridors.py         corredores verdes e leilão de prioridade, lado do controlador
     fixed_controller.py  plano fixo dentro de um agente, para verificação
     hotline.py           chamadas telefónicas do público (ambiente, não sistema)
+    incident_manager.py  gestor de incidentes da cidade, agente BDI: crenças a partir das mensagens, ações e protocolos
+    incident_manager.asl os planos do gestor, em AgentSpeak: crenças, regras, desejos e intenções
   experiments/           correr os cenários e avaliar
     run_baseline.py      corre as políticas de referência num cenário
     run_agents.py        corre um cenário com agentes

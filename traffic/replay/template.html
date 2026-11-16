@@ -358,7 +358,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     }
     Object.entries(down).forEach(([node, from]) => run.failureSpans.push({ node, from, to: DURATION }));
     const outcome = Object.fromEntries(run.resolutions.map(r => [r.id, r]));
-    run.confirmations.forEach(c => { const r = outcome[c.id]; c.resolvedAt = r ? r.t : null; c.real = r ? r.real : run.incidents.some(i => i.link === c.link); });
+    run.confirmations.forEach(c => { const r = outcome[c.id]; c.resolvedAt = r ? r.t : null; c.real = r && r.real !== null ? r.real : run.incidents.some(i => i.link === c.link); });
     run.totalQueue = run.frames.queue.map(q => q.reduce((a, b) => a + b, 0));
     run.msgRate = (() => {
       const groups = Object.values(run.messages.groups);

@@ -57,6 +57,15 @@ cross its intersection, which ends the corridor.
 Connected vehicles heading for the intersection tell the controller they are
 coming, and it advises them which exits to avoid: those blocked by a confirmed
 incident and those nearly full (``traffic.agents.advice``).
+
+A controller given the JID of the city's incident manager
+(``traffic.agents.incident_manager``) keeps it informed: how each incident it
+confirmed stands (``IncidentStatus``) and which of its exits are nearly full
+(``CongestionAlert``). It answers the manager's questions about what its sensor
+measures on a link with an incident (FIPA-Query), and does what the manager
+asks of its contracts, if it can (FIPA-Request): release the unit on its way,
+or call the units at once. The manager asks and the controller decides; nothing
+else changes in how the controller works.
 """
 
 import statistics
@@ -71,11 +80,21 @@ from traffic.agents.corridors import CORRIDOR_SCHEMAS, CorridorConfig, CorridorM
 from traffic.agents.verification import Confirmation, VerificationConfig, Verifier
 from traffic.mas.lockstep import SimAgent, Simulation, SteppedBehaviour
 from traffic.mas.messages import (
+    DISMISS,
+    RELEASE,
+    CongestionAlert,
     IncidentCleared,
     IncidentConfirmed,
     IncidentReport,
+    IncidentStatus,
+    InterventionDone,
+    InterventionRefused,
+    InterventionRequest,
     NeighbourState,
     NotUnderstood,
+    ObservationRefused,
+    ObservationReport,
+    ObservationRequest,
     Payload,
     Proposal,
     ProposalDeclined,
@@ -141,6 +160,10 @@ class ControllerConfig:
             its sensor declares a confidence below 1. A sensor without noise
             declares 1, and then only the latest reading counts, since
             averaging would only add delay.
+        observation_window_s: Seconds of queues over which the controller
+            reports the smallest, when the incident manager asks.
+        release_min_lead_s: Least time the unit must still be from the incident
+            for the controller to release it on the manager's request.
     """
 
     rule: MaxPressureConfig = field(default_factory=MaxPressureConfig)
@@ -153,6 +176,8 @@ class ControllerConfig:
     corridor: CorridorConfig = field(default_factory=CorridorConfig)
     advice: AdviceConfig = field(default_factory=AdviceConfig)
     smoothing_readings: int = 3
+    observation_window_s: int = 30
+    release_min_lead_s: int = 5
 
     def __post_init__(self) -> None:
         """Reject periods and limits that make no sense."""
@@ -197,6 +222,7 @@ class ControllerLogic:
         units: Mapping[str, str] | None = None,
         log: Log = _no_log,
         incarnation: int = 0,
+        supervisor: str | None = None,
     ) -> None:
         """Set up a controller that has not yet heard from anyone.
 
@@ -213,6 +239,8 @@ class ControllerLogic:
             log: Records the controller's decisions about incidents.
             incarnation: How many times the controller has restarted after a
                 failure. It keeps the conversations of each life apart.
+            supervisor: JID of the city's incident manager, to keep informed,
+                or None if there is none.
 
         Raises:
             ValueError: If some entering link has no sensor.
@@ -245,6 +273,15 @@ class ControllerLogic:
         self._blocked_exits: dict[str, int] = {}
         self._corridors = CorridorManager(network, node, self.config.corridor, log)
         self._advisor = RouteAdvisor(network, node, self.config.advice)
+        self._supervisor = supervisor
+        self._unit_names = {jid_: name for name, jid_ in (units or {}).items()}
+        # What the incident manager has been told about each incident: the link,
+        # sources and whether it was persistent, and the last state sent.
+        self._supervised: dict[str, tuple[str, tuple[str, ...], bool]] = {}
+        self._told_state: dict[str, tuple] = {}
+        self._outcomes: dict[str, bool] = {}
+        self._told_congested: frozenset[str] = frozenset()
+        self._queue_window: dict[str, deque[tuple[int, float]]] = {}
 
     @property
     def verifier(self) -> Verifier | None:
@@ -344,6 +381,10 @@ class ControllerLogic:
             if self._is_my_exit(payload.link, sender):
                 self._blocked_exits.pop(payload.link, None)
             return []
+        if isinstance(payload, ObservationRequest):
+            return [self._observe(payload, sender, thread, now)]
+        if isinstance(payload, InterventionRequest):
+            return self._intervene(payload, sender, thread, now)
         if isinstance(payload, CONTRACT_SCHEMAS) and self._contracts is not None:
             messages, outcome = self._contracts.handle(payload, sender, thread, now)
             if outcome is not None:
@@ -437,6 +478,10 @@ class ControllerLogic:
 
     def _on_confirmation(self, confirmation: Confirmation, now: int) -> list[Outgoing]:
         self._blocked_entering[confirmation.link] = confirmation.incident_id
+        if self._supervisor is not None:
+            self._supervised[confirmation.incident_id] = (
+                confirmation.link, confirmation.sources, confirmation.persistent
+            )
         self._log(
             "incident_confirmed",
             node=self.node,
@@ -458,15 +503,34 @@ class ControllerLogic:
             confirmation.incident_id, confirmation.link, now
         )
 
-    def _on_outcome(self, outcome: Outcome, now: int) -> list[Outgoing]:
-        self._verifier.resolve(outcome.link, outcome.real)
+    def _on_outcome(
+        self, outcome: Outcome, now: int, dismissed: bool = False, judge: bool = True
+    ) -> list[Outgoing]:
+        """Close an incident, and judge its sources if the outcome is known.
+
+        Args:
+            outcome: How the incident ended.
+            now: Current simulated second.
+            dismissed: Whether it was closed on the incident manager's request.
+            judge: Whether ``outcome.real`` is known and the reputation of the
+                sources should follow it.
+        """
+        real = outcome.real if judge else None
+        if judge:
+            self._verifier.resolve(outcome.link, outcome.real)
+        else:
+            self._verifier.close(outcome.link)
+        if outcome.incident_id in self._supervised:
+            self._outcomes[outcome.incident_id] = real
         self._blocked_entering.pop(outcome.link, None)
+        extra = {"dismissed": True} if dismissed else {}
         self._log(
             "incident_resolved",
             node=self.node,
             link=outcome.link,
             incident_id=outcome.incident_id,
-            real=outcome.real,
+            real=real,
+            **extra,
         )
         cleared = IncidentCleared(
             sim_time=now, incident_id=outcome.incident_id, link=outcome.link
@@ -535,7 +599,162 @@ class ControllerLogic:
         for link, said_at in list(self._blocked_exits.items()):
             if now - said_at > INCIDENT_TTL_S:
                 del self._blocked_exits[link]
+        if self._supervisor is not None:
+            messages += self._supervision(now)
         return messages
+
+    def _supervision(self, now: int) -> list[Outgoing]:
+        """Tell the incident manager what changed, and keep the recent queues.
+
+        Args:
+            now: Current simulated second.
+
+        Returns:
+            The ``IncidentStatus`` and ``CongestionAlert`` messages to send.
+        """
+        window = self.config.observation_window_s
+        for link, value in self._smoothed_readings(now).items():
+            recent = self._queue_window.setdefault(link, deque())
+            recent.append((now, value))
+            while recent and recent[0][0] <= now - window:
+                recent.popleft()
+        messages = []
+        states = self._contracts.states() if self._contracts is not None else {}
+        for incident_id, (link, sources, persistent) in list(self._supervised.items()):
+            state = states.get(incident_id)
+            if state is None:
+                stage, unit, arrive_at = "resolved", None, None
+            else:
+                stage, unit, arrive_at = state.status, state.unit, state.arrive_at
+            key = (stage, unit, arrive_at)
+            if self._told_state.get(incident_id) == key:
+                continue
+            self._told_state[incident_id] = key
+            status = IncidentStatus(
+                sim_time=now,
+                incident_id=incident_id,
+                link=link,
+                node=self.node,
+                stage=stage,
+                sources=sources,
+                persistent=persistent,
+                unit=self._unit_names.get(unit) if unit else None,
+                arrive_at=arrive_at,
+                real=self._outcomes.pop(incident_id, None) if stage == "resolved" else None,
+            )
+            messages.append(Outgoing(self._supervisor, status))
+            if stage == "resolved":
+                del self._supervised[incident_id]
+                del self._told_state[incident_id]
+        congested = self._advisor.congested
+        if congested != self._told_congested:
+            self._told_congested = congested
+            alert = CongestionAlert(sim_time=now, node=self.node, links=tuple(sorted(congested)))
+            messages.append(Outgoing(self._supervisor, alert))
+        return messages
+
+    def _observe(
+        self, request: ObservationRequest, sender: str, thread: str | None, now: int
+    ) -> Outgoing:
+        """Answer the incident manager with what the sensor measures on a link."""
+        latest = self._readings.get(request.link)
+        recent = self._queue_window.get(request.link)
+        if (
+            sender != self._supervisor
+            or request.link not in self._sensors
+            or latest is None
+            or latest.is_expired(now)
+            or not recent
+        ):
+            refusal = ObservationRefused(
+                sim_time=now, incident_id=request.incident_id, reason="no fresh reading"
+            )
+            return Outgoing(sender, refusal, thread)
+        report = ObservationReport(
+            sim_time=now,
+            incident_id=request.incident_id,
+            link=request.link,
+            queue=recent[-1][1],
+            min_queue=min(value for _, value in recent),
+            occupancy=latest.occupancy,
+            capacity=self._network.links[request.link].capacity,
+        )
+        return Outgoing(sender, report, thread)
+
+    def _dismiss(self, incident_id: str, now: int) -> tuple[list[Outgoing], str | None]:
+        """Close an incident whose link flows again, if the readings agree.
+
+        The manager asks when the queue on the link keeps emptying, which a
+        blockage at its end would not allow. The controller looks at its own
+        recent readings before it agrees: the queue must have fallen to zero in
+        the last ``observation_window_s`` seconds.
+
+        If no unit has reached the link yet, nobody removed anything, so the
+        incident was a false alarm and its sources lose reputation, as when a
+        unit finds nothing. If the unit has already arrived, it cleared the link
+        and its report was lost, or found nothing and that report was lost: the
+        controller closes the incident without judging the sources.
+
+        Args:
+            incident_id: The incident.
+            now: Current simulated second.
+
+        Returns:
+            The messages to send, and None; or no messages and the reason the
+            controller does not close it.
+        """
+        link = next(
+            (link for link, open_id in self._blocked_entering.items() if open_id == incident_id),
+            None,
+        )
+        if link is None:
+            return [], "no open incident"
+        recent = self._queue_window.get(link)
+        if not recent or min(value for _, value in recent) >= 1:
+            return [], "the queue does not empty"
+        state = self._contracts.states().get(incident_id)
+        arrived = (
+            state is not None and state.status == "awarded"
+            and state.arrive_at is not None and state.arrive_at <= now
+        )
+        messages = self._contracts.withdraw(incident_id, now) or []
+        outcome = Outcome(incident_id, link, real=False)
+        return messages + self._on_outcome(
+            outcome, now, dismissed=True, judge=not arrived
+        ), None
+
+    def _intervene(
+        self, request: InterventionRequest, sender: str, thread: str | None, now: int
+    ) -> list[Outgoing]:
+        """Do what the incident manager asks of a contract, if possible."""
+        if sender != self._supervisor or self._contracts is None:
+            messages, reason = [], "not the incident manager of this controller"
+        elif request.action == RELEASE:
+            messages, reason = self._contracts.release(
+                request.incident_id, now, request.hold_s, self.config.release_min_lead_s
+            )
+        elif request.action == DISMISS:
+            messages, reason = self._dismiss(request.incident_id, now)
+        else:
+            messages, reason = self._contracts.call_now(request.incident_id, now)
+        self._log(
+            "intervention",
+            node=self.node,
+            incident_id=request.incident_id,
+            action=request.action,
+            done=reason is None,
+            reason=reason or request.reason,
+        )
+        if reason is not None:
+            refusal = InterventionRefused(
+                sim_time=now, incident_id=request.incident_id, action=request.action,
+                reason=reason,
+            )
+            return [Outgoing(sender, refusal, thread)]
+        done = InterventionDone(
+            sim_time=now, incident_id=request.incident_id, action=request.action
+        )
+        return messages + [Outgoing(sender, done, thread)]
 
     def _fresh_readings(self, now: int) -> dict[str, int]:
         """The latest queue of each entering link, if still fresh."""
@@ -683,6 +902,7 @@ class MaxPressureController(SimAgent):
         config: ControllerConfig | None = None,
         units: Mapping[str, str] | None = None,
         incarnation: int = 0,
+        supervisor: str | None = None,
     ) -> None:
         """Create the controller of one intersection.
 
@@ -699,12 +919,13 @@ class MaxPressureController(SimAgent):
                 also handles incidents.
             incarnation: How many times the controller has restarted after a
                 failure.
+            supervisor: JID of the city's incident manager, if there is one.
         """
         super().__init__(jid, password, sim)
         self.signal = SignalControl(sim.world, node)
         self.logic = ControllerLogic(
             jid, sim.world.network, node, sensors, neighbours, fallback, config,
-            units=units, log=sim.log, incarnation=incarnation,
+            units=units, log=sim.log, incarnation=incarnation, supervisor=supervisor,
         )
 
     class Control(SteppedBehaviour):

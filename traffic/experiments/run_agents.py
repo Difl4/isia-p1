@@ -13,8 +13,8 @@ Policies:
   intersection and one sensor per link entering an intersection. The sensors
   report every ``period`` seconds, 1 if omitted. A controller without fresh
   readings follows the scenario's ``tuned`` plan.
-* ``system``, ``system:strict``, ``system:noverify``, ``system:nocorridor`` or
-  ``system:fcfs``: the whole system. On top
+* ``system``, ``system:strict``, ``system:noverify``, ``system:nocorridor``,
+  ``system:fcfs`` or ``system:bdi``: the whole system. On top
   of the above, the sensors report stalls, connected vehicles report what they
   see, the controllers verify incidents and contract the units. Phone calls still come,
   as late as in the conventional response, but go to the local controller as one
@@ -23,7 +23,10 @@ Policies:
   independent sources; ``noverify`` confirms an incident on its first report;
   ``nocorridor`` leaves the emergency vehicles without agents, so they cross as
   they would without the system; ``fcfs`` keeps the corridors but settles two
-  that collide by who asked first, instead of by the priority auction.
+  that collide by who asked first, instead of by the priority auction; ``bdi``
+  adds the city's incident manager, a BDI agent that decides where the units
+  go first and asks the controllers to make it so
+  (``traffic.agents.incident_manager``).
 * ``fixed:<plan>``: one agent per intersection follows a fixed plan of the
   scenario. Its results must match ``run_baseline`` exactly, which checks the
   lockstep execution.
@@ -52,6 +55,7 @@ from traffic.agents.corridors import CorridorConfig
 from traffic.agents.emergency import EmergencyLogic, EmergencyVehicleAgent
 from traffic.agents.fixed_controller import FixedPlanController
 from traffic.agents.hotline import Hotline
+from traffic.agents.incident_manager import IncidentManager
 from traffic.agents.sensor import LinkSensor
 from traffic.agents.unit import ResponseUnit
 from traffic.agents.vehicle import ConnectedFleet
@@ -222,6 +226,7 @@ def _signal_agents(
     prefix: str,
     config: ControllerConfig,
     with_incidents: bool,
+    supervisor: str | None = None,
 ) -> Deployment:
     """Create the sensors and the max-pressure controllers, and the units if asked.
 
@@ -232,6 +237,8 @@ def _signal_agents(
         config: Configuration of every controller.
         with_incidents: Whether the sensors report stalls, the controllers
             verify incidents and contract the scenario's units.
+        supervisor: JID of the city's incident manager, which the controllers
+            keep informed, if there is one.
 
     Returns:
         The agents, not yet started: sensors, then controllers, then units.
@@ -268,6 +275,7 @@ def _signal_agents(
             fallback=fallback,
             config=config,
             units=units,
+            supervisor=supervisor,
         )
     responders: list[SimAgent] = [
         ResponseUnit(unit_jid(prefix, unit.name), PASSWORD, sim, unit)
@@ -306,6 +314,11 @@ def unit_jid(prefix: str, name: str) -> str:
     return agent_jid(prefix, f"unit_{name}")
 
 
+def manager_jid(prefix: str) -> str:
+    """JID of the city's incident manager."""
+    return agent_jid(prefix, "incident_manager")
+
+
 def emergency_jid(prefix: str, name: str) -> str:
     """JID of an emergency vehicle."""
     return agent_jid(prefix, f"emerg_{name}")
@@ -331,13 +344,17 @@ def corridor_config(scenario: Scenario, auction: bool = True) -> CorridorConfig:
     )
 
 
-def emergency_agents(scenario: Scenario, sim: Simulation, prefix: str) -> list[SimAgent]:
+def emergency_agents(
+    scenario: Scenario, sim: Simulation, prefix: str, supervisor: str | None = None
+) -> list[SimAgent]:
     """Create one agent per emergency vehicle of the scenario.
 
     Args:
         scenario: Scenario being run.
         sim: The simulation the agents live in.
         prefix: Prefix of the JIDs of this run.
+        supervisor: JID of the city's incident manager, which the vehicles tell
+            their route, if there is one.
 
     Returns:
         The agents, not yet started.
@@ -352,6 +369,7 @@ def emergency_agents(scenario: Scenario, sim: Simulation, prefix: str) -> list[S
             controller_for=lambda node: controller_jid(prefix, node),
             urgency=trip.urgency,
             credits=scenario.emergency.priority_credits,
+            supervisor=supervisor,
         )
         agents.append(EmergencyVehicleAgent(jid, PASSWORD, sim, logic, trip.depart_s))
     return agents
@@ -395,8 +413,8 @@ def system_agents(
             ``noverify`` to confirm an incident on the first report;
             ``nocorridor`` to leave the emergency vehicles without agents; or
             ``fcfs`` to settle conflicting corridors by who asked first,
-            without the priority auction. The variants measure what each part
-            of the system buys.
+            without the priority auction; or ``bdi`` to add the city's incident
+            manager. The variants measure what each part of the system buys.
 
     Returns:
         The agents, not yet started, and the connected fleet.
@@ -410,6 +428,7 @@ def system_agents(
         "noverify": VerificationConfig(min_sources=1, min_weight=0),
         "nocorridor": VerificationConfig(),
         "fcfs": VerificationConfig(),
+        "bdi": VerificationConfig(),
     }
     if variant not in variants:
         raise ValueError(f"Unknown variant of the system: {variant!r}")
@@ -434,10 +453,19 @@ def system_agents(
         scenario.conventional_response.report_after_s,
         verifier_for=lambda link: controller_jid(prefix, network.links[link].target),
     )
-    deployment = _signal_agents(scenario, sim, prefix, config, with_incidents=True)
+    supervisor = manager_jid(prefix) if variant == "bdi" else None
+    if supervisor is not None:
+        # The manager's messages draw their losses from a generator of their
+        # own, so every other message is lost or delivered as in ``system``.
+        sim.network.isolate(supervisor, sim.rng_for(f"network:{supervisor}"))
+    deployment = _signal_agents(
+        scenario, sim, prefix, config, with_incidents=True, supervisor=supervisor
+    )
     deployment.agents.append(hotline)
     if variant != "nocorridor":
-        deployment.agents += emergency_agents(scenario, sim, prefix)
+        deployment.agents += emergency_agents(scenario, sim, prefix, supervisor)
+    if supervisor is not None:
+        deployment.agents.append(IncidentManager(supervisor, PASSWORD, sim))
     deployment.fleet = fleet
     deployment.handles_incidents = True
     return deployment

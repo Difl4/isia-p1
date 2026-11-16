@@ -28,6 +28,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Leituras com ruído | Quando o sensor declara confiança abaixo de 1, o controlador pesa a média das últimas 3 leituras válidas de cada via, e envia essas médias aos vizinhos | Com ruído de 2 veículos, a média das últimas leituras tira a maior parte do custo do ruído (ver "Custo da descentralização"). Sem ruído, o sensor declara confiança 1 e conta só a última leitura, porque a média só acrescentaria atraso. |
 | Bloqueios conhecidos pelos vizinhos | O `IncidentConfirmed` e o `IncidentCleared` avisam logo, e as vias bloqueadas seguem também em todos os `NeighbourState` | Um aviso enviado uma só vez perde-se com a rede. Com o bloqueio no estado periódico, o vizinho corrige-se no segundo seguinte, e um incidente longo nunca é esquecido enquanto o seu controlador fala. |
 | Pedidos de corredor em conflito | Conceder os dois e decidir a ordem de passagem com um leilão VCG, em que cada ambulância licita a urgência da chamada e paga o atraso que impõe às outras. A variante `system:fcfs` mantém a regra antiga: recusar o pedido cujas janelas se sobreponham às de um corredor já concedido no outro eixo. | Dois verdes em eixos cruzados não podem coexistir, por isso uma ambulância passa primeiro e a outra espera pela mudança. Recusar o segundo pedido deixava a ordem ao acaso de quem pediu primeiro, e o recusado ficava sem garantia de que o sinal mudaria a seu favor. Experimentámos primeiro dar o cruzamento inteiro ao lance mais alto e retirar o outro corredor. Custava 7 a 13 s ao perdedor sem poupar nada ao vencedor, porque o controlador conseguia servir os dois. |
+| Gestor de incidentes da cidade | Um agente BDI, com os planos em AgentSpeak, acima dos controladores: decide para onde vão primeiro as unidades, questiona os incidentes mal corroborados e pede aos controladores que fechem os que as observações desmentem. Pede; não manda. Variante `system:bdi`. | O Contract Net de cada incidente é guloso: a unidade vai para o primeiro concurso que ouve, e no `incident_stress` o único reboque ia a falsos alarmes enquanto o incidente real esperava. Decidir isso pede uma visão da cidade, que nenhum controlador tem. A alternativa, um leilão combinatório entre os controladores, pedia várias rondas de mensagens e um problema de determinação do vencedor NP-difícil. O docente sugeriu um agente BDI deste tipo para mostrar o paradigma onde a deliberação faz sentido. |
 | Veículos ligados | 10% das viagens no cenário de incidente, sorteadas com a semente da corrida, cada uma com um agente que vive o tempo da viagem | Um agente por viagem ligada mantém o número de agentes vivos baixo (cerca de 30 de cada vez) e dá a cada relato uma fonte distinta. |
 | Referência para os incidentes | Resposta convencional: chamada telefónica ao fim de 600 s e despachante central que envia a unidade livre mais próxima | É o que uma cidade faz sem o sistema, e é exatamente o despachante central que o tema pede para dispensar. Os 600 s são uma hipótese; a secção dos resultados mostra o efeito de a variar. |
 | Chamadas com o sistema | As mesmas chamadas, à mesma hora, chegam ao controlador local como mais uma fonte | As pessoas continuam a telefonar. Sem elas, um incidente sem veículos ligados por perto ficaria por confirmar para sempre: com uma só fonte, o sensor nunca chega. |
@@ -155,7 +156,7 @@ Nos três protocolos FIPA, quem inicia pode cancelar a qualquer momento, e qualq
 
 ### Regras organizacionais
 
-- **R1, sem despachante.** Nenhum agente recebe o estado de toda a rede nem dá ordens a quem não é seu vizinho ou parceiro de protocolo. A regra aplica-se também à descoberta: não há diretório central, e cada agente conhece os vizinhos pela topologia e as unidades pela configuração.
+- **R1, sem despachante.** Nenhum agente recebe o estado de toda a rede nem dá ordens a quem não é seu vizinho ou parceiro de protocolo. A regra aplica-se também à descoberta: não há diretório central, e cada agente conhece os vizinhos pela topologia e as unidades pela configuração. O gestor de incidentes da cidade, acrescentado no fim do desenho, vê mais do que qualquer controlador, mas cumpre a regra: não recebe leituras, filas nem sinais, só um resumo (os incidentes confirmados, as saídas quase cheias e as vias que as ambulâncias têm pela frente), e não dá ordens. Pede aos controladores, que fazem o que ele pede só se puderem e se as suas próprias leituras concordarem. Sem ele, o sistema funciona como antes (ver "Gestor de incidentes da cidade (BDI)").
 - **R2, prioridade de emergência.** Enquanto um corredor estiver ativo, o pedido prevalece sobre a decisão de max-pressure desse cruzamento.
 - **R3, segurança dos sinais.** Nem a R2 dispensa o verde mínimo e a limpeza entre fases. O simulador impõe esta regra a qualquer política.
 - **R4, autonomia local.** Só o controlador de `n` muda `signal[n]`.
@@ -185,7 +186,9 @@ As peças são estas:
 - **Avarias.** `Simulation.disable` tira um agente da simulação: os seus comportamentos deixam de correr e as mensagens para ele perdem-se. As avarias dos controladores marcadas no cenário (`controller_failures`) usam-no no segundo em que começam. Enquanto durarem, o equipamento local do semáforo segue o plano afinado (`traffic/sim/failures.py`); faz parte do ambiente, como o simulador, e não fala com ninguém. No fim da avaria arranca um controlador novo com o mesmo JID, que volta a subscrever os sensores em conversas novas. O sensor que recebe a subscrição de um subscritor que já conhecia, numa conversa diferente, substitui a antiga, para não enviar leituras em dobro.
 - **Falhas do código.** Uma exceção dentro de um agente pára a corrida com o erro original, e um agente que não termine o seu passo em 30 s reais pára-a com o nome do agente.
 
-Para verificar o mecanismo, `traffic/agents/fixed_controller.py` põe o plano fixo dentro de agentes, um por cruzamento. Na hora de ponta, com as 5 sementes, o registo de eventos é igual, evento a evento, ao do plano fixo sem agentes, e um teste automático confirma-o numa grelha 2×2, também com um controlador que avaria e volta a meio da corrida.
+Reprodutível quer dizer isto: a mesma configuração, com as mesmas condições iniciais e a mesma semente, decide sempre da mesma forma, e cada agente reage da mesma maneira nas mesmas condições. Os agentes mudam a evolução do trânsito, e é para isso que existem. O que a semente fixa é a procura: as mesmas viagens, às mesmas horas, em todas as políticas, para as comparações serem feitas semente a semente (ver "Resultados de referência").
+
+Para verificar o mecanismo há um teste de controlo: `traffic/agents/fixed_controller.py` põe o plano fixo dentro de agentes, um por cruzamento. Como esses agentes decidem o mesmo que o plano fixo, qualquer diferença viria da infraestrutura (o relógio, a rede simulada, o arranque), e não das decisões. Na hora de ponta, com as 5 sementes, o registo de eventos é igual, evento a evento, ao do plano fixo sem agentes, e um teste automático confirma-o numa grelha 2×2, também com um controlador que avaria e volta a meio da corrida.
 
 Medimos o custo com 175 agentes na grelha 5×5: 25 controladores, 100 sensores com uma leitura a cada 5 s e 50 veículos que acordam todos os segundos. A hora de ponta (2100 s simulados e 42 000 mensagens) correu em 8,3 s, mais 4,4 s de arranque, ou seja, cerca de 4 ms por segundo simulado. Estes agentes quase não tinham lógica, mas sobra margem para a dos reais.
 
@@ -202,6 +205,9 @@ flowchart LR
   EM[Veículo de emergência] -- pedido de corredor --> C
   C -- concurso --> UN[Unidades de resposta]
   LT[Linha telefónica, ambiente] -. chamadas .-> C
+  C -- estado dos incidentes e saídas cheias --> GI{{Gestor de incidentes, BDI}}
+  EM -- vias pela frente --> GI
+  GI -- perguntas e pedidos --> C
 ```
 
 | Relação | Entre | Tipo | Quem decide |
@@ -212,6 +218,7 @@ flowchart LR
 | Contratação | controlador do incidente e todas as unidades | mercado, um por incidente | o controlador adjudica; cada unidade decide se licita |
 | Corredor | veículo de emergência e o controlador do cruzamento seguinte | cliente e servidor | o controlador concede ou recusa |
 | Aconselhamento | controlador e os veículos que se aproximam | conselho sem obrigação (R6) | o veículo |
+| Supervisão de incidentes | gestor de incidentes e os controladores com incidentes; as ambulâncias informam-no | supervisor que pede, sem autoridade | o controlador faz ou recusa |
 
 **Controlo de sinais.** É uma rede de pares com a forma da grelha. Cada controlador fala com 4 sensores e com, no máximo, 4 vizinhos, seja qual for o tamanho da cidade. Na grelha 5×5, isto dá 100 subscrições e 80 pares orientados de vizinhos: cerca de 180 mensagens periódicas por segundo, que crescem em linha com o número de cruzamentos. A coordenação é implícita. Nenhum controlador pede a outro que mude de fase; cada um usa as filas dos vizinhos no seu cálculo da pressão, e é assim que um bloqueio a jusante chega a quem está a montante.
 
@@ -221,7 +228,9 @@ A alternativa óbvia era uma hierarquia, com um controlador de zona acima de vá
 
 **Emergência e rotas.** São relações curtas entre um veículo e o controlador à sua frente. No corredor, o controlador manda no seu sinal e o veículo só pede. Nas rotas é ao contrário: o controlador só informa, e quem decide o caminho é o veículo, que nunca diz para onde vai.
 
-**Robustez.** Não há ponto único de falha. Um controlador avariado afeta o seu cruzamento, que passa ao plano afinado, e os vizinhos, que perdem uma entrada no cálculo da pressão. As unidades e a topologia vêm da configuração, por isso nenhum agente precisa de um diretório para encontrar os outros.
+**Supervisão de incidentes.** Acrescentada no fim, com o gestor de incidentes. Não é uma hierarquia: o gestor não tem autoridade sobre os controladores, e uma relação de supervisão só existe enquanto há um incidente. Liga-se às outras suborganizações pelo `IncidentStatus`, que é o anúncio de incidente visto pelo lado da cidade.
+
+**Robustez.** Não há ponto único de falha. Se o gestor de incidentes falhar, os controladores continuam a confirmar e a contratar como na variante `system`, e as mensagens para ele perdem-se. Um controlador avariado afeta o seu cruzamento, que passa ao plano afinado, e os vizinhos, que perdem uma entrada no cálculo da pressão. As unidades e a topologia vêm da configuração, por isso nenhum agente precisa de um diretório para encontrar os outros.
 
 #### Papéis e interações finais
 
@@ -234,6 +243,28 @@ O Gaia pede que os modelos preliminares sejam revistos no fim desta fase. Mudou 
 - **TRÂNSITO_EMERGÊNCIA.** A regra "cancela o pedido se deixar de passar por esse cruzamento" nunca atua, porque os veículos de emergência não mudam de rota. A garantia de que nenhum corredor fica preso passou para o controlador, que o liberta 30 s depois da hora prevista.
 - **RESPOSTA_INCIDENTE.** "Só licita o que consegue fazer" ficou "licita num concurso de cada vez e recusa enquanto está ocupada".
 - **Linha telefónica.** Não é um papel do sistema: representa as pessoas no local e faz parte do ambiente (`traffic/agents/hotline.py`).
+- **SUPERVISÃO_INCIDENTES**, papel novo, do gestor de incidentes da cidade. A análise não o tinha: só quando medimos o `incident_stress` percebemos que a atribuição gulosa das unidades precisava de quem visse a cidade inteira. Com ele vieram três interações: `InformarSituação` (os controladores e as ambulâncias informam-no), `PedirObservação` (FIPA-Query) e `PedirIntervenção` (FIPA-Request).
+
+```text
+SUPERVISÃO_INCIDENTES
+  Descrição:      decide, para a cidade, que incidentes merecem primeiro as unidades,
+                  e pede aos controladores que ajam sobre os seus contratos.
+  Protocolos:     InformarSituação (parceiro), PedirObservação, PedirIntervenção
+  Atividades:     AvaliarIncidente, Comparar, RevisarIntenção, AprenderFiabilidade
+  Permissões:     reads estado dos incidentes, saídas quase cheias, rotas das ambulâncias
+                  generates pedidos aos controladores; nenhum acesso a sinais nem a unidades
+  Vivacidade:     SUPERVISÃO_INCIDENTES = (InformarSituação | (AvaliarIncidente .
+                  [PedirObservação] . [Comparar . PedirIntervenção]) | AprenderFiabilidade)ω
+  Segurança:      nunca muda um sinal nem dá ordens a uma unidade; um pedido recusado
+                  ou sem resposta não se repete; não retira uma unidade a 10 s ou menos do local
+```
+
+| Protocolo | Iniciador | Parceiro | Entradas | Saídas | Descrição |
+|---|---|---|---|---|---|
+| InformarSituação | CONTROLO_SINAIS, TRÂNSITO_EMERGÊNCIA | SUPERVISÃO_INCIDENTES | estado de cada incidente, saídas quase cheias, vias pela frente | nenhuma | `inform`, a cada mudança |
+| PedirObservação | SUPERVISÃO_INCIDENTES | VERIFICAÇÃO_INCIDENTES | incidente, via | fila e ocupação recentes, ou recusa | FIPA-Query |
+| PedirIntervenção | SUPERVISÃO_INCIDENTES | GESTÃO_CONTRATOS | incidente, ação (libertar a unidade, chamar já, fechar como falso alarme) | feito ou recusa | FIPA-Request |
+
 - **AnunciarIncidente** fecha com `IncidentCleared`, quando a unidade acaba, para os vizinhos deixarem de evitar a via. Os dois avisos são `inform` únicos, por isso o estado do incidente segue também no `TrocarEstado` de cada segundo: um aviso perdido corrige-se no estado seguinte.
 
 ## Desenho detalhado
@@ -247,8 +278,9 @@ O Gaia pede que os modelos preliminares sejam revistos no fim desta fase. Mudou 
 | Veículo ligado | * | VIAGEM_LIGADA | A própria via, sugestões recebidas | Mudar a rota, relatar incidentes |
 | Veículo de emergência | 0..10 | TRÂNSITO_EMERGÊNCIA | A própria via, respostas ao pedido | Pedir e libertar corredores |
 | Unidade especializada (reboque, equipa de incidente) | 1..2 | RESPOSTA_INCIDENTE | A própria posição, anúncios, o local do incidente | Licitar, deslocar-se, resolver |
+| Gestor de incidentes da cidade (BDI) | 0..1 | SUPERVISÃO_INCIDENTES | Estado dos incidentes, saídas quase cheias, rotas das ambulâncias, respostas às suas perguntas | Pedir observações, pedir intervenções nos contratos |
 
-A coluna das instâncias usa os qualificadores do FUSION que o Gaia adota no modelo de agentes: `n` é exatamente n instâncias, `m..n` entre m e n, e `*` zero ou mais. Os números são os da grelha 5×5 e dos cenários: um controlador por cruzamento, um sensor por via de entrada de um cruzamento, um agente por viagem ligada (cerca de 30 ao mesmo tempo com 10% de veículos ligados, e mais de 200 com 100%), até dez ambulâncias (no cenário `emergencies`) e um ou dois reboques. A linha telefónica (1 instância) e o equipamento local dos semáforos fazem parte do ambiente, não do sistema.
+A coluna das instâncias usa os qualificadores do FUSION que o Gaia adota no modelo de agentes: `n` é exatamente n instâncias, `m..n` entre m e n, e `*` zero ou mais. Os números são os da grelha 5×5 e dos cenários: um controlador por cruzamento, um sensor por via de entrada de um cruzamento, um agente por viagem ligada (cerca de 30 ao mesmo tempo com 10% de veículos ligados, e mais de 200 com 100%), até dez ambulâncias (no cenário `emergencies`) e um ou dois reboques. O gestor de incidentes só existe na variante `system:bdi`. A linha telefónica (1 instância) e o equipamento local dos semáforos fazem parte do ambiente, não do sistema.
 
 Juntar quatro papéis no controlador evita mais agentes e mensagens internas, e o Gaia aceita-o. O custo é que uma avaria do controlador leva os quatro consigo. O sinal fica coberto, porque o equipamento local segue o plano afinado. A verificação de incidentes e as sugestões de rota nas vias desse cruzamento param até ele voltar.
 
@@ -259,13 +291,37 @@ Pelas arquiteturas dadas nas aulas:
 - **Sensores, veículos ligados e veículos de emergência são agentes reativos.** Cada um reage ao que percebe com uma regra fixa e sem representação do mundo: o sensor mede e relata uma paragem, o veículo relata o obstáculo e avalia a sugestão contra a rota que lhe falta, e o veículo de emergência pede o corredor ao entrar em cada via.
 - **O controlador é híbrido, em camadas.** A camada reativa é a regra de max-pressure, que decide a fase a cada segundo só com as filas. Por cima dela, uma camada deliberativa guarda estado e compromissos: a reputação das fontes, os incidentes confirmados, os contratos e os corredores concedidos. Esta camada pode sobrepor-se à reativa, como na regra R2, mas nunca às regras de segurança do ambiente (R3).
 - **A unidade de resposta é deliberativa no protocolo.** Compromete-se com um lance, só licita num concurso de cada vez, e mantém a tarefa até a acabar ou lha cancelarem.
+- **O gestor de incidentes da cidade é um agente BDI**, com os planos escritos em AgentSpeak (`traffic/agents/incident_manager.asl`). Está descrito em "Gestor de incidentes da cidade (BDI)".
 
-Não usamos agentes BDI (SPADE-BDI 0.3.3), embora o guia das aulas o instale e o agente de teste desse guia corra neste ambiente. Vimos no código do SPADE-BDI duas razões para isso:
+##### Raciocínio deliberativo
 
-- **Relógio.** O `BDIAgent` cria no construtor um `BDIBehaviour`, que é um `CyclicBehaviour` normal: faz um ciclo de raciocínio de cada vez que o ciclo de eventos lhe dá a vez, tantos quantos o tempo real deixar. As decisões do sistema têm prazos em segundos simulados (o verde mínimo, a limpeza, a janela dos corredores, o prazo dos lances). Com o interpretador de AgentSpeak fora do relógio dos passos sincronizados, os resultados deixariam de ser reprodutíveis. Foi a mesma razão que nos fez pôr de parte o `FSMBehaviour`, e o `SimAgent` recusa os dois.
-- **Mensagens.** A ação `.send` do AgentSpeak só conhece as forças ilocutórias `tell`, `untell`, `achieve`, `unachieve`, `tellHow`, `untellHow` e `askHow`, e envia-as todas com a performativa `BDI`. Os protocolos FIPA do sistema precisam de `cfp`, `propose`, `accept-proposal`, `agree`, `refuse` e `subscribe`, com `protocol` e `conversation-id`. Um agente BDI teria de os enviar por ações escritas em Python, e ao AgentSpeak sobraria a escolha de planos de uma linha.
+O que distingue um agente deliberativo de um reativo não é usar BDI. É guardar uma representação interna, raciocinar sobre ela, comparar alternativas e decidir com mais do que a regra imediata estímulo-resposta. A tabela diz, para os dois agentes deliberativos, o que cada um representa, como o atualiza, o que decide com isso e que alternativas compara.
 
-O que o modelo BDI descreve está no sistema, sem o interpretador. No controlador, as crenças são as leituras, o estado dos vizinhos, a reputação das fontes e as saídas bloqueadas. Os desejos são escoar as filas, dar passagem às emergências e desfazer os incidentes. As intenções são os compromissos que assume e mantém: as subscrições, os corredores concedidos e os contratos adjudicados. Cada compromisso dura até ser cumprido ou até o controlador deixar de o achar possível: o corredor é libertado 30 s depois da hora prevista, e o contrato reabre quando a unidade falha ou se cala. É o compromisso *single-minded* do livro do Wooldridge. Estes compromissos vivem nas máquinas de estados de cada conversa.
+| | Controlador de cruzamento (camada deliberativa) | Gestor de incidentes (BDI) |
+|---|---|---|
+| **O que representa** | A reputação de cada fonte; os relatos de cada via na janela de 300 s; os incidentes que confirmou e as vias bloqueadas pelos vizinhos; os contratos (quem ganhou, quando chega); os corredores concedidos (hora prevista, posição na ordem, preço). | Os incidentes da cidade e o seu estado (a concurso, adjudicado, à espera), as fontes de cada um, as observações que pediu, os pontos de congestionamento, as vias que cada ambulância tem pela frente, e a fiabilidade de cada fonte. |
+| **Como se atualiza** | Cada relato entra na janela; o `NeighbourState` e o `IncidentConfirmed` atualizam as saídas bloqueadas; o resultado de cada contrato sobe ou corta a reputação das fontes; os lances fixam o contrato; a passagem da ambulância fecha o corredor. | Cada mensagem dos controladores e das ambulâncias vira uma alteração de crença (`incident`, `stage`, `assigned`, `hotspot`, `ahead`). As respostas às suas perguntas trazem `observed`. O resultado de cada incidente revê a fiabilidade das fontes, nos planos em AgentSpeak. |
+| **Que decisões dependem disso** | Confirmar ou não um incidente; explicar uma paragem por uma saída cheia, em vez de a tomar por incidente; tirar a via bloqueada da pressão; a que unidade adjudicar; por que ordem servir dois corredores; que saídas desaconselhar. | Questionar um incidente; retirar a unidade de um incidente que as observações desmentem; mandar a unidade primeiro a outro incidente; retomar o que ficou suspenso quando um incidente acaba. |
+| **Que alternativas compara** | Há ou não há incidente (voto pesado pela reputação, ver "Ligação aos conceitos das aulas"); os lances de cada unidade; as duas ordens possíveis de dois corredores, pelo atraso pesado pelos lances (VCG). | Deixar a unidade onde vai ou mandá-la primeiro a outro incidente, pelo valor de cada um: credibilidade vezes impacto, com uma margem para não mudar por pouco. |
+
+**Porque é deliberativo, e não só reativo.** A mesma perceção dá decisões diferentes conforme o que o agente já sabe. Um relato do sensor confirma um incidente se a fonte tiver boa reputação e a paragem não se explicar a jusante, e não confirma nada se a fonte já errou ou se a saída estiver cheia. Um `IncidentStatus` "à espera" leva o gestor a mexer na unidade de outro incidente só se esse valer menos e a unidade ainda estiver longe. Nos dois casos o agente compara alternativas antes de agir e mantém compromissos ao longo do tempo: o contrato até a unidade acabar ou se calar, o corredor até a ambulância passar ou o prazo acabar, e, no gestor, cada intenção até ser cumprida ou deixar de servir.
+
+##### O BDI no relógio simulado
+
+O SPADE-BDI 0.3.3 não serve tal como vem, e vimo-lo no código dele:
+
+- **Relógio.** O `BDIAgent` cria no construtor um `BDIBehaviour`, que é um `CyclicBehaviour` normal: faz um passo do interpretador de AgentSpeak de cada vez que o ciclo de eventos lhe dá a vez e dorme 0,1 s de tempo real quando não tem nada para fazer. As decisões do sistema têm prazos em segundos simulados (o verde mínimo, a limpeza, a janela dos corredores, o prazo dos lances). Com o raciocínio fora do relógio dos passos sincronizados, os resultados mudariam com a carga do computador. Foi a mesma razão que nos fez pôr de parte o `FSMBehaviour`, e o `SimAgent` recusa os dois.
+- **Mensagens.** A ação `.send` do AgentSpeak só conhece as forças ilocutórias `tell`, `untell`, `achieve`, `unachieve`, `tellHow`, `untellHow` e `askHow`, e envia-as todas com a performativa `BDI`. Os protocolos do sistema precisam de `request`, `query-ref`, `inform`, `refuse`, com `protocol` e `conversation-id`.
+
+O SPADE-BDI é, no entanto, só um invólucro: o raciocínio é do python-agentspeak, o interpretador de AgentSpeak(L) de que ele depende. `traffic/mas/bdi.py` corre esse mesmo interpretador de outra forma:
+
+- **No relógio.** Em cada segundo simulado, o agente transforma o correio em alterações de crença (como o `set_belief` do SPADE-BDI) e o interpretador raciocina até todas as intenções terem acabado ou estarem à espera. O `.wait` conta tempo simulado.
+- **Por ordem fixa.** O python-agentspeak guarda as crenças de cada functor num `set`. Os literais têm o hash das suas cadeias de caracteres, que o Python baralha em cada processo, por isso uma consulta que encaixe em várias crenças tentava-as por uma ordem diferente de corrida para corrida. As crenças ficam pela ordem em que chegaram, e a mesma semente dá o mesmo registo de eventos. Um teste confirma-o com três sementes de hash diferentes.
+- **Com FIPA-ACL.** Os planos agem por ações escritas em Python (`.observe`, `.intervene`), que constroem as mensagens com os esquemas de `traffic/mas/messages.py`, e a rede simulada entrega-as.
+
+Os planos, as regras, as crenças e os objetivos ficam em AgentSpeak, como num agente do SPADE-BDI.
+
+No controlador, o que o modelo BDI descreve está no código Python, sem o interpretador. As crenças são as leituras, o estado dos vizinhos, a reputação das fontes e as saídas bloqueadas. Os desejos são escoar as filas, dar passagem às emergências e desfazer os incidentes. As intenções são os compromissos que assume e mantém: as subscrições, os corredores concedidos e os contratos adjudicados. Cada compromisso dura até ser cumprido ou até o controlador deixar de o achar possível: o corredor é libertado 30 s depois da hora prevista, e o contrato reabre quando a unidade falha ou se cala. É o compromisso *single-minded* do livro do Wooldridge. Estes compromissos vivem nas máquinas de estados de cada conversa. Não passámos o controlador para AgentSpeak porque as suas decisões são regras de controlo, segundo a segundo, e um ciclo de crenças e intenções pouco lhes acrescentaria. A deliberação a sério, sobre a cidade inteira, está no gestor.
 
 Cada agente tem um só `SteppedBehaviour`, que trata todo o correio desse segundo e escolhe o tratamento pelo esquema da mensagem. O controlador podia ter um comportamento por papel, cada um com o seu template (`template_for`), mas os quatro papéis partilham o que o controlador sabe: o mesmo `NeighbourState` serve para decidir a fase, para explicar uma paragem e para saber que saídas desaconselhar. Um só comportamento também fixa a ordem em que os papéis agem dentro do segundo, o que mantém o registo de eventos igual entre corridas. Os templates funcionam e têm testes, mas não são o mecanismo de despacho.
 
@@ -426,6 +482,76 @@ Quando o conjunto muda, envia-o a cada veículo da lista que ainda não o recebe
 
 O atraso de um veículo que muda de rota conta sempre em relação à rota com que partiu, para um desvio não parecer mais rápido do que foi.
 
+### Gestor de incidentes da cidade (BDI)
+
+Implementado em `traffic/agents/incident_manager.asl` (os planos, em AgentSpeak), `traffic/agents/incident_manager.py` (as mensagens que viram crenças, as ações e os protocolos) e `traffic/mas/bdi.py` (o interpretador no relógio simulado). Corre na variante `system:bdi`, que é o sistema completo com o gestor por cima.
+
+**Porque existe.** Cada controlador contrata a unidade do seu incidente por Contract Net, e uma unidade licita no primeiro concurso que ouve. É uma atribuição gulosa (ver "Ligação aos conceitos das aulas"): no `incident_stress`, com um só reboque e quatro sensores avariados, o reboque ia a falsos alarmes enquanto o incidente real esperava. E um falso alarme confirmado não custa só a viagem: enquanto não fecha, o controlador dá a via por bloqueada e os vizinhos mandam o trânsito à volta. Nenhum controlador vê os outros incidentes, por isso nenhum pode decidir isto. O gestor vê a cidade inteira, mas só pede: quem decide continua a ser o controlador de cada incidente.
+
+**Crenças.** Vêm das mensagens que recebe, e cada uma vira uma crença em AgentSpeak:
+
+- dos controladores, pelo `IncidentStatus` de cada incidente que confirmaram: `incident(I, Via, Cruzamento)`, `stage(I, Estado)` (a concurso, adjudicado, à espera), `assigned(I, Unidade, Chegada)`, `sources(I, N)`, `source_of(I, Fonte)` e `persistent(I)`;
+- dos controladores, pelo `CongestionAlert`: `hotspot(Cruzamento, Via)`, as saídas quase cheias;
+- das ambulâncias, pelo `EmergencyRoute` que enviam ao entrar em cada via: `ahead(Veículo, Via)`, as vias que ainda têm pela frente;
+- das suas perguntas: `observed(I, T, Fila, FilaMínima, Ocupação, Capacidade)`, o que o sensor da via mede agora;
+- dele próprio: `reliability(Fonte, R)`, a fiabilidade que atribui a cada fonte, revista quando um incidente acaba, e `flowing(I, K)`, quantas observações viram a fila esvaziar.
+
+**Desejos.** São os três objetivos permanentes que os planos servem:
+
+- **D1, minimizar a perturbação.** As unidades vão primeiro aonde o bloqueio é mais provavelmente real, e não se gastam em falsos alarmes.
+- **D2, manter o acesso de emergência.** Um incidente no caminho de uma ambulância passa à frente dos outros.
+- **D3, restabelecer o fluxo normal.** Um incidente fecha logo que a via volta a andar, para os vizinhos deixarem de a evitar: um falso alarme, ou um incidente já desfeito cujo `TaskDone` se perdeu. Quando um incidente acaba, retoma-se o que ficou suspenso por causa dele.
+
+**Intenções.** Cada linha é um plano, ou um grupo de planos, do ficheiro `.asl`:
+
+| Intenção | Quando a adota | O que faz | Quando a revê ou larga |
+|---|---|---|---|
+| Questionar um incidente (`!observe`) | Um incidente novo é duvidoso: credibilidade abaixo de 0,5 | Pergunta ao controlador, de 30 em 30 s, o que o sensor mede (FIPA-Query), até 10 vezes | Larga-a quando a fila mínima chega a 3 veículos (há bloqueio) ou o incidente acaba |
+| Vigiar a via depois da chegada (`!watch`, `!check`) | Uma unidade é adjudicada | Um minuto depois da hora de chegada, pergunta de 30 em 30 s o que o sensor mede, até 12 vezes | Acaba quando o incidente fecha |
+| Fechar o incidente | Duas observações seguidas viram a fila esvaziar | Pede ao controlador que o feche (`dismiss`) | Larga-a se o controlador recusar, porque as suas leituras não concordam |
+| Mandar a unidade primeiro a outro incidente (`!reallocate`) | Um incidente fica à espera de unidade, e a única que serve vai a caminho de outro que vale menos, a mais de 10 s de lá chegar | Pede ao controlador do primeiro que a liberte e só volte a chamar 120 s depois; quando ele confirma, pede ao do segundo que chame já | Se o segundo arranjar unidade antes da confirmação, a intenção perdeu o sentido: desfaz a libertação, pedindo ao primeiro que chame já. Se o primeiro recusar ou não responder em 5 s, larga-a |
+| Retomar o que esperou (`!resume_held`) | Um incidente acaba | Pede que chame já um incidente libertado antes, se ainda for credível e estiver à espera | — |
+
+**Deliberação.** Quando um incidente B fica à espera, o gestor compara as duas linhas de ação que tem: deixar a unidade ir para o incidente A, onde já vai, ou mandá-la primeiro a B. Para isso dá um valor a cada incidente, credibilidade vezes impacto, com regras em AgentSpeak:
+
+```prolog
+credibility(I, 1.0) :- blocking(I).                          // a fila nunca esvazia
+credibility(I, 0.1) :- not blocking(I) & refuted(I).          // esvaziou duas vezes
+credibility(I, 0.9) :- not blocking(I) & not refuted(I) & independent(I).
+credibility(I, C) :- not blocking(I) & not refuted(I) & not independent(I)
+                     & source_of(I, S) & reliability_of(S, R) & C = R * 0.5.
+impact(I, 3) :- urgent(I).                                    // no caminho de uma ambulância
+impact(I, 2) :- not urgent(I) & disruptive(I).                // a via está cheia
+impact(I, 1) :- not urgent(I) & not disruptive(I).
+value(I, V) :- credibility(I, C) & impact(I, M) & V = C * M.
+worth_more(B, A) :- value(B, VB) & value(A, VA) & margin(D) & VB > VA + D.
+```
+
+Só muda de linha de ação se B valer mais do que A por pelo menos 0,3, para não trocar de ideias por pouco, e se a unidade ainda estiver a mais de 10 s de A. Um alarme do sensor sozinho, com a reputação inicial de 0,7, vale 0,35; um incidente com dois veículos ligados vale 0,9; o mesmo no caminho de uma ambulância vale 2,7. Estes números foram escolhidos à mão, pelo raciocínio acima, e não afinados em sementes à parte, como o plano fixo e o max-pressure.
+
+**Questionar antes de gastar, e verificar depois.** Uma via bloqueada no fim mantém veículos na linha de paragem: a fila nunca chega a zero. Numa via que só pareceu parada, a fila esvazia em cada verde. Por isso o controlador guarda os últimos 30 s de filas de cada entrada e, quando o gestor pergunta, diz a fila atual e a mais pequena desse intervalo (`ObservationReport`). É uma segunda observação, diferente da que confirmou o incidente: o sensor avariado dá falsas suspeitas de paragem, mas as leituras da fila continuam certas.
+
+**Compromisso.** No livro do Wooldridge, um agente *single-minded* mantém uma intenção até a julgar cumprida ou impossível, e um *open-minded* mantém-na enquanto ela servir os seus desejos. O gestor é *open-minded*. Cada intenção larga-se quando é cumprida (a observação mostra um bloqueio, e deixa de perguntar), quando se torna impossível (o controlador recusa ou não responde) e também quando deixa de servir: a libertação pedida para B desfaz-se se B arranjar unidade entretanto. Em AgentSpeak isto é natural: cada plano tem um contexto, que se volta a avaliar a cada passo, e os eventos de crença (`+stage(B, awarded)`) disparam a revisão.
+
+```prolog
++stage(B, waiting) : not held(B) & not releasing(_, _) & not releasing(B, _)
+                     & assigned(A, U, ArriveAt) & far(ArriveAt) & worth_more(B, A)
+    <- !reallocate(U, A, B).
+
++stage(B, awarded) : releasing(A, B)
+    <- .note(revise, reallocate, A, B); -releasing(A, B); +obsolete(A).
+```
+
+**Aprender com os resultados.** Quando um incidente acaba, o controlador diz se era real. O gestor revê a fiabilidade de cada fonte desse incidente: sobe 30% do que falta até 1, se era real, e cai para metade, se não era. É a mesma regra da reputação do controlador, mas o gestor junta o que se passou em todos os cruzamentos.
+
+**O que o controlador faz com cada pedido.** Decide sempre ele:
+
+- `release`: liberta a unidade e espera o tempo pedido antes de voltar a chamar, se a unidade ainda estiver a mais de 5 s do local. Senão recusa: pode já estar a trabalhar.
+- `call_now`: chama as unidades já, se o contrato estiver à espera.
+- `dismiss`: fecha o incidente, se a fila da via tiver chegado a zero nos últimos 30 s das suas próprias leituras, e avisa os vizinhos de que a via está livre (`IncidentCleared`). Senão recusa. Se nenhuma unidade chegou ainda ao local, ninguém tirou nada dali: era um falso alarme, a unidade é mandada cancelar e as fontes perdem metade da reputação, como quando a unidade não encontra nada. Se a unidade já lá chegou, desfez o bloqueio e o relato perdeu-se, ou não encontrou nada e esse relato perdeu-se; o controlador fecha o incidente sem julgar as fontes.
+
+Uma unidade mandada cancelar a meio da viagem fica no último cruzamento por onde passou, e a viagem seguinte parte daí.
+
 ### Serviços
 
 O modelo de serviços do Gaia descreve, para cada agente, as funções que cumpre, com as entradas, as saídas e as condições antes e depois. Os serviços saem das atividades e dos protocolos dos papéis. Os números são os valores por omissão do código.
@@ -449,6 +575,13 @@ O modelo de serviços do Gaia descreve, para cada agente, as funções que cumpr
 | Pedir corredor | Veículo de emergência (TRÂNSITO_EMERGÊNCIA) | entrada numa via que acaba num cruzamento | `CorridorRequest` com a urgência como lance (0 sem créditos) | — | sem resposta em 3 s repete, até 2 vezes; depois atravessa como sem corredor; desconta dos créditos o preço que vem no `CorridorDone` |
 | Licitar | Unidade (RESPOSTA_INCIDENTE) | `CallForProposals` | `Proposal` com o tempo de chegada, ou `ProposalDeclined` | livre e sem outro lance pendente | um lance aceite compromete-a; caduca 10 s depois do prazo |
 | Resolver incidente | Unidade (RESPOSTA_INCIDENTE) | `ProposalAccepted`, o local | `TaskDone` ou `TaskFailed` (`nothing found`) | adjudicação recebida | via livre, ou alarme falso comunicado |
+| Informar a cidade | Controlador (VERIFICAÇÃO_INCIDENTES, GESTÃO_CONTRATOS) | mudança de estado de um incidente seu, ou das saídas quase cheias | `IncidentStatus`, `CongestionAlert` ao gestor | variante `system:bdi` | o gestor sabe sempre o último estado |
+| Responder a uma observação | Controlador (VERIFICAÇÃO_INCIDENTES) | `ObservationRequest` | `ObservationReport` com a fila atual e a mínima dos últimos 30 s, ou `ObservationRefused` | leitura fresca da via | — |
+| Intervir num contrato | Controlador (GESTÃO_CONTRATOS) | `InterventionRequest` | `InterventionDone` ou `InterventionRefused` | pedido do gestor; para libertar, unidade a mais de 5 s; para fechar, fila a zero nos últimos 30 s | libertar: o contrato espera; chamar já: novo concurso; fechar: `IncidentCleared`, e, se a unidade ainda não chegou, falso alarme com a reputação a metade |
+| Questionar um incidente | Gestor (SUPERVISÃO_INCIDENTES) | incidente com credibilidade abaixo de 0,5 | `ObservationRequest` de 30 em 30 s | — | no máximo 10 perguntas; para quando há bloqueio |
+| Reafetar uma unidade | Gestor (SUPERVISÃO_INCIDENTES) | incidente à espera, unidade a caminho de outro | `InterventionRequest` `release`, depois `call_now` | o que espera vale mais 0,3; unidade a mais de 10 s | a unidade vai primeiro ao que vale mais, ou a intenção é largada |
+| Fechar um incidente | Gestor (SUPERVISÃO_INCIDENTES) | duas observações seguidas com a fila a esvaziar, de um incidente duvidoso ou depois da chegada da unidade | `InterventionRequest` `dismiss` | — | a via volta a contar; num falso alarme, a fiabilidade das fontes cai |
+| Anunciar a rota | Veículo de emergência (TRÂNSITO_EMERGÊNCIA) | entrada numa via | `EmergencyRoute` ao gestor | variante `system:bdi` | rota vazia no fim da viagem |
 
 Os quatro papéis do controlador partilham o que ele sabe. É por isso que o mesmo `NeighbourState` serve para decidir a fase, para explicar uma paragem sem a confundir com um incidente e para saber que saídas desaconselhar.
 
@@ -487,6 +620,15 @@ Implementados em `traffic/mas/messages.py`, seguindo as especificações em `FIP
 | `IncidentCleared` | inform | | controlador → vizinhos | `incident_id`, `link` |
 | `VehicleApproaching` | inform | | veículo ligado → controlador seguinte | `link` |
 | `RouteAdvice` | inform | | controlador → veículos que se aproximam | `avoid_links`, `reason` |
+| `IncidentStatus` | inform | | controlador → gestor | `incident_id`, `link`, `node`, `stage`, `sources`, `persistent`, `unit`, `arrive_at`, `real` |
+| `CongestionAlert` | inform | | controlador → gestor | `node`, `links` |
+| `EmergencyRoute` | inform | | emergência → gestor | `vehicle`, `links`, `urgency` |
+| `ObservationRequest` | query-ref | fipa-query | gestor → controlador | `incident_id`, `link` |
+| `ObservationReport` | inform | fipa-query | controlador → gestor | `incident_id`, `link`, `queue`, `min_queue`, `occupancy`, `capacity` |
+| `ObservationRefused` | refuse | fipa-query | controlador → gestor | `incident_id`, `reason` |
+| `InterventionRequest` | request | fipa-request | gestor → controlador | `incident_id`, `action` (`release`, `call_now`, `dismiss`), `hold_s`, `reason` |
+| `InterventionDone` | inform (done) | fipa-request | controlador → gestor | `incident_id`, `action` |
+| `InterventionRefused` | refuse | fipa-request | controlador → gestor | `incident_id`, `action`, `reason` |
 | `NotUnderstood` | not-understood | o da mensagem recebida | qualquer → remetente | `reason` |
 
 "Inform (done)" e "inform (result)" são as variantes `inform-done` e `inform-result` dos diagramas FIPA. Em ACL, ambas têm a performativa `inform`.
@@ -495,6 +637,7 @@ Como isto cumpre as especificações:
 
 - **Identificação da conversa.** O FIPA exige um `conversation-id` único, atribuído por quem inicia e presente em todas as mensagens. No SPADE, esse parâmetro é o `thread`, e `encode` recusa uma mensagem de protocolo sem ele. Num Contract Net, todas as unidades usam o mesmo identificador e distinguem-se pelo remetente.
 - **Fim do corredor.** Num FIPA-Request, só quem aceitou pode concluir o pedido, por isso é o controlador que envia `CorridorDone` quando vê o veículo atravessar. Se o veículo não chegar a tempo, envia `CorridorFailed`, e o corredor não fica preso. O `CorridorCancel` serve só para o veículo que muda de rota: usá-lo também na passagem normal transformaria uma exceção do protocolo no caso habitual.
+- **Respostas sem `agree`.** No FIPA-Request e no FIPA-Query, o participante pode responder logo com o resultado, sem `agree`, quando faz o que lhe pedem de imediato. É o que o controlador faz com os pedidos do gestor.
 - **Prazos.** O prazo dos lances vai no parâmetro `reply-by`, como pede a especificação do Contract Net. É a nossa única diferença em relação ao FIPA: o valor está em segundos simulados, não numa data, porque os agentes correm em tempo simulado.
 - **Lances.** Um lance aceite compromete a unidade. Um lance que chegue depois do prazo é rejeitado com o motivo no `reason`.
 - **Ordem das leituras.** O FIPA-Subscribe pressupõe que as leituras chegam por ordem. Com variação no atraso (`jitter_s`), isso pode falhar, e o controlador tem de usar o `sim_time` para ignorar uma leitura mais antiga do que a última.
@@ -518,6 +661,9 @@ Cada protocolo FIPA é uma máquina de estados por conversa, dentro de um `Stepp
 | ContratarUnidade | Contract Net | controlador → unidades | 3 s para os lances | nova chamada 30 s depois, se ninguém licitar | `TaskDone`, `TaskFailed` ou cancelamento |
 | PedirCorredor | Request | veículo de emergência → controlador | 3 s | 2 | `CorridorDone`, `CorridorFailed` ou recusa |
 | AnunciarAproximação e AconselharRota | `inform` | veículo → controlador → veículo | — | — | o veículo passa o cruzamento |
+| InformarSituação | `inform` | controlador ou ambulância → gestor | — | não repete; a mensagem seguinte diz o estado novo | o incidente acaba, ou a ambulância chega |
+| PedirObservação | Query | gestor → controlador | 5 s | a pergunta seguinte, 30 s depois | `inform` ou `refuse` |
+| PedirIntervenção | Request | gestor → controlador | 5 s | não repete: sem resposta, conta como recusa | `inform-done` ou `refuse` |
 
 #### SubscreverLeituras (FIPA-Subscribe)
 
@@ -645,14 +791,47 @@ sequenceDiagram
 
 O controlador guarda cada veículo durante 180 s e só lhe volta a escrever quando o conjunto de saídas a evitar muda. Uma saída cheia deixa de contar abaixo de 60% da capacidade. O veículo só ouve o controlador do cruzamento seguinte, e nunca lhe diz o destino.
 
+#### InformarSituação, PedirObservação e PedirIntervenção
+
+```mermaid
+sequenceDiagram
+  participant A as Controlador de A
+  participant G as Gestor de incidentes
+  participant B as Controlador de B
+  A-->>G: inform (IncidentStatus: A adjudicado, chega às 300)
+  B-->>G: inform (IncidentStatus: B à espera)
+  Note over G: B vale mais do que A, e a unidade ainda está longe
+  G->>A: request (InterventionRequest: release, 120 s)
+  alt a unidade ainda está a mais de 5 s
+    A-->>G: inform-done (InterventionDone)
+    G->>B: request (InterventionRequest: call_now)
+    B-->>G: inform-done (InterventionDone)
+  else
+    A-->>G: refuse (InterventionRefused: motivo)
+  end
+  opt incidente duvidoso
+    G->>A: query-ref (ObservationRequest: via)
+    A-->>G: inform (ObservationReport: fila, fila mínima)
+    Note over G: a fila esvaziou duas vezes
+    G->>A: request (InterventionRequest: dismiss)
+    A-->>G: inform-done, se as suas leituras concordarem
+  end
+```
+
+- Os controladores mandam um `IncidentStatus` sempre que muda o estado de um incidente ou a unidade, e um `CongestionAlert` quando muda o conjunto das saídas quase cheias. As ambulâncias mandam um `EmergencyRoute` ao entrar em cada via, e um vazio no fim da viagem. Só quando o gestor existe.
+- O gestor só fala com o controlador de cada incidente, que sabe pelo remetente do `IncidentStatus`. Nunca fala com as unidades.
+- O controlador faz o que pode logo, por isso responde com o resultado, sem `agree`. Um pedido sem resposta em 5 s conta como recusado.
+- Uma libertação deixa o contrato à espera, com a unidade cancelada. Se o cancelamento se perder, a unidade acaba a viagem e o relato dela continua a contar.
+
 ## Ligação aos conceitos das aulas
 
 - **Atos de fala.** Cada mensagem tem uma performativa com o sentido do FIPA-ACL: um `inform` quer que o recetor acredite no conteúdo (uma leitura, um estado, um bloqueio), um `request` pede uma ação que o recetor decide fazer ou não (o corredor), e um `cfp` abre uma negociação. O controlador nunca muda o sinal de outro: só lhe diz o que sabe, e cada um decide (regra R4). É a diferença entre invocar um método e pedir a um agente autónomo.
 - **Verificação como voto.** Confirmar um incidente é uma escolha social entre duas hipóteses, há ou não há bloqueio, com um voto ponderado por quota: cada fonte vota com o peso da reputação vezes a confiança, e a hipótese "há" ganha com pelo menos 2 votantes e peso 0,8. A persistência é a exceção, em que uma só fonte com boa reputação decide. A manipulação estratégica que as aulas discutem (votar contra as próprias preferências para mudar o resultado) não se põe, porque as fontes não têm preferências sobre o resultado. A reputação existe para os erros, não para a estratégia. Com só duas hipóteses, a votação reduz-se a uma maioria, aqui pesada, e os resultados de impossibilidade das aulas (Arrow e Gibbard-Satterthwaite) não se aplicam, porque só valem com mais de duas alternativas.
-- **Contract Net como leilão.** É um leilão reverso de primeiro preço e licitação fechada, numa só ronda, com o tempo de chegada como preço (ver "Decisões"). Com unidades cooperativas, licitar a verdade é o natural, e o VCG não acrescentaria nada. O limite está noutro sítio: cada incidente tem o seu leilão, e uma unidade licita num de cada vez. Com vários incidentes ao mesmo tempo, a atribuição é gulosa: a unidade vai para o primeiro concurso que ouve, mesmo que valesse mais noutro. A atribuição ótima de várias unidades a vários incidentes seria um leilão combinatório, com o problema de determinação do vencedor que as aulas mostram ser NP-difícil. No `incident_stress`, com um só reboque e falsos alarmes, é isto que faz o incidente real esperar.
+- **Contract Net como leilão.** É um leilão reverso de primeiro preço e licitação fechada, numa só ronda, com o tempo de chegada como preço (ver "Decisões"). Com unidades cooperativas, licitar a verdade é o natural, e o VCG não acrescentaria nada. O limite está noutro sítio: cada incidente tem o seu leilão, e uma unidade licita num de cada vez. Com vários incidentes ao mesmo tempo, a atribuição é gulosa: a unidade vai para o primeiro concurso que ouve, mesmo que valesse mais noutro. A atribuição ótima de várias unidades a vários incidentes seria um leilão combinatório, com o problema de determinação do vencedor que as aulas mostram ser NP-difícil. No `incident_stress`, com um só reboque e falsos alarmes, é isto que faz o incidente real esperar. O gestor de incidentes não resolve o leilão combinatório: decide, um par de incidentes de cada vez, se compensa tirar a unidade a um para a dar a outro, e pede-o aos dois controladores. É uma melhoria local sobre a atribuição gulosa, barata em mensagens, e não a atribuição ótima.
 - **Leilão de prioridade como desenho de mecanismos.** Nas ambulâncias, os participantes têm interesses próprios: cada tripulação quer passar primeiro. É o caso em que as aulas pedem um mecanismo compatível com os incentivos, e por isso usamos o VCG, a generalização do leilão de Vickrey. Cada ambulância paga o custo social que impõe às outras, o preço não depende do seu próprio lance, e declarar a urgência verdadeira é estratégia dominante. É de lance fechado e de uma só ronda, porque o inglês e o holandês pedem várias rondas, e entre o pedido e o momento em que o controlador tem de agir há cerca de 3 s. O que se leiloa é a ordem de passagem num cruzamento, e não um conjunto de bens: a determinação do vencedor compara duas ordens e não tem o custo de um leilão combinatório (ver "Leilão de prioridade").
 - **Ontologia e linguagem de conteúdo.** Todas as mensagens levam `ontology` = `urban-traffic` e `language` = `json` nos metadados. A ontologia são os esquemas de `traffic/mas/messages.py`: fixam os termos (via, fila, fase, incidente, corredor) e os campos de cada mensagem, e uma mensagem que não lhes obedeça recebe `not-understood`. Não é uma ontologia formal em OWL. É o acordo de vocabulário de que as aulas falam, feito em código e verificado em cada mensagem.
-- **Arquiteturas de agentes.** Sensores e veículos são reativos, o controlador é híbrido em camadas, e os seus compromissos leem-se como crenças, desejos e intenções. Não usamos o SPADE-BDI, pelas razões de "Arquitetura interna dos agentes".
+- **Arquiteturas de agentes.** Sensores e veículos são reativos, o controlador é híbrido em camadas, e o gestor de incidentes é um agente BDI escrito em AgentSpeak(L). O BDI está onde a deliberação faz sentido: no nível da cidade, sobre incidentes que duram minutos e recursos que não chegam para todos, e não no ciclo dos semáforos, segundo a segundo.
+- **Raciocínio prático.** O gestor faz as duas partes do raciocínio prático do livro do Wooldridge. A deliberação escolhe o que quer: compara o valor dos incidentes e escolhe a que intenção se compromete. O raciocínio meios-fins escolhe como lá chegar: a biblioteca de planos em AgentSpeak, em que cada plano tem um evento, um contexto e um corpo. A estratégia de compromisso é *open-minded*: uma intenção larga-se quando é cumprida, quando é impossível ou quando deixa de servir os desejos (ver "Gestor de incidentes da cidade (BDI)").
 - **Simulação baseada em agentes.** Os passos sincronizados são o escalonador por ticks (*time-stepped*) das ferramentas de ABMS: o ambiente avança de segundo a segundo, e em cada tick todos os agentes percebem e agem. A diferença para um ABMS clássico é que os agentes são agentes SPADE que comunicam por FIPA-ACL, e não regras dentro do simulador.
 - **Metodologia.** As três fases do Gaia organizam este documento. Os modelos de papéis e de interações foram revistos no fim do desenho arquitetural, como o Gaia pede ("Papéis e interações finais"), e as regras organizacionais R1 a R7 são as restrições que todas as decisões de desenho respeitam.
 
@@ -674,6 +853,10 @@ A última coluna diz como ficou em código.
 | Corredor sem resposta | `CorridorRequest` sem resposta no prazo | O veículo repete e segue pelas regras normais, se for preciso | Implementado: repete até 2 vezes na mesma conversa e depois atravessa como sem corredor |
 | Corredor não usado | O veículo aceite não atravessa no tempo previsto | O controlador envia `CorridorFailed` e retoma a decisão normal | Implementado: 30 s depois da hora prevista. Se o veículo ainda estiver na via, pede outra vez, uma só vez. |
 | Corredores em conflito | As janelas de um pedido sobrepõem-se às de um corredor já concedido no outro eixo | O controlador concede os dois e decide a ordem de passagem com o leilão de prioridade; quem fica em segundo espera pela mudança de fase | Implementado; medido no cenário `emergencies`. A variante `system:fcfs` recusa o segundo, que atravessa como sem corredor. |
+| Gestor de incidentes avariado | Nenhuma: ninguém depende dele | Os controladores contratam como na variante `system` | Por construção: os controladores só fazem o que ele pede |
+| Pedido do gestor sem resposta | 5 s sem `InterventionDone` nem `InterventionRefused` | Conta como recusado e a intenção é largada, ou desfeita se já não servir | Implementado |
+| Cancelamento de uma unidade libertada perdido | A unidade continua a viagem | O relato dela (`TaskDone` ou `TaskFailed`) continua a contar para o incidente | Implementado |
+| `TaskDone` perdido | Sem o gestor, só o prazo de 900 s depois da chegada prevista; com ele, a fila volta a esvaziar | Sem o gestor, a via fica dada como bloqueada até o contrato reabrir e uma unidade não encontrar nada. Com ele, o controlador fecha o incidente logo que a fila esvazia, sem julgar as fontes | Implementado; visto no `incident_loss` |
 | Mensagem incompreensível | `decode` rejeita o esquema ou o conteúdo | Responder `not-understood` na mesma conversa, que pode terminar a interação. Um `not-understood` nunca recebe outro como resposta. | Implementado nos sensores e controladores |
 
 ## Avaliação
@@ -1024,4 +1207,6 @@ O que daqui se tira:
 - **Incidente aberto num controlador que avaria.** O contrato e a verificação vivem no controlador e morrem com ele. A unidade acaba o trabalho, mas o `TaskDone` perde-se, e os vizinhos, sem estado do controlador avariado, acreditam no último bloqueio conhecido durante 600 s. O controlador que volta não sabe de nada: só reconfirma o incidente pela regra da persistência, cerca de 240 s depois, se a via ainda estiver parada. Se entretanto ficou livre, não reconfirma. Mas, se a reconfirmar por causa da fila que ainda se está a desfazer, manda uma unidade a uma via já livre, ela não encontra nada e as fontes perdem reputação sem culpa. Resolver isto pedia que outro agente guardasse ou herdasse o estado do incidente, e nenhum cenário junta uma avaria com um incidente.
 - **Reputação só para fontes que voltam.** Cada viagem ligada é um agente novo, com um JID novo, por isso começa sempre com a reputação inicial. A reputação só se acumula nos sensores e na linha telefónica, que relatam muitas vezes ao mesmo controlador. Um veículo com a aplicação avariada nunca chega a pesar menos. Seria preciso um identificador persistente por veículo, que custa privacidade. Pelo mesmo motivo, cada controlador tem a sua própria tabela de reputação.
 - **Max-pressure perde capacidade num cruzamento saturado.** A regra pode mudar de fase ao fim do verde mínimo, e num cruzamento cheio nas duas fases muda quase sempre. Os 3 s de vermelho geral de cada mudança pesam mais do que num plano com verdes longos (ver "Resultados do cenário do evento").
+- **O gestor de incidentes assume bloqueios totais.** A observação que desmente um incidente é a fila esvaziar na linha de paragem, o que um bloqueio total nunca deixa. Um bloqueio parcial deixa passar alguns veículos, e a fila pode chegar a zero em momentos de pouco trânsito. Todos os incidentes dos cenários são totais. Com bloqueios parciais, o controlador recusaria menos vezes o fecho, e um incidente real podia ser fechado como falso. Seria reconfirmado pelas fontes, mas com elas já penalizadas.
+- **Os números do gestor não foram afinados.** A margem de 0,3, o fator 0,5 da credibilidade de uma só fonte, os 10 s de distância mínima e os 120 s de espera depois de uma libertação foram escolhidos pelo raciocínio de "Gestor de incidentes da cidade (BDI)". Não os variámos em sementes à parte, como o plano fixo e o max-pressure.
 - **Registos grandes.** Cada envio de mensagem fica no registo de eventos, e uma corrida da hora de ponta com agentes ocupa cerca de 90 MB. Os registos ficam fora do git, em `results/`.
