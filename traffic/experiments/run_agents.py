@@ -39,7 +39,6 @@ to the name of the results folder.
 """
 
 import argparse
-import asyncio
 import dataclasses
 import json
 import time

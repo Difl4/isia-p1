@@ -93,10 +93,6 @@ class SimulatedNetwork:
         """Make an agent unreachable, for example because it has failed."""
         self._agents.pop(str(jid), None)
 
-    def is_attached(self, jid: str) -> bool:
-        """Return whether messages to a JID can be delivered."""
-        return str(jid) in self._agents
-
     @property
     def in_transit(self) -> int:
         """Messages accepted and not yet delivered or dropped."""

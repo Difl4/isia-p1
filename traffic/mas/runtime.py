@@ -99,7 +99,8 @@ async def _with_embedded_server(main: Awaitable[None]) -> None:
         task.cancel()
         try:
             await asyncio.wait_for(task, SERVER_STOP_TIMEOUT_S)
-        except (asyncio.CancelledError, TimeoutError):
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            # Before Python 3.11, asyncio.TimeoutError is not the built-in one.
             pass
         AppConfig.app_config.process_pool_exe.shutdown(wait=False, cancel_futures=True)
 
