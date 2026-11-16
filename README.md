@@ -11,7 +11,7 @@ Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que contro
 
 ## Instalação
 
-É preciso Python 3.10–3.14. O ambiente foi testado com Python 3.13 no macOS.
+É preciso Python 3.10–3.13. O ambiente foi testado com Python 3.13 no macOS. O SPADE 4.1.4 declara `Requires-Python: <=3.14`, que o `pip` só aceita no 3.14.0 e recusa do 3.14.1 em diante.
 
 ```bash
 python3 -m venv .venv
