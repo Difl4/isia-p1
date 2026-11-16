@@ -10,13 +10,13 @@ from traffic.experiments.run_baseline import simulate
 from traffic.experiments.tables import (
     TABLES,
     Column,
-    Config,
     DelayedPerfectMaxPressure,
     Row,
     Table,
     cfg,
     configs_of,
     paired_difference,
+    pending_runs,
     render,
 )
 from traffic.policies.max_pressure import PerfectInformationMaxPressure
@@ -57,6 +57,15 @@ def test_every_configuration_of_the_tables_loads():
         scenario = config.load()
         if not config.uses_agents:
             config.reference_policy(scenario)
+
+
+def test_a_resumed_run_names_its_agents_as_an_uninterrupted_one(monkeypatch):
+    configs = [cfg("rush_hour", "fixed:tuned"), cfg("rush_hour", "agents:maxpressure")]
+    monkeypatch.setattr(tables, "_done", lambda config, seed: False)
+    fresh = pending_runs(configs, 3)
+    assert [(index, seed) for index, _, seed in fresh] == [(0, 1), (1, 2), (2, 3)]
+    monkeypatch.setattr(tables, "_done", lambda config, seed: seed == 1)
+    assert pending_runs(configs, 3) == fresh[1:]
 
 
 def test_rows_compare_only_with_rows_of_their_table():

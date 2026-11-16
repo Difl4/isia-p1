@@ -582,6 +582,33 @@ def run_agent_processes(configs: Iterable[Config], seeds: int, attempts: int = 2
             raise RuntimeError(f"{config.scenario} / {config.name} failed {attempts} times")
 
 
+def pending_runs(configs: Iterable[Config], seeds: int) -> list[tuple[int, Config, int]]:
+    """The agent runs still missing, each with its position among all the runs.
+
+    The position goes into the names of the agents of the run, and the names
+    seed their randomness. Counting the runs already done keeps the position,
+    and so the results, the same when an interrupted call is resumed.
+
+    Args:
+        configs: Configurations to run; the references are skipped.
+        seeds: Number of seeds, from 1.
+
+    Returns:
+        Position, configuration and seed of each run still to do.
+    """
+    runs = [
+        (config, seed)
+        for config in configs
+        if config.uses_agents
+        for seed in range(1, seeds + 1)
+    ]
+    return [
+        (index, config, seed)
+        for index, (config, seed) in enumerate(runs)
+        if not _done(config, seed)
+    ]
+
+
 def run_agent_configs(configs: Iterable[Config], seeds: int) -> None:
     """Run the agent configurations that are missing, all in one SPADE session.
 
@@ -589,18 +616,12 @@ def run_agent_configs(configs: Iterable[Config], seeds: int) -> None:
         configs: Configurations to run; the references are skipped.
         seeds: Number of seeds, from 1.
     """
-    pending = [
-        (config, seed)
-        for config in configs
-        if config.uses_agents
-        for seed in range(1, seeds + 1)
-        if not _done(config, seed)
-    ]
+    pending = pending_runs(configs, seeds)
     if not pending:
         return
 
     async def run_all() -> None:
-        for index, (config, seed) in enumerate(pending):
+        for index, config, seed in pending:
             scenario = config.load()
             started = time.perf_counter()
             metrics = await run_with_agents(

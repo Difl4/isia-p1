@@ -1,7 +1,6 @@
 """Tests for the event scenario: demand to one place, groups, zones and failures."""
 
 import json
-import random
 from pathlib import Path
 
 import pytest

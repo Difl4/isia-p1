@@ -182,7 +182,7 @@ class CorridorManager:
         if isinstance(payload, CorridorRequest):
             return self._on_request(payload, sender, thread, now)
         if isinstance(payload, CorridorCancel):
-            return self._on_cancel(payload, sender, thread, now)
+            return self._on_cancel(sender, thread, now)
         return []
 
     def _on_request(
@@ -344,9 +344,7 @@ class CorridorManager:
         self._answers[thread] = answer
         return answer
 
-    def _on_cancel(
-        self, cancel: CorridorCancel, sender: str, thread: str, now: int
-    ) -> list[Outgoing]:
+    def _on_cancel(self, sender: str, thread: str, now: int) -> list[Outgoing]:
         corridor = self._open.get(thread)
         if corridor is None or corridor.requester != sender:
             return []
