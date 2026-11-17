@@ -154,6 +154,7 @@ class World:
         incidents: tuple[Incident, ...] = (),
         emergencies: tuple[EmergencyTrip, ...] = (),
         red_crossing_s: int = 15,
+        pedestrians: tuple[tuple[int, str], ...] = (),
     ) -> None:
         """Create the world with every link empty.
 
@@ -168,6 +169,9 @@ class World:
             emergencies: Trips of emergency vehicles.
             red_crossing_s: Seconds an emergency vehicle waits at a red light
                 before crossing against it, with care.
+            pedestrians: Arrivals of pedestrians, as ``(second, crossing)``,
+                sorted by time. They press the button and wait for the
+                crossing's ``EW`` phase, and then all cross at once.
 
         Raises:
             KeyError: If an incident or an emergency trip is on a link that does
@@ -212,6 +216,11 @@ class World:
         self._crossings: dict[str, list[EmergencyCrossing]] = {
             node: [] for node in network.intersections
         }
+        for _, node in pedestrians:
+            if node not in network.crossings:
+                raise ValueError(f"Pedestrians arrive at {node}, which is not a crossing")
+        self._pending_pedestrians = deque(sorted(pedestrians))
+        self._walkers: dict[str, list[int]] = {node: [] for node in sorted(network.crossings)}
 
     @property
     def active(self) -> int:
@@ -348,6 +357,13 @@ class World:
         """
         return tuple(c for c in self._crossings[node] if c.t >= since_s)
 
+    def pedestrians_waiting(self, node: str) -> int:
+        """Return how many pedestrians wait at a crossing, as its push-button counts them.
+
+        Zero at any node that is not a pedestrian crossing.
+        """
+        return len(self._walkers.get(node, ()))
+
     def blockage(self, link_id: str) -> Incident | None:
         """Return the incident blocking a link, or None if it is clear.
 
@@ -407,6 +423,8 @@ class World:
         """Advance the simulation by one second."""
         self._finish_clearances()
         self._start_incidents()
+        if self._walkers:
+            self._move_pedestrians()
         self._release_trips()
         self._enter_network()
         self._move_to_stop_lines()
@@ -428,6 +446,28 @@ class World:
                     if link.axis == signal.phase:
                         self._links[link.id].credit = 0.0
                 self._emit("phase_changed", node=node, phase=signal.phase)
+
+    def _move_pedestrians(self) -> None:
+        """Let pedestrians arrive and, where their phase is green, cross.
+
+        Pedestrians do not queue as vehicles do: everyone waiting crosses at
+        once when the ``EW`` phase turns green, and anyone who arrives while it
+        is green crosses straight away.
+        """
+        while self._pending_pedestrians and self._pending_pedestrians[0][0] <= self.time:
+            arrived_s, node = self._pending_pedestrians.popleft()
+            waiting = self._walkers[node]
+            if not waiting and self._signals[node].phase != "EW":
+                self._emit("button_pressed", node=node)
+            waiting.append(arrived_s)
+        for node, waiting in self._walkers.items():
+            if waiting and self._signals[node].phase == "EW":
+                self._emit(
+                    "pedestrians_crossed",
+                    node=node,
+                    waits_s=[self.time - arrived_s for arrived_s in waiting],
+                )
+                waiting.clear()
 
     def _start_incidents(self) -> None:
         while self._pending_incidents and self._pending_incidents[0].start_s <= self.time:
@@ -641,6 +681,8 @@ class World:
             },
             backlog=self.backlog(),
             active=self.active,
+            **({"pedestrians": {node: len(w) for node, w in self._walkers.items() if w}}
+               if self._walkers else {}),
         )
 
     def _emit(self, event_type: str, **fields) -> None:

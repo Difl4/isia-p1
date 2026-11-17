@@ -13,6 +13,7 @@ from traffic.sim.demand import (
     EmergencyConfig,
     EmergencyVehicle,
     Flow,
+    PedestrianConfig,
     emergency_trips,
     flow_destinations,
 )
@@ -48,6 +49,8 @@ class Scenario:
         controller_failures: Controllers that go down during the run.
         event_zone: Intersections around an event, whose traffic the metrics
             report apart.
+        pedestrians: Pedestrians at the signalised crossings of a map. With
+            them on, each crossing is a node of ``grid``.
     """
 
     name: str
@@ -70,6 +73,12 @@ class Scenario:
     emergency: EmergencyConfig = field(default_factory=EmergencyConfig)
     controller_failures: tuple[ControllerFailure, ...] = ()
     event_zone: frozenset[str] = frozenset()
+    pedestrians: PedestrianConfig = field(default_factory=PedestrianConfig)
+
+    @property
+    def demand_end_s(self) -> int:
+        """Second at which the last demand window ends."""
+        return max((window.end_s for window in self.demand), default=0)
 
     def __post_init__(self) -> None:
         """Reject inconsistent times, places and plans the signals could not follow."""
@@ -93,6 +102,8 @@ class Scenario:
         for window in self.demand:
             for flow in window.flows:
                 flow_destinations(network, flow)
+        if self.pedestrians.enabled and not network.crossings:
+            raise ValueError("Pedestrians need a map with signalised crossings")
         if not self.event_zone <= set(network.intersections):
             raise ValueError("The event zone must be made of intersections")
         self._check_failures(network)
@@ -130,7 +141,10 @@ def _road_network(path: Path, data: dict) -> GridConfig | MapConfig:
     if ("grid" in data) == ("road_map" in data):
         raise KeyError("a scenario needs either 'grid' or 'road_map'")
     if "road_map" in data:
-        return MapConfig.from_file(Path(path).parent / data["road_map"])
+        road_map = MapConfig.from_file(Path(path).parent / data["road_map"])
+        if PedestrianConfig(**data.get("pedestrians", {})).enabled:
+            road_map = road_map.with_crossings()
+        return road_map
     return GridConfig(**data["grid"])
 
 
@@ -180,6 +194,7 @@ def load_scenario(path: Path) -> Scenario:
                 ControllerFailure(**item) for item in data.get("controller_failures", [])
             ),
             event_zone=frozenset(data.get("event_zone", [])),
+            pedestrians=PedestrianConfig(**data.get("pedestrians", {})),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc

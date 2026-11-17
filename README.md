@@ -138,6 +138,34 @@ python -m traffic.mas.smoke
 
 O servidor embebido do próprio SPADE só usa a 5222, por isso o `run_checked` arranca o pyjabber diretamente, na porta escolhida, e todos os agentes recebem `port=XMPP_CLIENT_PORT`. Ao arrancá-lo, corrige duas coisas do pyjabber que deixavam processos pendurados: calcula as senhas em threads em vez de num conjunto de processos, que ficavam órfãos com a porta aberta quando uma corrida era interrompida, e dá ao servidor no máximo 5 s para parar no fim, porque sem isso esperava para sempre que todos os clientes se desligassem. Para usar `spade run` com outra porta, arranca-o com `spade run --client_port <porta>` e exporta a mesma porta.
 
+## A rede real da Boavista
+
+Além da grelha, o simulador corre numa rede de ruas reais: a zona entre a Rotunda da Boavista e a FCUP, com os semáforos que o OpenStreetMap tem. Os agentes são os mesmos e não sabem em que rede estão.
+
+```bash
+python -m traffic.experiments.run_baseline scenarios/boavista_rush.json
+```
+
+```bash
+python -m traffic.experiments.run_agents scenarios/boavista_incidente.json --policy system --seeds 1
+```
+
+```bash
+python -m traffic.experiments.run_baseline scenarios/boavista_peoes.json
+```
+
+Os cenários são `boavista_rush` (hora de ponta, sem peões), `boavista_incidente` (a Avenida da Boavista bloqueada à entrada da Rotunda, sensores com ruído, um avariado e seis ambulâncias, sem peões) e `boavista_peoes` (a hora de ponta com peões). Os dois primeiros não têm peões, para se poderem comparar com os cenários da grelha.
+
+A rede está em `scenarios/maps/boavista.json` e foi construída a partir de um download do OpenStreetMap (`boavista_osm.json`, © OpenStreetMap contributors, ODbL) e da lista dos semáforos verificados (`boavista_sites.json`):
+
+```bash
+python -m traffic.sim.osm scenarios/maps/boavista_osm.json scenarios/maps/boavista_sites.json -o scenarios/maps/boavista.json
+```
+
+O construtor (`traffic/sim/osm.py`) funde os nós de cada cruzamento num só, segue cada braço pela rua até ao cruzamento com semáforos seguinte, cria entradas e saídas onde a rua sai da área e divide as aproximações de cada cruzamento em dois grupos de fase pela direção: a rua principal num, as que a cruzam no outro. As vias têm o comprimento, o número de vias por sentido e a velocidade do OpenStreetMap, e as rotas são as mais rápidas em tempo de percurso. Na grelha, isso dá exatamente as mesmas rotas de antes. As entradas agrupam-se em portas (`norte`, `sul`, `nascente`, `poente` e `local`, as ruas residenciais), que a procura usa como usa os lados da grelha.
+
+**Peões.** Com `"pedestrians": {"per_hour": N}` no cenário, cada passadeira com semáforo passa a ser um nó: os carros dos dois sentidos estão na fase `NS`, e a fase `EW` é a dos peões. No cenário ideal, todas as passadeiras têm um botão que funciona (no Porto, quase todas têm botão, mas poucos funcionam; `boavista_sites.json` guarda o que o OpenStreetMap diz de cada uma em `osm_kind`). Os peões chegam ao acaso, com um gerador próprio, por isso os carros de uma corrida são os mesmos com e sem peões. Carregam no botão e atravessam todos ao mesmo tempo, em paralelo, quando a fase deles fica verde. O controlador da passadeira é o mesmo agente dos cruzamentos: o botão diz-lhe quantos peões esperam, e cada um soma 1 à pressão da fase dos peões (`MaxPressureConfig.pedestrian_weight`). O vermelho máximo de 60 s garante que ninguém espera muito mais do que isso, e um corredor verde de uma ambulância passa à frente dos peões. Nas referências, o plano fixo dá o verde aos peões em cada ciclo, haja ou não alguém (os botões avariados), e `fixed_plan_tuned_button` só lho dá quando alguém carrega, depois de 20 s de verde para os carros. As métricas dos peões são `pedestrians`, `mean_pedestrian_wait_s`, `p95_pedestrian_wait_s`, `max_pedestrian_wait_s` e `button_presses`.
+
 ## Reproduzir as tabelas do documento de desenho
 
 ```bash
@@ -204,7 +232,8 @@ Tudo vem do registo de eventos, como as métricas:
 ```text
 traffic/                 código do sistema
   sim/                   o ambiente: não é um agente e nenhum agente o recebe
-    network.py           rede viária em grelha
+    network.py           rede viária: grelha ou mapa de ruas reais, com passadeiras
+    osm.py               constrói um mapa a partir do OpenStreetMap
     demand.py            procura: viagens reproduzíveis por semente e rotas das emergências
     world.py             simulador de tráfego
     failures.py          avarias dos controladores e o plano de recurso dos semáforos
@@ -255,6 +284,10 @@ scenarios/               definição dos cenários de teste
   emergencies.json       cinco pares de ambulâncias que chegam juntas ao mesmo cruzamento, com urgências diferentes, para medir o leilão de prioridade
   event.json             pico de chegadas a um evento junto a T_east_2, sobre tráfego de fundo, e quatro ambulâncias
   event_stress.json      o mesmo, com 5% de mensagens perdidas e o controlador de I_2_3, à entrada do cruzamento do evento, avariado durante 10 min
+  boavista_rush.json     hora de ponta na rede real da Boavista, sem peões
+  boavista_incidente.json  a Avenida da Boavista bloqueada à entrada da Rotunda, sensores com ruído e um avariado, seis ambulâncias
+  boavista_peoes.json    a hora de ponta da Boavista com peões nas passadeiras com botão
+  maps/                  a rede da Boavista, o download do OpenStreetMap e a lista dos semáforos
 docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx)
 results/                 resultados das simulações (gerado, fora do git)
 demo/                    páginas de reprodução (geradas, fora do git)

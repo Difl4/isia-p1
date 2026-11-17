@@ -43,11 +43,17 @@ class MaxPressureConfig:
         max_red_s: Longest a phase with vehicles waiting stays red, counted from
             when the current phase turned green. Without it, a margin above zero
             can leave one or two vehicles waiting for ever on a quiet approach,
-            because their pressure never beats the busy one by enough.
+            because their pressure never beats the busy one by enough. At a
+            pedestrian crossing it is also the longest a pedestrian waits once
+            traffic has had its green.
+        pedestrian_weight: Pressure that each pedestrian waiting at a crossing
+            adds to the pedestrians' phase, in vehicles. Only maps with
+            pedestrians have crossings.
     """
 
     switch_margin: float = 2.0
     max_red_s: int = 60
+    pedestrian_weight: float = 1.0
 
     def __post_init__(self) -> None:
         """Reject a negative margin and a guard that could never fire."""
@@ -55,6 +61,30 @@ class MaxPressureConfig:
             raise ValueError("The switch margin cannot be negative")
         if self.max_red_s < 1:
             raise ValueError("The maximum red must be at least one second")
+        if self.pedestrian_weight < 0:
+            raise ValueError("The weight of a pedestrian cannot be negative")
+
+
+def add_pedestrians(
+    config: MaxPressureConfig,
+    pressure: dict[Axis, float],
+    waiting: dict[Axis, bool],
+    pedestrians: int,
+) -> None:
+    """Count the pedestrians waiting at a crossing in its ``EW`` phase.
+
+    At a crossing, ``EW`` serves no vehicle, so without this it would never get
+    green. Elsewhere ``pedestrians`` is zero and nothing changes.
+
+    Args:
+        config: Parameters of the rule.
+        pressure: Pressure of each phase, updated in place.
+        waiting: Whether each phase has anyone waiting, updated in place.
+        pedestrians: Pedestrians waiting at the crossing's button.
+    """
+    if pedestrians:
+        pressure["EW"] += config.pedestrian_weight * pedestrians
+        waiting["EW"] = True
 
 
 def other_phase(phase: Axis) -> Axis:
@@ -195,6 +225,7 @@ class PerfectInformationMaxPressure:
                 )
                 for phase in ("NS", "EW")
             }
+            add_pedestrians(self.config, pressure, waiting, world.pedestrians_waiting(node))
             phase = choose_phase(
                 self.config, world.signal(node), world.time, pressure, waiting
             )

@@ -290,3 +290,62 @@ def flow_destinations(network: RoadNetwork, flow: Flow) -> tuple[str, ...]:
     ):
         raise ValueError(f"{flow.destination!r} is not a terminal of the network")
     return (flow.destination,)
+
+
+@dataclass(frozen=True)
+class PedestrianConfig:
+    """Pedestrians who press the button at each signalised crossing of a map.
+
+    Attributes:
+        per_hour: Mean arrivals per hour at each crossing. Zero turns the
+            pedestrians off, and the crossings are then not nodes at all, so
+            the network is the same as in a scenario without them.
+        end_s: Second after which nobody else arrives; the end of the last
+            demand window if omitted.
+    """
+
+    per_hour: float = 0.0
+    end_s: int | None = None
+
+    def __post_init__(self) -> None:
+        """Reject a negative rate and a negative end."""
+        if self.per_hour < 0:
+            raise ValueError("The pedestrian rate cannot be negative")
+        if self.end_s is not None and self.end_s < 0:
+            raise ValueError("The end of the pedestrian arrivals cannot be negative")
+
+    @property
+    def enabled(self) -> bool:
+        """Whether any pedestrian arrives."""
+        return self.per_hour > 0
+
+
+def generate_pedestrians(
+    network: RoadNetwork, config: PedestrianConfig, end_s: int, seed: int
+) -> tuple[tuple[int, str], ...]:
+    """Draw the pedestrians of a run, with Poisson arrivals at each crossing.
+
+    They come from a generator of their own, so turning them on or off leaves
+    the vehicles of the run exactly as they were.
+
+    Args:
+        network: Network whose crossings they use.
+        config: How many arrive.
+        end_s: Second after which nobody arrives, unless the config says.
+        seed: Seed of the run.
+
+    Returns:
+        ``(second, crossing)`` pairs, sorted by time.
+    """
+    if not config.enabled:
+        return ()
+    rng = random.Random(f"pedestrians:{seed}")
+    rate_per_s = config.per_hour / 3600
+    stop = end_s if config.end_s is None else config.end_s
+    arrivals = []
+    for node in sorted(network.crossings):
+        time = rng.expovariate(rate_per_s)
+        while time < stop:
+            arrivals.append((math.ceil(time), node))
+            time += rng.expovariate(rate_per_s)
+    return tuple(sorted(arrivals))

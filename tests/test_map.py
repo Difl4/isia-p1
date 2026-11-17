@@ -1,5 +1,6 @@
 """Networks of real streets: maps read from a file instead of the grid."""
 
+import dataclasses
 import json
 import random
 
@@ -147,3 +148,102 @@ def test_the_boavista_references_run_to_the_end(tmp_path):
     metrics = run_policy(scenario, policy, "max_pressure_perfect", 1, tmp_path / "events.jsonl")
     assert metrics["unfinished"] == 0
     assert metrics["mean_delay_s"] < 120
+
+
+# -- pedestrian crossings -----------------------------------------------------
+
+from traffic.policies.fixed_plan import FixedPlan, PushButtonCrossings
+from traffic.policies.max_pressure import MaxPressureConfig, add_pedestrians
+from traffic.sim.demand import PedestrianConfig, generate_pedestrians
+from traffic.sim.network import MapCrossing
+
+
+def crossing_map() -> MapConfig:
+    """The small map with a crossing halfway along A>B, which also has B>A."""
+    return MapConfig(
+        name="small",
+        nodes=small_map().nodes,
+        links=small_map().links,
+        gates=small_map().gates,
+        crossings=(MapCrossing("X1", "A>B", 200, 200, 0, "Rua do meio"),),
+    )
+
+
+def test_a_crossing_splits_both_directions_of_its_link():
+    plain = RoadNetwork(crossing_map())
+    assert not plain.crossings and "A>B" in plain.links
+    network = RoadNetwork(crossing_map().with_crossings())
+    assert network.crossings == {"X1"}
+    assert {"A>X1", "X1>B", "B>X1", "X1>A"} <= set(network.links)
+    assert "A>B" not in network.links and "B>A" not in network.links
+    # Vehicles at the crossing are all in NS; EW is the pedestrians' phase.
+    assert {link.axis for link in network.in_links["X1"]} == {"NS"}
+    assert network.links["X1>B"].axis == plain.links["A>B"].axis
+
+
+def test_a_crossing_next_to_a_junction_is_left_out():
+    near = dataclasses.replace(
+        crossing_map(), crossings=(MapCrossing("X1", "A>B", 5, 5, 0),)
+    )
+    assert not RoadNetwork(near.with_crossings()).crossings
+
+
+def test_pedestrians_cross_together_when_their_phase_turns_green():
+    network = RoadNetwork(crossing_map().with_crossings())
+    events = []
+    world = World(network, [], sink=events.append,
+                  pedestrians=((1, "X1"), (2, "X1"), (5, "X1")))
+    for _ in range(12):
+        world.step()
+    assert world.pedestrians_waiting("X1") == 3
+    presses = [e for e in events if e["type"] == "button_pressed"]
+    assert len(presses) == 1  # the others found someone already waiting
+    world.request_phase("X1", "EW")
+    for _ in range(4):  # the clearance
+        world.step()
+    crossed = [e for e in events if e["type"] == "pedestrians_crossed"]
+    assert len(crossed) == 1 and sorted(crossed[0]["waits_s"]) == [10, 13, 14]
+    assert world.pedestrians_waiting("X1") == 0
+
+
+def test_pedestrians_do_not_change_the_vehicles_of_a_run():
+    network = RoadNetwork(crossing_map().with_crossings())
+    walkers = generate_pedestrians(network, PedestrianConfig(per_hour=600), 600, seed=4)
+    assert walkers and {node for _, node in walkers} == {"X1"}
+    assert walkers == generate_pedestrians(network, PedestrianConfig(per_hour=600), 600, seed=4)
+    assert not generate_pedestrians(network, PedestrianConfig(), 600, seed=4)
+
+
+def test_waiting_pedestrians_add_pressure_to_their_phase():
+    pressure, waiting = {"NS": 1.0, "EW": 0.0}, {"NS": True, "EW": False}
+    add_pedestrians(MaxPressureConfig(pedestrian_weight=1.5), pressure, waiting, 4)
+    assert pressure["EW"] == 6.0 and waiting["EW"]
+
+
+def test_a_working_button_gives_pedestrians_green_only_when_pressed():
+    network = RoadNetwork(crossing_map().with_crossings())
+    policy = PushButtonCrossings(FixedPlan(30, 30), vehicle_green_s=20)
+    quiet = World(network, [])
+    for _ in range(120):
+        policy.act(quiet)
+        quiet.step()
+    assert quiet.signal("X1").phase == "NS"
+    pressed = World(network, [], pedestrians=((30, "X1"),))
+    for _ in range(40):
+        policy.act(pressed)
+        pressed.step()
+    assert pressed.pedestrians_waiting("X1") == 0
+
+
+def test_pedestrians_need_a_map_with_crossings():
+    with pytest.raises(ValueError):
+        dataclasses.replace(
+            load_scenario(BOAVISTA), pedestrians=PedestrianConfig(per_hour=60)
+        )
+
+
+def test_the_pedestrian_scenario_turns_the_crossings_into_nodes():
+    with_walkers = RoadNetwork(load_scenario(SCENARIOS / "boavista_peoes.json").grid)
+    without = RoadNetwork(load_scenario(BOAVISTA).grid)
+    assert with_walkers.crossings and not without.crossings
+    assert set(without.intersections) < set(with_walkers.intersections)

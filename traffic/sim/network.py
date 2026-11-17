@@ -11,6 +11,7 @@ grid they are the two directions of travel. On a map each approach is given to
 one of them, for example the traffic on a ring against the avenue entering it.
 """
 
+import dataclasses
 import heapq
 import json
 import math
@@ -62,12 +63,43 @@ class MapNode:
         x: Metres east of the map's origin.
         y: Metres south of the map's origin, as on a screen.
         name: Streets that meet there, for people to read.
+        kind: ``junction``, or ``crossing`` for a pedestrian crossing with
+            signals in the middle of a street.
     """
 
     id: str
     x: float
     y: float
     name: str = ""
+    kind: str = "junction"
+
+
+#: A crossing this close to either end of its link belongs to the junction there.
+CROSSING_END_MARGIN_M = 15.0
+
+
+@dataclass(frozen=True)
+class MapCrossing:
+    """A pedestrian crossing with signals, in the middle of a link.
+
+    Attributes:
+        id: Unique identifier, which becomes the node's when pedestrians are on.
+        link: The link it is on, as ``source>target``. The link the other way
+            between the same two nodes, if there is one, crosses it too.
+        at_m: Metres from the start of ``link``.
+        x: Metres east of the map's origin.
+        y: Metres south of the map's origin.
+        name: Street it is on.
+        button: Whether OpenStreetMap says it has a push-button.
+    """
+
+    id: str
+    link: str
+    at_m: float
+    x: float
+    y: float
+    name: str = ""
+    button: bool = True
 
 
 @dataclass(frozen=True)
@@ -118,6 +150,8 @@ class MapConfig:
         saturation_veh_s_per_lane: Vehicles per second a lane discharges on
             green (0.5 is 1800 vehicles per hour).
         source: Where the map came from, for people to read.
+        crossings: Pedestrian crossings with signals. They are not nodes until
+            ``with_crossings`` makes them so, for scenarios with pedestrians.
     """
 
     name: str
@@ -127,6 +161,7 @@ class MapConfig:
     vehicle_space_m: float = 7.5
     saturation_veh_s_per_lane: float = 0.5
     source: str = ""
+    crossings: tuple[MapCrossing, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject links and gates that refer to nodes the map does not have."""
@@ -174,9 +209,53 @@ class MapConfig:
                 vehicle_space_m=data.get("vehicle_space_m", 7.5),
                 saturation_veh_s_per_lane=data.get("saturation_veh_s_per_lane", 0.5),
                 source=data.get("source", ""),
+                crossings=tuple(
+                    MapCrossing(
+                        id=item["id"], link=item["link"], at_m=item["at_m"],
+                        x=item["x"], y=item["y"], name=item.get("name", ""),
+                        button=item.get("kind", "button") == "button",
+                    )
+                    for item in data.get("crossings", [])
+                    if "link" in item
+                ),
             )
         except (KeyError, TypeError) as exc:
             raise ValueError(f"Invalid map {path}: {exc}") from exc
+
+    def with_crossings(self) -> "MapConfig":
+        """Return the map with each pedestrian crossing as a signalised node.
+
+        The crossing splits its link, and the link the other way if there is
+        one, in two. At the crossing, both directions of traffic are in the
+        ``NS`` group, so ``EW`` serves no vehicle: it is the pedestrians' phase.
+        Crossings too close to a junction, or a second crossing on the same
+        link, are left out.
+
+        Returns:
+            A new map; this one is unchanged.
+        """
+        links = {(link.source, link.target): link for link in self.links}
+        nodes = list(self.nodes)
+        used: set[tuple[str, str]] = set()
+        for crossing in self.crossings:
+            source, target = crossing.link.split(">")
+            road = links.get((source, target))
+            if road is None or (source, target) in used:
+                continue
+            if not CROSSING_END_MARGIN_M <= crossing.at_m <= road.length_m - CROSSING_END_MARGIN_M:
+                continue
+            nodes.append(MapNode(crossing.id, crossing.x, crossing.y, crossing.name, kind="crossing"))
+            for (a, b), at in (((source, target), crossing.at_m),
+                               ((target, source), None)):
+                old = links.pop((a, b), None)
+                if old is None:
+                    continue
+                at = at if at is not None else old.length_m - crossing.at_m
+                at = min(max(at, 1.0), old.length_m - 1.0)
+                links[(a, crossing.id)] = dataclasses.replace(old, target=crossing.id, axis="NS", length_m=at)
+                links[(crossing.id, b)] = dataclasses.replace(old, source=crossing.id, length_m=old.length_m - at)
+                used.add((a, b))
+        return dataclasses.replace(self, nodes=tuple(nodes), links=tuple(links.values()), crossings=())
 
 
 @dataclass(frozen=True)
@@ -213,6 +292,8 @@ class RoadNetwork:
         out_links: Links leaving each node.
         positions: Where each node is drawn: grid columns and rows, or metres
             on a map, with ``y`` growing southwards.
+        crossings: Signalised nodes that are pedestrian crossings, whose
+            ``EW`` phase serves only pedestrians. Empty on the grid.
     """
 
     def __init__(self, config: "GridConfig | MapConfig") -> None:
@@ -229,7 +310,9 @@ class RoadNetwork:
         self._terminals: dict[str, tuple[str, ...]] = {}
         self._distances: dict[str, dict[str, int]] = {}
         self._times: dict[str, dict[str, int]] = {}
+        self.crossings: frozenset[str] = frozenset()
         if isinstance(config, MapConfig):
+            self.crossings = frozenset(node.id for node in config.nodes if node.kind == "crossing")
             self.intersections: tuple[str, ...] = tuple(
                 node.id for node in config.nodes if not self.is_terminal(node.id)
             )

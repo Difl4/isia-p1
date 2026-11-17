@@ -50,6 +50,15 @@ class SignalControl:
         """
         return self._world.request_phase(self.node, phase)
 
+    @property
+    def pedestrians_waiting(self) -> int:
+        """Pedestrians waiting at the push-button, if the node is a crossing.
+
+        The button is equipment of the crossing itself, as the signal is: the
+        controller counts who pressed it and has not crossed yet.
+        """
+        return self._world.pedestrians_waiting(self.node)
+
     def emergency_crossings(self, since_s: int) -> tuple[EmergencyCrossing, ...]:
         """Emergency vehicles that crossed the intersection from ``since_s`` on.
 

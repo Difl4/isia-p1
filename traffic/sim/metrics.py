@@ -105,6 +105,11 @@ def compute_metrics(
     vehicles that changed route at least once, ``reroutes`` and
     ``mean_detour_links``, the links each change added to the route.
 
+    Runs with pedestrians also get ``pedestrians``, those who crossed after
+    arriving past the warm-up, their ``mean_pedestrian_wait_s``,
+    ``p95_pedestrian_wait_s`` and ``max_pedestrian_wait_s``, and
+    ``button_presses``, the times someone found nobody waiting and pressed.
+
     Runs whose demand has groups, such as the traffic to an event and the rest,
     also get ``mean_delay_<group>_s`` for each group. If a zone is given, each
     group is split once more by the route each vehicle started with: through
@@ -153,10 +158,16 @@ def compute_metrics(
     detours: list[int] = []
     manager: dict[str, int] = defaultdict(int)
     unit_reports: dict[str, int] = defaultdict(int)
+    pedestrian_waits: list[int] = []
+    button_presses = 0
 
     for event in events:
         kind = event["type"]
-        if kind == "emergency_spawned":
+        if kind == "pedestrians_crossed":
+            pedestrian_waits += [w for w in event["waits_s"] if event["t"] - w >= warmup_s]
+        elif kind == "button_pressed":
+            button_presses += 1
+        elif kind == "emergency_spawned":
             emergencies_spawned += 1
         elif kind == "emergency_finished":
             emergencies.append(event)
@@ -278,6 +289,13 @@ def compute_metrics(
                 metrics[f"mean_emergency_delay_u{level}_s"] = statistics.mean(
                     e["delay_s"] for u, e in zip(urgency, emergencies) if u == level
                 )
+    if pedestrian_waits or button_presses:
+        metrics["pedestrians"] = len(pedestrian_waits)
+        metrics["button_presses"] = button_presses
+        if pedestrian_waits:
+            metrics["mean_pedestrian_wait_s"] = statistics.mean(pedestrian_waits)
+            metrics["p95_pedestrian_wait_s"] = _percentile(pedestrian_waits, 0.95)
+            metrics["max_pedestrian_wait_s"] = max(pedestrian_waits)
     if unit_reports:
         metrics["false_alarm_trips"] = unit_reports["TaskFailed"]
     if manager:

@@ -116,6 +116,7 @@ from traffic.mas.views import SignalControl
 from traffic.policies.fixed_plan import FixedPlan
 from traffic.policies.max_pressure import (
     MaxPressureConfig,
+    add_pedestrians,
     choose_phase,
     exits,
     phase_pressure,
@@ -826,21 +827,23 @@ class ControllerLogic:
         """
         return self._corridors.observe(crossings, now)
 
-    def decide(self, signal: SignalView, now: int) -> Axis | None:
+    def decide(self, signal: SignalView, now: int, pedestrians: int = 0) -> Axis | None:
         """Choose whether the signal should switch, and update the mode.
 
         A green corridor prevails over the rule (R2): close to the vehicle's
         arrival the controller switches to its phase, and shortly before that
-        it does not leave it.
+        it does not leave it. Pedestrians waiting at a crossing wait for it too.
 
         Args:
             signal: Current state of the signal.
             now: Current simulated second.
+            pedestrians: Pedestrians waiting at the push-button, if the node
+                is a crossing. Their phase is ``EW``.
 
         Returns:
             The phase to switch to, or None to keep the current one.
         """
-        decision = self._decide_traffic(signal, now)
+        decision = self._decide_traffic(signal, now, pedestrians)
         priority = self._corridors.priority(now)
         if priority is None or signal.phase is None:
             return decision
@@ -849,7 +852,7 @@ class ControllerLogic:
             return None
         return axis if switch else decision
 
-    def _decide_traffic(self, signal: SignalView, now: int) -> Axis | None:
+    def _decide_traffic(self, signal: SignalView, now: int, pedestrians: int = 0) -> Axis | None:
         latest = self._fresh_readings(now)
         if len(latest) < len(self._sensors):
             self.mode = FALLBACK
@@ -879,6 +882,7 @@ class ControllerLogic:
             )
             for phase in phases
         }
+        add_pedestrians(self.config.rule, pressure, waiting, pedestrians)
         return choose_phase(self.config.rule, signal, now, pressure, waiting)
 
 
@@ -961,7 +965,9 @@ class MaxPressureController(SimAgent):
                 self.agent.signal.emergency_crossings(self._seen_until), now
             )
             self._seen_until = now
-            phase = logic.decide(self.agent.signal.state, now)
+            phase = logic.decide(
+                self.agent.signal.state, now, self.agent.signal.pedestrians_waiting
+            )
             if phase is not None:
                 self.agent.signal.request(phase)
             outgoing += logic.state_messages(self.agent.signal.state, now)
