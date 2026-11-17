@@ -65,6 +65,7 @@ button:disabled { opacity: .4; cursor: default; }
 .run h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
 .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.stat.wide { grid-column: span 2; }
 @media (max-width: 560px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .stat { background: var(--bg); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 .stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -501,7 +502,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     const el = document.createElement("section");
     el.className = "card run";
     el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${esc(run.label)}<span class="score" data-score></span></h2>
-      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
+      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat${key === "waiting" || key === "crossed" ? " wide" : ""}"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
       <div class="map"><canvas></canvas><div class="tip"></div></div>`;
     mapsEl.appendChild(el);
     run.canvas = el.querySelector("canvas");
