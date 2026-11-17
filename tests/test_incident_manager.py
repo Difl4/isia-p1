@@ -519,6 +519,25 @@ def test_a_reallocation_overtaken_by_events_is_undone():
     assert ("revise", "reallocate") in manager.reasoning()
 
 
+def test_a_refusal_for_an_incident_already_closed_ends_the_belief():
+    manager = Manager()
+    manager.tell(status("i1", "awarded", sources=("sensor",), persistent=True,
+                        unit="tow", arrive_at=200))
+    manager.run(1)
+    manager.answer_last(ObservationRequest, flowing("i1", 1))
+    manager.run(32)
+    manager.answer_last(ObservationRequest, flowing("i1", 33))
+    manager.run(33)
+    manager.answer_last(
+        InterventionRequest,
+        InterventionRefused(sim_time=34, incident_id="i1", action=DISMISS,
+                            reason="no open incident"),
+    )
+    manager.run(200)
+    assert manager.logic.mind.beliefs("incident") == []
+    assert len(manager.requests(InterventionRequest)) == 1
+
+
 def test_an_incident_on_an_emergency_route_comes_first():
     manager = Manager()
     manager.tell(status("A", "awarded", unit="tow", arrive_at=300, link="x>y"))

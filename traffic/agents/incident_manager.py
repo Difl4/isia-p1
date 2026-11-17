@@ -60,6 +60,8 @@ from traffic.mas.messages import (
 
 PLANS = Path(__file__).with_name("incident_manager.asl")
 RESOLVED = "resolved"
+# Reasons a controller gives when it no longer has the incident.
+GONE = ("no open incident", "no open contract")
 
 Log = Callable[..., None]
 
@@ -246,6 +248,11 @@ class IncidentManagerLogic:
             mind.add_belief("done", incident_id, Atom(pending.action))
         elif pending.kind == "intervene":
             mind.add_belief("refused", incident_id, Atom(pending.action))
+            reason = getattr(payload, "reason", "")
+            if reason in GONE and incident_id in self._controller:
+                # The controller has no such incident any more: the status that
+                # said so was lost. Believe it is over, outcome unknown.
+                mind.add_belief("outcome", incident_id, Atom("unknown"))
 
     def step(self, now: int) -> list[Outgoing]:
         """Count unanswered requests as refused, then reason.

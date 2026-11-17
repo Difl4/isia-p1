@@ -203,7 +203,9 @@ class EmergencyLogic:
         if link is not None and link not in self._opened:
             if not self._network.is_terminal(self._network.links[link].target):
                 messages += self._open(link, now)
-        return messages + self._tell_route(self.view.route_ahead, now)
+        if self._supervisor is not None:
+            messages += self._tell_route(self.view.route_ahead, now)
+        return messages
 
     def arrive(self, now: int) -> list[Outgoing]:
         """Tell the incident manager, once, that the trip is over.

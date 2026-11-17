@@ -163,7 +163,9 @@ far(ArriveAt) :- .now(T) & ArriveAt > T + 10.
 +refused(A, release) : obsolete(A) <- -refused(A, release); -obsolete(A).
 +refused(A, release) <- -refused(A, release).
 +refused(I, call_now) <- -refused(I, call_now).
-+refused(I, dismiss) <- -refused(I, dismiss); -withdrawing(I); .note(drop, withdraw, I, refused).
++refused(I, dismiss)
+    <- -refused(I, dismiss); -withdrawing(I); .abolish(flowing(I, _));
+       .note(drop, withdraw, I, refused).
 
 +!resume(B) : stage(B, waiting) <- .intervene(B, call_now, 0, "a unit is free for it").
 +!resume(B) <- .note(drop, resume, B, not_waiting).
