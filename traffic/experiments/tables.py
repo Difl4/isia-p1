@@ -43,6 +43,7 @@ from pathlib import Path
 from traffic.experiments.run_agents import run_with_agents, with_connected
 from traffic.experiments.run_baseline import run_policy
 from traffic.mas.runtime import run_checked
+from traffic.policies.fixed_plan import PushButtonCrossings
 from traffic.policies.max_pressure import (
     MaxPressureConfig,
     PerfectInformationMaxPressure,
@@ -115,7 +116,8 @@ class Config:
 
     Attributes:
         scenario: Name of the scenario file, without ``.json``.
-        policy: ``fixed:<plan>``, ``perfect``, ``perfect:<delay>`` for the
+        policy: ``fixed:<plan>``, ``button:<plan>`` (the plan at the junctions
+            and push-button crossings), ``perfect``, ``perfect:<delay>`` for the
             references, or ``agents:<policy>`` with a policy of
             ``traffic.experiments.run_agents``.
         changes: Changes to the scenario: ``noise_sd``, ``report_after_s``,
@@ -177,6 +179,8 @@ class Config:
         kind, _, argument = self.policy.partition(":")
         if kind == "fixed":
             return scenario.fixed_plans[argument]
+        if kind == "button":
+            return PushButtonCrossings(scenario.fixed_plans[argument])
         if kind == "perfect":
             return DelayedPerfectMaxPressure(int(argument)) if argument else (
                 PerfectInformationMaxPressure()
@@ -505,6 +509,48 @@ TABLES: tuple[Table, ...] = (
         (DELAY, REROUTED, EMERGENCY, EMERGENCY_MAX,
          Column("Corredores concedidos", "corridors_granted"),
          Column("Mensagens perdidas", "messages_lost", digits=0)),
+    ),
+    Table(
+        "boavista_rush",
+        "Boavista, rede real: hora de ponta, sem peões",
+        (
+            Row("Plano afinado (30 s + 30 s)", cfg("boavista_rush", "fixed:tuned", True)),
+            Row("Max-pressure, informação perfeita", cfg("boavista_rush", "perfect"),
+                versus="Plano afinado (30 s + 30 s)"),
+            Row("Max-pressure, agentes", cfg("boavista_rush", "agents:maxpressure", True),
+                versus="Max-pressure, informação perfeita"),
+        ),
+        (DELAY, Column("Tempo de viagem médio (s)", "mean_travel_s"), P95,
+         Column("Fila total média", "mean_total_queue"), UNFINISHED, PER_VEHICLE),
+    ),
+    Table(
+        "boavista_incident",
+        "Boavista, rede real: incidente à entrada da Rotunda e ambulâncias, sem peões",
+        (
+            Row(TUNED, cfg("boavista_incidente", "fixed:tuned", True)),
+            Row(PERFECT, cfg("boavista_incidente", "perfect"), versus=TUNED),
+            Row(MP_AGENTS, cfg("boavista_incidente", "agents:maxpressure"), versus=PERFECT),
+            Row("Sistema (`system`)", cfg("boavista_incidente", "agents:system", True),
+                versus=MP_AGENTS),
+        ),
+        (DELAY, P95, DETECTION, BLOCKED, FALSE_ALARMS, EMERGENCY, EMERGENCY_MAX, UNFINISHED),
+    ),
+    Table(
+        "boavista_pedestrians",
+        "Boavista, rede real: hora de ponta com peões nas passadeiras com botão",
+        (
+            Row("Plano fixo, botões que não funcionam", cfg("boavista_peoes", "fixed:tuned")),
+            Row("Plano fixo, botões que funcionam", cfg("boavista_peoes", "button:tuned"),
+                versus="Plano fixo, botões que não funcionam"),
+            Row("Max-pressure com peões, informação perfeita", cfg("boavista_peoes", "perfect"),
+                versus="Plano fixo, botões que funcionam"),
+            Row("Max-pressure com peões, agentes", cfg("boavista_peoes", "agents:maxpressure", True),
+                versus="Max-pressure com peões, informação perfeita"),
+        ),
+        (DELAY, Column("Peões", "pedestrians", digits=0),
+         Column("Espera média dos peões (s)", "mean_pedestrian_wait_s", spread=True),
+         Column("Espera p95 dos peões (s)", "p95_pedestrian_wait_s"),
+         Column("Maior espera de um peão (s)", "max_pedestrian_wait_s"), UNFINISHED),
     ),
 )
 

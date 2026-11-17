@@ -62,7 +62,7 @@ def travel_time_s(network: RoadNetwork, origin: str, link_id: str) -> int:
         link itself.
     """
     link = network.links[link_id]
-    return (network.hops(origin, link.source) + 1) * link.free_flow_s
+    return network.travel_s(origin, link.source) + link.free_flow_s
 
 
 @dataclass

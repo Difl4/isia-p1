@@ -3,7 +3,8 @@ ISIA 2026/27, Assignment 1, Tema A
 
 Sistema multiagente em SPADE em que controladores de cruzamento, sensores,
 veículos ligados, unidades de resposta e ambulâncias se coordenam sem
-despachante central, numa grelha de 5x5 cruzamentos. O objetivo é reduzir o
+despachante central, numa grelha de 5x5 cruzamentos e na rede real da zona
+entre a Rotunda da Boavista e a FCUP, com peões. O objetivo é reduzir o
 congestionamento, responder melhor a incidentes e dar prioridade aos veículos
 de emergência.
 
@@ -107,6 +108,12 @@ Cenários (pasta scenarios/):
   event.json             pico de chegadas a um evento, sobre tráfego de fundo
   event_stress.json      o mesmo, com 5% de mensagens perdidas e um
                          controlador avariado durante 10 minutos
+  boavista_rush.json     hora de ponta na rede real da Boavista (do
+                         OpenStreetMap), sem peões
+  boavista_incidente.json  a Avenida da Boavista bloqueada à entrada da
+                         Rotunda, sensores com ruído, seis ambulâncias
+  boavista_peoes.json    a hora de ponta da Boavista com peões que carregam
+                         no botão das passadeiras
 
 Políticas de traffic.experiments.run_agents (--policy):
 
@@ -189,7 +196,9 @@ docs/desenho.md, na secção "Avaliação".
 ------------
 
   traffic/            código do sistema
-    sim/              o ambiente: rede, procura, simulador, cenários, métricas
+    sim/              o ambiente: rede (grelha ou mapa real), procura, peões,
+                      simulador, cenários, métricas, construtor do mapa a
+                      partir do OpenStreetMap (osm.py)
     policies/         referências sem agentes: plano fixo, max-pressure,
                       resposta convencional aos incidentes
     mas/              a base dos agentes: relógio comum, rede simulada,
@@ -202,5 +211,7 @@ docs/desenho.md, na secção "Avaliação".
                       refazer as tabelas do desenho (python -m traffic.experiments)
     replay/           página que reproduz uma corrida (python -m traffic.replay)
   scenarios/          definição dos cenários
+  scenarios/maps/     a rede da Boavista e os dados do OpenStreetMap
+                      (© OpenStreetMap contributors, ODbL)
   docs/desenho.md     documentação do desenho e resultados
   requirements.txt    bibliotecas e versões

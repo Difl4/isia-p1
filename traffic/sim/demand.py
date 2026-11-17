@@ -9,34 +9,41 @@ import math
 import random
 from dataclasses import dataclass
 
-from traffic.sim.network import SIDES, RoadNetwork, Side
+from traffic.sim.network import TERMINAL_PREFIX, RoadNetwork
 
 
 @dataclass(frozen=True)
 class Flow:
-    """Vehicles travelling from one side of the grid to another, or to one place.
+    """Vehicles travelling from one gate of the network to another, or to one place.
+
+    A gate is a group of terminals: a side of the grid (``north``, ``east``…)
+    or a named entry of a map, such as ``boavista_west``.
 
     Attributes:
-        origin: Side where vehicles enter.
-        destination: Side where vehicles leave, or one terminal, such as
+        origin: Gate where vehicles enter.
+        destination: Gate where vehicles leave, or one terminal, such as
             ``T_east_2``, for traffic bound for a single place like a stadium.
             Origin terminals that are the destination itself send nobody.
-        veh_per_hour: Mean arrival rate at each terminal on the origin side.
+        veh_per_hour: Mean arrival rate at each terminal of the origin gate.
         group: Name that the metrics use to report these vehicles apart, such
             as ``event`` or ``background``; None to report them only overall.
     """
 
-    origin: Side
-    destination: Side | str
+    origin: str
+    destination: str
     veh_per_hour: float
     group: str | None = None
 
     def __post_init__(self) -> None:
-        """Reject unknown sides, malformed terminals and non-positive rates."""
-        if self.origin not in SIDES:
-            raise ValueError(f"Unknown side: {self.origin!r}")
-        if self.destination not in SIDES and not self.destination.startswith("T_"):
-            raise ValueError(f"Unknown side or terminal: {self.destination!r}")
+        """Reject malformed gates and non-positive rates.
+
+        Whether the gates exist depends on the network, which the scenario
+        checks.
+        """
+        if not self.origin.isidentifier() or self.origin.startswith(TERMINAL_PREFIX):
+            raise ValueError(f"The origin must be a gate: {self.origin!r}")
+        if not self.destination.isidentifier():
+            raise ValueError(f"Unknown gate or terminal: {self.destination!r}")
         if self.veh_per_hour <= 0:
             raise ValueError("A flow needs a positive rate")
         if self.group is not None and not self.group.isidentifier():
@@ -200,6 +207,10 @@ def emergency_trips(
         for node in (vehicle.origin, vehicle.destination):
             if not network.is_terminal(node) or node not in network.out_links:
                 raise ValueError(f"{vehicle.name}: {node!r} is not a terminal")
+        if not network.can_reach(vehicle.origin, vehicle.destination):
+            raise ValueError(
+                f"{vehicle.name}: no route from {vehicle.origin} to {vehicle.destination}"
+            )
         route = network.route(
             vehicle.origin, vehicle.destination, random.Random(vehicle.name)
         )
@@ -231,10 +242,15 @@ def generate_trips(
         for flow in window.flows:
             rate_per_s = flow.veh_per_hour / 3600
             for origin in network.terminals(flow.origin):
+                # On a map, a one-way street can end in a terminal that is only
+                # an exit, or leave no route to some destinations. On the grid
+                # every terminal is both and reaches every other.
+                if not network.out_links.get(origin):
+                    continue
                 destinations = [
                     terminal
                     for terminal in flow_destinations(network, flow)
-                    if terminal != origin
+                    if terminal != origin and network.can_reach(origin, terminal)
                 ]
                 if not destinations:
                     continue
@@ -259,15 +275,77 @@ def flow_destinations(network: RoadNetwork, flow: Flow) -> tuple[str, ...]:
         flow: The flow.
 
     Returns:
-        Every terminal on the destination side, or the one terminal named.
+        Every terminal of the destination gate, or the one terminal named.
 
     Raises:
-        ValueError: If the flow names a terminal the network does not have.
+        ValueError: If the flow names a gate or a terminal the network does not
+            have.
     """
-    if flow.destination in SIDES:
+    if flow.origin not in network.gates:
+        raise ValueError(f"{flow.origin!r} is not a gate of the network")
+    if flow.destination in network.gates:
         return network.terminals(flow.destination)
     if flow.destination not in network.out_links or not network.is_terminal(
         flow.destination
     ):
         raise ValueError(f"{flow.destination!r} is not a terminal of the network")
     return (flow.destination,)
+
+
+@dataclass(frozen=True)
+class PedestrianConfig:
+    """Pedestrians who press the button at each signalised crossing of a map.
+
+    Attributes:
+        per_hour: Mean arrivals per hour at each crossing. Zero turns the
+            pedestrians off, and the crossings are then not nodes at all, so
+            the network is the same as in a scenario without them.
+        end_s: Second after which nobody else arrives; the end of the last
+            demand window if omitted.
+    """
+
+    per_hour: float = 0.0
+    end_s: int | None = None
+
+    def __post_init__(self) -> None:
+        """Reject a negative rate and a negative end."""
+        if self.per_hour < 0:
+            raise ValueError("The pedestrian rate cannot be negative")
+        if self.end_s is not None and self.end_s < 0:
+            raise ValueError("The end of the pedestrian arrivals cannot be negative")
+
+    @property
+    def enabled(self) -> bool:
+        """Whether any pedestrian arrives."""
+        return self.per_hour > 0
+
+
+def generate_pedestrians(
+    network: RoadNetwork, config: PedestrianConfig, end_s: int, seed: int
+) -> tuple[tuple[int, str], ...]:
+    """Draw the pedestrians of a run, with Poisson arrivals at each crossing.
+
+    They come from a generator of their own, so turning them on or off leaves
+    the vehicles of the run exactly as they were.
+
+    Args:
+        network: Network whose crossings they use.
+        config: How many arrive.
+        end_s: Second after which nobody arrives, unless the config says.
+        seed: Seed of the run.
+
+    Returns:
+        ``(second, crossing)`` pairs, sorted by time.
+    """
+    if not config.enabled:
+        return ()
+    rng = random.Random(f"pedestrians:{seed}")
+    rate_per_s = config.per_hour / 3600
+    stop = end_s if config.end_s is None else config.end_s
+    arrivals = []
+    for node in sorted(network.crossings):
+        time = rng.expovariate(rate_per_s)
+        while time < stop:
+            arrivals.append((math.ceil(time), node))
+            time += rng.expovariate(rate_per_s)
+    return tuple(sorted(arrivals))

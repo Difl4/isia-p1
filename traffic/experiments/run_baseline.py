@@ -10,9 +10,10 @@ import json
 from pathlib import Path
 from typing import Protocol
 
+from traffic.policies.fixed_plan import PushButtonCrossings
 from traffic.policies.incidents import CentralDispatch
 from traffic.policies.max_pressure import PerfectInformationMaxPressure
-from traffic.sim.demand import emergency_trips, generate_trips
+from traffic.sim.demand import emergency_trips, generate_pedestrians, generate_trips
 from traffic.sim.failures import FALLBACK_PLAN, WithFailures
 from traffic.sim.metrics import EventLog, compute_metrics, read_events, summarise
 from traffic.sim.network import RoadNetwork
@@ -52,6 +53,10 @@ REPORTED_METRICS = (
     "corridor_auctions",
     "rerouted_vehicles",
     "mean_detour_links",
+    "pedestrians",
+    "mean_pedestrian_wait_s",
+    "p95_pedestrian_wait_s",
+    "max_pedestrian_wait_s",
 )
 
 
@@ -75,6 +80,8 @@ def reference_policies(scenario: Scenario) -> dict[str, Policy]:
         f"fixed_plan_{name}": plan for name, plan in scenario.fixed_plans.items()
     }
     policies["max_pressure_perfect"] = PerfectInformationMaxPressure()
+    if scenario.pedestrians.enabled and "tuned" in scenario.fixed_plans:
+        policies["fixed_plan_tuned_button"] = PushButtonCrossings(scenario.fixed_plans["tuned"])
     return policies
 
 
@@ -99,6 +106,9 @@ def new_world(scenario: Scenario, seed: int, sink: EventSink) -> World:
         incidents=scenario.incidents,
         emergencies=emergency_trips(network, scenario.emergency),
         red_crossing_s=scenario.emergency.red_crossing_s,
+        pedestrians=generate_pedestrians(
+            network, scenario.pedestrians, scenario.demand_end_s, seed
+        ),
     )
 
 

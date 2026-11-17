@@ -7,7 +7,7 @@ import pytest
 
 from traffic.experiments.run_baseline import new_world, run_policy
 from traffic.policies.fixed_plan import FixedPlan
-from traffic.sim.demand import DemandWindow, Flow, generate_trips
+from traffic.sim.demand import DemandWindow, Flow, flow_destinations, generate_trips
 from traffic.sim.failures import (
     ControllerFailure,
     WithFailures,
@@ -60,14 +60,22 @@ def test_a_group_does_not_change_the_trips_drawn():
 @pytest.mark.parametrize(
     "flow",
     [
-        {"origin": "west", "destination": "stadium", "veh_per_hour": 10},
         {"origin": "T_west_0", "destination": "east", "veh_per_hour": 10},
+        {"origin": "west", "destination": "T-east", "veh_per_hour": 10},
         {"origin": "west", "destination": "east", "veh_per_hour": 10, "group": "a b"},
     ],
 )
 def test_malformed_flows_are_rejected(flow):
     with pytest.raises(ValueError):
         Flow(**flow)
+
+
+@pytest.mark.parametrize(
+    "origin, destination", [("west", "stadium"), ("stadium", "east"), ("west", "T_east_9")]
+)
+def test_flows_to_gates_the_network_lacks_are_rejected(origin, destination):
+    with pytest.raises(ValueError):
+        flow_destinations(GRID, Flow(origin, destination, 10))
 
 
 def test_spawn_event_carries_the_route_and_the_group():

@@ -12,7 +12,7 @@
   --green: #1f9d55; --red: #d33a2c; --amber: #e2a400;
   --incident: #d33a2c; --false: #8a8f99; --tow: #e07b00; --emergency: #b4219b; --corridor: #b4219b;
   --reroute: #0b9bb5; --sensor: #12927f; --neighbour: #7a6fd0; --vehicle: #2f5bd3; --call: #e07b00;
-  --car: #8b8f98; --event-car: #9a6b2f; --failed: #6a6f7a; --select: #111317;
+  --car: #8b8f98; --event-car: #9a6b2f; --failed: #6a6f7a; --select: #111317; --walker: #0e7c66;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme: dark) {
@@ -22,7 +22,7 @@
     --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
     --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
     --corridor: #f257d6; --reroute: #34d0ea; --sensor: #3fd6b8; --neighbour: #a79cff; --vehicle: #7b9cff;
-    --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none;
+    --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none; --walker: #4fe0bd;
   }
 }
 :root[data-theme="dark"] {
@@ -31,7 +31,7 @@
   --accent: #7b9cff; --run-a: #f08a4b; --run-b: #7b9cff; --green: #3ccf7e; --red: #ff6252;
   --amber: #ffc531; --incident: #ff6252; --false: #9ba0aa; --tow: #ff9d2e; --emergency: #f257d6;
   --corridor: #f257d6; --reroute: #34d0ea; --sensor: #3fd6b8; --neighbour: #a79cff; --vehicle: #7b9cff;
-  --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none;
+  --call: #ff9d2e; --car: #a7abb3; --event-car: #d9a35f; --failed: #9ba0aa; --select: #ffffff; --shadow: none; --walker: #4fe0bd;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -65,6 +65,7 @@ button:disabled { opacity: .4; cursor: default; }
 .run h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
 .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.stat.wide { grid-column: span 2; }
 @media (max-width: 560px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .stat { background: var(--bg); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 .stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -202,7 +203,6 @@ const DATA = /*__REPLAY_DATA__*/null;
   const RUN_COLORS = ["--run-a", "--run-b"];
   const SPEEDS = [0.25, 0.5, 1, 5, 10, 30, 60];
   const DURATION = S.duration_s;
-  const FF = N.free_flow_s;
   const FADE_S = 2.5;            // seconds a delivered message stays drawn
   const HOTLINE_POS = [-0.82, -0.82];
 
@@ -211,7 +211,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   let palette = {};
   const TOKENS = ["bg", "panel", "ink", "muted", "line", "road", "node", "node-edge", "zone", "green", "red", "amber",
     "incident", "false", "tow", "emergency", "corridor", "reroute", "sensor", "neighbour", "vehicle", "call", "car",
-    "event-car", "failed", "select", "run-a", "run-b"];
+    "event-car", "failed", "select", "run-a", "run-b", "walker"];
   const readPalette = () => {
     const cs = getComputedStyle(root);
     palette = Object.fromEntries(TOKENS.map(n => [n, cs.getPropertyValue("--" + n).trim()]));
@@ -307,11 +307,13 @@ const DATA = /*__REPLAY_DATA__*/null;
   };
 
   // ---------- geometry ----------
-  const links = N.links.map(([id, source, target, axis], index) => ({ id, source, target, axis, index }));
+  // Each link carries its own capacity and free-flow time; on the grid they are all the same.
+  const links = N.links.map(([id, source, target, axis, cap, ff], index) => ({ id, source, target, axis, index, cap: cap ?? N.capacity, ff: ff ?? N.free_flow_s }));
   const linkById = Object.fromEntries(links.map(l => [l.id, l]));
   const inLinks = {}, outLinks = {};
   links.forEach(l => { (inLinks[l.target] ||= []).push(l); (outLinks[l.source] ||= []).push(l); });
   const nodePos = node => {
+    if (N.positions) return N.positions[node] || [0, 0];
     let m = node.match(/^I_(\d+)_(\d+)$/);
     if (m) return [+m[2], +m[1]];
     m = node.match(/^T_(north|south|west|east)_(\d+)$/);
@@ -321,12 +323,27 @@ const DATA = /*__REPLAY_DATA__*/null;
   };
   const isTerminal = node => node.startsWith("T_");
   const sensorLinkByName = Object.fromEntries(links.map(l => [`sens_${l.source}_${l.target}`.toLowerCase(), l.id]));
-  const intersections = [];
-  for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) intersections.push(`I_${r}_${c}`);
+  const intersections = N.intersections ? [...N.intersections] : [];
+  if (!N.intersections) for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) intersections.push(`I_${r}_${c}`);
+  // Pedestrian crossings of a map, and who waits or walks at each, second by second.
+  const CROSSINGS = new Set(N.crossings || []);
+  const WALK_S = 6;  // seconds the page takes to draw a pedestrian crossing the road
+  const pedestriansAt = (run, node, time) => {
+    const list = (run.pedestriansByNode || {})[node] || [];
+    return {
+      waiting: list.filter(p => p[0] <= time && time < p[1]),
+      walking: list.filter(p => p[1] <= time && time < p[1] + WALK_S),
+    };
+  };
+  // The view frames the intersections; terminals sit in the margin around them.
+  const EXTENT = N.extent || [0, 0, N.cols - 1, N.rows - 1];
+  const HOME = { cx: (EXTENT[0] + EXTENT[2]) / 2, cy: (EXTENT[1] + EXTENT[3]) / 2 };
 
   // ---------- per-run data ----------
   RUNS.forEach((run, k) => {
     run.k = k;
+    run.pedestriansByNode = {};
+    for (const p of run.pedestrians || []) (run.pedestriansByNode[p[2]] ||= []).push(p);
     run.color = RUN_COLORS[k];
     run.phaseTimes = {};
     for (const [node, changes] of Object.entries(run.phases)) run.phaseTimes[node] = changes.map(c => c[0]);
@@ -475,15 +492,17 @@ const DATA = /*__REPLAY_DATA__*/null;
   document.getElementById("title").textContent = SCENARIO_TITLES[S.name] || S.name;
   document.title = `${SCENARIO_TITLES[S.name] || S.name} · reprodução`;
   document.getElementById("subtitle").textContent =
-    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
+    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; ${N.map ? `mapa ${N.map}` : `grelha ${N.rows}×${N.cols}`}; ${fmt(DURATION)} simulados.`;
   const mapsEl = document.getElementById("maps");
   mapsEl.style.setProperty("--runs", RUNS.length);
-  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
+  const anyWalkers = RUNS.some(r => r.frames.waiting);  // maps with crossings: the snapshots count who waits
+  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"],
+    ...(anyWalkers ? [["waiting", "Peões à espera"], ["crossed", "Peões atravessaram"]] : [])];
   RUNS.forEach(run => {
     const el = document.createElement("section");
     el.className = "card run";
     el.innerHTML = `<h2><span class="swatch" style="background:var(${run.color})"></span>${esc(run.label)}<span class="score" data-score></span></h2>
-      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
+      <div class="stats">${STAT_DEFS.map(([key, label]) => `<div class="stat${key === "waiting" || key === "crossed" ? " wide" : ""}"><b data-k="${key}">—</b><span>${label}</span></div>`).join("")}</div>
       <div class="map"><canvas></canvas><div class="tip"></div></div>`;
     mapsEl.appendChild(el);
     run.canvas = el.querySelector("canvas");
@@ -494,15 +513,17 @@ const DATA = /*__REPLAY_DATA__*/null;
   });
 
   // ---------- layers and view ----------
-  const layers = { vehicles: anyVehicles, messages: anyMessages, periodic: false, sensors: false, names: false };
+  const anyPedestrians = RUNS.some(r => r.pedestrians && r.pedestrians.length);
+  const layers = { vehicles: anyVehicles, pedestrians: anyPedestrians, messages: anyMessages, periodic: false, sensors: false, names: false };
   const LAYER_DEFS = [
     ["vehicles", "Carros", anyVehicles, "Cada veículo, na via e no lugar da fila em que está"],
+    ["pedestrians", "Peões", anyPedestrians, "Os peões à espera em cada passadeira e a atravessar quando o verde é deles"],
     ["messages", "Mensagens", anyMessages, "Mensagens dos protocolos a viajar entre agentes"],
     ["periodic", "Mensagens periódicas", anyMessages, "Mensagens periódicas: leituras dos sensores e estado dos vizinhos"],
     ["sensors", "Sensores", true, "Os sensores de via, ao lado de cada linha de paragem"],
     ["names", "Nomes", true, "Nomes dos cruzamentos e dos agentes"],
   ];
-  const view = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const view = { scale: 1, cx: HOME.cx, cy: HOME.cy };
   const toolbar = document.getElementById("toolbar");
   const tourBtn = document.createElement("button");
   tourBtn.textContent = "▶ Visita guiada"; tourBtn.className = "primary"; tourBtn.style.display = "none";
@@ -519,7 +540,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     toolbar.appendChild(b);
   });
   toolbar.insertAdjacentHTML("beforeend", '<span class="sep"></span>');
-  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); }]]
+  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = HOME.cx; view.cy = HOME.cy; drawAll(true); }]]
     .forEach(([label, fn]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; toolbar.appendChild(b); });
   toolbar.insertAdjacentHTML("beforeend", '<span class="hint">roda do rato: aproximar · arrastar: mover · clicar num agente: ver o que faz</span>');
   const zoomBy = (f, gx = view.cx, gy = view.cy) => {
@@ -641,8 +662,8 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (time < v.start || time >= v.finish) continue;
       const k = lastAtOrBefore(v.times, time);
       if (k < 0) continue;
-      const link = v.links[k], t0 = v.times[k], arrive = t0 + FF;
-      if (time < arrive || isTerminal(link.target)) moving.push({ v, link, t0, frac: clamp((time - t0) / FF, 0, 1) });
+      const link = v.links[k], t0 = v.times[k], arrive = t0 + link.ff;
+      if (time < arrive || isTerminal(link.target)) moving.push({ v, link, t0, frac: clamp((time - t0) / link.ff, 0, 1) });
       else {
         let q = queues.get(link.index);
         if (!q) queues.set(link.index, q = []);
@@ -658,7 +679,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     const c = run.canvas, rect = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const W = rect.width, H = rect.height;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-    const span = Math.max(N.cols, N.rows) - 1 + 2 * 0.95;
+    const span = Math.max(EXTENT[2] - EXTENT[0], EXTENT[3] - EXTENT[1]) + 2 * 0.95;
     const u0 = Math.min(W, H) / span, u = u0 * view.scale;
     const P = ([x, y]) => [W / 2 + (x - view.cx) * u, H / 2 + (y - view.cy) * u];
     const G = (px, py) => [view.cx + (px - W / 2) / u, view.cy + (py - H / 2) / u];
@@ -712,13 +733,13 @@ const DATA = /*__REPLAY_DATA__*/null;
     for (const l of links) {
       const g = l._g;
       const occ = linkValue(run, "occupancy", l.index, fr), q = linkValue(run, "queue", l.index, fr);
-      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / N.capacity);
+      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / l.cap);
       ctx.globalAlpha = showVehicles ? 0.55 : 1;
       ctx.lineWidth = width;
       ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
       ctx.globalAlpha = 1;
       if (!showVehicles && q >= 0.5) {
-        const ql = Math.min(1, q / N.capacity) * g.len;
+        const ql = Math.min(1, q / l.cap) * g.len;
         ctx.strokeStyle = "rgba(20,20,30,0.55)"; ctx.lineWidth = width * 0.42;
         ctx.beginPath(); ctx.moveTo(g.bx, g.by); ctx.lineTo(g.bx - g.ux * ql, g.by - g.uy * ql); ctx.stroke();
       }
@@ -756,14 +777,14 @@ const DATA = /*__REPLAY_DATA__*/null;
         run.hits.push({ x, y, r: Math.max(r * 1.6, 5), sel: { kind: "vehicle", id: v.id }, label: () => vehicleLabel(run, v) });
       };
       queues.forEach((q, idx) => {
-        const g = links[idx]._g, spacing = g.len / N.capacity;
+        const g = links[idx]._g, spacing = g.len / links[idx].cap;
         q.forEach((s, rank) => {
           const d = Math.min(g.len, (rank + 0.5) * spacing);
           drawCar(s.v, g.bx - g.ux * d, g.by - g.uy * d, true);
         });
       });
       for (const s of moving) {
-        const g = s.link._g, spacing = g.len / N.capacity;
+        const g = s.link._g, spacing = g.len / s.link.cap;
         const queued = (queues.get(s.link.index) || []).length;
         const maxD = Math.max(0, g.len - (queued + 0.5) * spacing);
         const d = Math.min(s.frac * g.len, maxD);
@@ -782,7 +803,24 @@ const DATA = /*__REPLAY_DATA__*/null;
       ctx.strokeStyle = failedNow.has(node) ? palette.failed : palette["node-edge"];
       ctx.lineWidth = 1;
       ctx.setLineDash(failedNow.has(node) ? [3, 3] : []);
-      roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      const road = CROSSINGS.has(node) && (inLinks[node] || [])[0];
+      if (road && road._g) {
+        // A crossing in the middle of a street: the road goes on through it,
+        // with zebra stripes across both directions instead of a junction box.
+        const g = road._g, ax = g.ux, ay = g.uy, px = -ay, py = ax;
+        const half = Math.hypot(g.nx, g.ny) + width * 0.9, reach = box * 0.62;
+        ctx.strokeStyle = palette.road; ctx.lineWidth = half * 2; ctx.lineCap = "butt";
+        ctx.beginPath(); ctx.moveTo(x - ax * reach, y - ay * reach); ctx.lineTo(x + ax * reach, y + ay * reach); ctx.stroke();
+        const stripes = 5, step = (half * 2) / stripes;
+        ctx.strokeStyle = palette.ink; ctx.globalAlpha = 0.7; ctx.lineWidth = step * 0.55;
+        for (let i = 0; i < stripes; i++) {
+          const off = -half + step * (i + 0.5), cx = x + px * off, cy = y + py * off;
+          ctx.beginPath(); ctx.moveTo(cx - ax * box * 0.22, cy - ay * box * 0.22); ctx.lineTo(cx + ax * box * 0.22, cy + ay * box * 0.22); ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.lineCap = "round";
+      } else {
+        roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      }
       ctx.setLineDash([]);
       if (corridorNow.has(node)) {
         ctx.strokeStyle = palette.corridor; ctx.lineWidth = Math.max(2, u * 0.035);
@@ -813,6 +851,36 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (layers.names && u > 70) {
         ctx.fillStyle = palette.muted; ctx.font = `${clamp(u * 0.09, 9, 12)}px system-ui, sans-serif`;
         ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(node, x, y + box / 2 + 3);
+      }
+    }
+
+    // Pedestrians: waiting on the pavement beside the crossing, then walking over.
+    if (layers.pedestrians && run.pedestrians) {
+      const r = clamp(u * 0.026, 1.6, 5);
+      ctx.fillStyle = palette.walker;
+      for (const node of CROSSINGS) {
+        const road = (inLinks[node] || [])[0];
+        if (!road || !road._g) continue;
+        const [x, y] = geo.P(nodePos(node));
+        const g = road._g, ax = g.ux, ay = g.uy, px = -ay, py = ax;  // along and across the road
+        const side = width * 1.9 + r * 2;
+        const { waiting, walking } = pedestriansAt(run, node, t);
+        waiting.forEach((p, i) => {
+          const row = Math.floor(i / 6), col = i % 6;
+          const along = (col - 2.5) * r * 2.6, out = side + row * r * 2.6;
+          ctx.beginPath(); ctx.arc(x + ax * along + px * out, y + ay * along + py * out, r, 0, Math.PI * 2); ctx.fill();
+        });
+        walking.forEach((p, i) => {
+          const f = clamp((t - p[1]) / WALK_S, 0, 1), across = side - f * side * 2;
+          const along = ((i % 6) - 2.5) * r * 2.6;
+          ctx.globalAlpha = 1 - f * 0.4;
+          ctx.beginPath(); ctx.arc(x + ax * along + px * across, y + ay * along + py * across, r, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        });
+        if (waiting.length) {
+          run.hits.push({ x: x + px * side, y: y + py * side, r: Math.max(r * 4, 8), sel: { kind: "agent", name: `ctrl_${node.toLowerCase()}` },
+            label: () => controllerLabel(run, node) });
+        }
       }
     }
 
@@ -936,7 +1004,7 @@ const DATA = /*__REPLAY_DATA__*/null;
         if (!v) return null;
         // Not drawn: before entering or after finishing, place it at the end it is closest to.
         const k = clamp(lastAtOrBefore(v.times, t), 0, v.links.length - 1);
-        const l = v.links[k], g = l._g, f = clamp((t - v.times[k]) / FF, 0, 1);
+        const l = v.links[k], g = l._g, f = clamp((t - v.times[k]) / l.ff, 0, 1);
         return t < v.start ? [g.ax, g.ay] : t >= v.finish ? [g.bx, g.by] : [lerp(g.ax, g.bx, f), lerp(g.ay, g.by, f)];
       }
       case "unit": { const { pos } = unitAt(run, a.unit, t); return pos ? geo.P(pos) : null; }
@@ -1119,6 +1187,12 @@ const DATA = /*__REPLAY_DATA__*/null;
   const vehicleLabel = (run, v) => `Veículo ${v.id}${v.agent ? " (ligado, agente " + v.agent + ")" : ""}${v.rerouteAt != null && t >= v.rerouteAt ? ", mudou de rota" : ""}`;
   const controllerLabel = (run, node) => {
     const ph = phaseAt(run, node, t);
+    if (CROSSINGS.has(node)) {
+      const waiting = pedestriansAt(run, node, t).waiting;
+      const light = ph === undefined ? "sem registo" : ph === null ? "vermelho geral" : ph === "EW" ? "verde para os peões" : "verde para os carros";
+      const oldest = waiting.length ? `, o primeiro há ${fmt(t - waiting[0][0])}` : "";
+      return `Passadeira ${node} · ${light} · ${waiting.length} ${waiting.length === 1 ? "peão" : "peões"} à espera${oldest}`;
+    }
     return `Controlador ${node} · ${ph === undefined ? "sem registo" : ph === null ? "vermelho geral" : "verde " + ph}`;
   };
 
@@ -1169,7 +1243,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       follow = null;
       zoomBy(Math.exp(-ev.deltaY * 0.0015), gx, gy);
     }, { passive: false });
-    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); });
+    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = HOME.cx; view.cy = HOME.cy; drawAll(true); });
   }
   function hover(run, mx, my) {
     if (!run.geo) return;
@@ -1187,7 +1261,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       }
       if (best) {
         const fr = frameAt(run, t);
-        text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${N.capacity})`;
+        text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${best.cap})`;
       }
     }
     run.tip.style.display = text ? "block" : "none";
@@ -1211,6 +1285,10 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (d != null && o != null && d < o * 0.97) scoreEl.textContent = `${num((1 - d / o) * 100)}% menos atraso`;
     }
     run.statEls.msgs.textContent = run.msgRate.length ? num(run.msgRate[Math.min(b, run.msgRate.length - 1)] || 0) : "0";
+    if (anyWalkers) {
+      run.statEls.waiting.textContent = f.waiting ? num(f.waiting[fr.i]) : "—";
+      run.statEls.crossed.textContent = f.crossed ? num(f.crossed[fr.i]) : "—";
+    }
   }
 
   // ---------- chart ----------
@@ -1220,6 +1298,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     delay: { label: "Atraso médio (s)", series: run => run.frames.t.map((x, i) => [x, run.frames.delay[i]]).filter(p => p[1] != null) },
     msgs: { label: "Mensagens/s", series: run => run.msgRate.map((v, i) => [i * run.messages.bucket_s, v]) },
   };
+  if (anyWalkers) CHARTS.waiting = { label: "Peões à espera", series: run => run.frames.waiting ? run.frames.t.map((x, i) => [x, run.frames.waiting[i]]) : [] };
   let chartKey = "queue";
   const tabsEl = document.getElementById("chartTabs");
   Object.entries(CHARTS).forEach(([key, def]) => {
@@ -1466,10 +1545,10 @@ const DATA = /*__REPLAY_DATA__*/null;
     v.links.forEach((l, i) => {
       const t0 = v.times[i], next = i + 1 < v.times.length ? v.times[i + 1] : v.finish;
       const end = Math.min(next, t);
-      if (end > t0 + FF) waited += end - (t0 + FF);
+      if (end > t0 + l.ff) waited += end - (t0 + l.ff);
     });
     if (onNet && k >= 0) {
-      const l = v.links[k], arrive = v.times[k] + FF;
+      const l = v.links[k], arrive = v.times[k] + l.ff;
       if (t < arrive || isTerminal(l.target)) state = `a circular em ${arrow(l.id)}`;
       else {
         const q = run.lastQueues ? run.lastQueues.get(l.index) || [] : [];
@@ -1615,7 +1694,7 @@ const DATA = /*__REPLAY_DATA__*/null;
 
   // ---------- legend ----------
   const legend = [
-    ['<i class="ramp"></i>', `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
+    ['<i class="ramp"></i>', N.map ? "Cor da via: ocupação, de vazia a cheia" : `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
     anyVehicles && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--car)"></i>', "Veículo sem agente, a circular ou na fila"],
     anyVehicles && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--vehicle)"></i>', "Veículo ligado (agente)"],
     anyVehicles && N.zone.length && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--event-car)"></i>', "Veículo que vai para o evento"],
@@ -1623,6 +1702,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     !anyVehicles && ['<i style="width:22px;height:4px;background:rgba(20,20,30,.55);border-radius:2px"></i>', "Barra escura: fila à espera no fim da via"],
     ['<i style="width:4px;height:14px;background:var(--green)"></i><i style="width:4px;height:14px;background:var(--red)"></i><i style="width:4px;height:14px;background:var(--amber)"></i>', "Linha de paragem: verde, vermelho, vermelho geral"],
     ['<i style="width:8px;height:8px;background:var(--sensor)"></i>', "Sensor de via (amarelo: avariado)"],
+    anyPedestrians && ['<i style="width:8px;height:8px;border-radius:50%;background:var(--walker)"></i>', "Peão: à espera no passeio da passadeira, ou a atravessar quando a fase dos peões (EW) fica verde"],
     ['<i style="width:14px;height:14px;border-radius:50%;background:var(--incident)"></i>', "Incidente (a piscar enquanto ninguém sabe dele)"],
     ['<i style="width:14px;height:14px;border-radius:50%;border:2px dashed var(--false)"></i>', "Falso alarme confirmado"],
     ['<i style="width:14px;height:14px;border-radius:3px;background:var(--tow)"></i>', "Reboque (esbatido: na base)"],
@@ -1635,6 +1715,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   document.getElementById("legend").innerHTML = legend.map(([icon, text]) => `<div>${icon}<span>${text}</span></div>`).join("");
   const keyItems = [
     anyVehicles && ['<i style="width:8px;height:8px;border-radius:50%;background:var(--car)"></i>', "carro"],
+    anyPedestrians && ['<i style="width:7px;height:7px;border-radius:50%;background:var(--walker)"></i>', "peão"],
     RUNS.some(r => r.veh.some(v => v.agent)) && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--vehicle)"></i>', "carro ligado (agente)"],
     ['<i style="width:4px;height:12px;background:var(--green)"></i><i style="width:4px;height:12px;background:var(--red)"></i>', "semáforo"],
     RUNS.some(r => r.incidents.length) && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--incident)"></i>', "acidente"],
@@ -1666,7 +1747,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   const REF = RUNS.find(r => r !== SYS) || null;
   const sideOf = run => RUNS.length < 2 ? "" : run.k === 0 ? "à esquerda" : "à direita";
   const linkMid = id => { const l = linkById[id], a = nodePos(l.source), b = nodePos(l.target); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-  const ALL = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const ALL = { scale: 1, cx: HOME.cx, cy: HOME.cy };
   const ctrlOf = node => ({ kind: "agent", name: `ctrl_${node.toLowerCase()}` });
 
   function buildTour() {
@@ -1790,7 +1871,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       } else if (follow.kind === "vehicle") {
         const v = run.vehById.get(follow.id);
         if (v && t >= v.start && t < v.finish) {
-          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / FF, 0, 1);
+          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / l.ff, 0, 1);
           const a = nodePos(l.source), b = nodePos(l.target);
           return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)];
         }

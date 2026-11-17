@@ -13,11 +13,12 @@ from traffic.sim.demand import (
     EmergencyConfig,
     EmergencyVehicle,
     Flow,
+    PedestrianConfig,
     emergency_trips,
     flow_destinations,
 )
 from traffic.sim.failures import FALLBACK_PLAN, ControllerFailure
-from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.network import GridConfig, MapConfig, RoadNetwork
 from traffic.sim.world import Incident, SignalConfig
 
 
@@ -31,7 +32,9 @@ class Scenario:
         duration_s: Simulated seconds in a run.
         warmup_s: Initial seconds excluded from the metrics.
         snapshot_every_s: Seconds between snapshots of queue lengths.
-        grid: Size of the network and link parameters.
+        grid: The road network: a grid, with its size and link parameters, or a
+            map of real streets (``road_map`` in the file, which names a map file
+            next to the scenario).
         signals: Safety limits of the signals.
         fixed_plans: Reference signal plans, by name.
         demand: Travel demand over time.
@@ -46,6 +49,8 @@ class Scenario:
         controller_failures: Controllers that go down during the run.
         event_zone: Intersections around an event, whose traffic the metrics
             report apart.
+        pedestrians: Pedestrians at the signalised crossings of a map. With
+            them on, each crossing is a node of ``grid``.
     """
 
     name: str
@@ -53,7 +58,7 @@ class Scenario:
     duration_s: int
     warmup_s: int
     snapshot_every_s: int
-    grid: GridConfig
+    grid: GridConfig | MapConfig
     signals: SignalConfig
     fixed_plans: dict[str, FixedPlan]
     demand: tuple[DemandWindow, ...]
@@ -68,6 +73,12 @@ class Scenario:
     emergency: EmergencyConfig = field(default_factory=EmergencyConfig)
     controller_failures: tuple[ControllerFailure, ...] = ()
     event_zone: frozenset[str] = frozenset()
+    pedestrians: PedestrianConfig = field(default_factory=PedestrianConfig)
+
+    @property
+    def demand_end_s(self) -> int:
+        """Second at which the last demand window ends."""
+        return max((window.end_s for window in self.demand), default=0)
 
     def __post_init__(self) -> None:
         """Reject inconsistent times, places and plans the signals could not follow."""
@@ -91,6 +102,8 @@ class Scenario:
         for window in self.demand:
             for flow in window.flows:
                 flow_destinations(network, flow)
+        if self.pedestrians.enabled and not network.crossings:
+            raise ValueError("Pedestrians need a map with signalised crossings")
         if not self.event_zone <= set(network.intersections):
             raise ValueError("The event zone must be made of intersections")
         self._check_failures(network)
@@ -124,6 +137,17 @@ def _emergency_config(data: dict) -> EmergencyConfig:
     return EmergencyConfig(**{**data, "vehicles": vehicles})
 
 
+def _road_network(path: Path, data: dict) -> GridConfig | MapConfig:
+    if ("grid" in data) == ("road_map" in data):
+        raise KeyError("a scenario needs either 'grid' or 'road_map'")
+    if "road_map" in data:
+        road_map = MapConfig.from_file(Path(path).parent / data["road_map"])
+        if PedestrianConfig(**data.get("pedestrians", {})).enabled:
+            road_map = road_map.with_crossings()
+        return road_map
+    return GridConfig(**data["grid"])
+
+
 def load_scenario(path: Path) -> Scenario:
     """Read and validate a scenario file.
 
@@ -144,7 +168,7 @@ def load_scenario(path: Path) -> Scenario:
             duration_s=data["duration_s"],
             warmup_s=data["warmup_s"],
             snapshot_every_s=data["snapshot_every_s"],
-            grid=GridConfig(**data["grid"]),
+            grid=_road_network(path, data),
             signals=SignalConfig(**data["signals"]),
             fixed_plans={
                 name: FixedPlan(**plan) for name, plan in data["fixed_plans"].items()
@@ -170,6 +194,7 @@ def load_scenario(path: Path) -> Scenario:
                 ControllerFailure(**item) for item in data.get("controller_failures", [])
             ),
             event_zone=frozenset(data.get("event_zone", [])),
+            pedestrians=PedestrianConfig(**data.get("pedestrians", {})),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid scenario {path}: {exc}") from exc

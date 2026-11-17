@@ -1,0 +1,350 @@
+{
+  "name": "boavista_peoes",
+  "description": "A hora de ponta da Boavista com peões: 120 por hora chegam a cada uma das passadeiras com semáforo e carregam no botão (o cenário ideal, em que todos os botões funcionam).",
+  "duration_s": 2100,
+  "warmup_s": 300,
+  "snapshot_every_s": 10,
+  "road_map": "maps/boavista.json",
+  "signals": {
+    "min_green_s": 10,
+    "clearance_s": 3
+  },
+  "network": {
+    "latency_s": 1,
+    "jitter_s": 0,
+    "loss": 0.0
+  },
+  "fixed_plans": {
+    "equal": {
+      "ns_green_s": 30,
+      "ew_green_s": 30
+    },
+    "tuned": {
+      "ns_green_s": 30,
+      "ew_green_s": 30
+    }
+  },
+  "demand": [
+    {
+      "start_s": 0,
+      "end_s": 300,
+      "flows": [
+        {
+          "origin": "norte",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "sul",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "nascente",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "poente",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "local",
+          "destination": "norte",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "sul",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "nascente",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "poente",
+          "veh_per_hour": 24
+        }
+      ]
+    },
+    {
+      "start_s": 300,
+      "end_s": 1200,
+      "flows": [
+        {
+          "origin": "norte",
+          "destination": "sul",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "norte",
+          "destination": "nascente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "norte",
+          "destination": "poente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "norte",
+          "destination": "local",
+          "veh_per_hour": 50
+        },
+        {
+          "origin": "sul",
+          "destination": "norte",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "sul",
+          "destination": "nascente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "sul",
+          "destination": "poente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "sul",
+          "destination": "local",
+          "veh_per_hour": 50
+        },
+        {
+          "origin": "nascente",
+          "destination": "norte",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "nascente",
+          "destination": "sul",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "nascente",
+          "destination": "poente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "nascente",
+          "destination": "local",
+          "veh_per_hour": 50
+        },
+        {
+          "origin": "poente",
+          "destination": "norte",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "poente",
+          "destination": "sul",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "poente",
+          "destination": "nascente",
+          "veh_per_hour": 150
+        },
+        {
+          "origin": "poente",
+          "destination": "local",
+          "veh_per_hour": 50
+        },
+        {
+          "origin": "local",
+          "destination": "norte",
+          "veh_per_hour": 40
+        },
+        {
+          "origin": "local",
+          "destination": "sul",
+          "veh_per_hour": 40
+        },
+        {
+          "origin": "local",
+          "destination": "nascente",
+          "veh_per_hour": 40
+        },
+        {
+          "origin": "local",
+          "destination": "poente",
+          "veh_per_hour": 40
+        }
+      ]
+    },
+    {
+      "start_s": 1200,
+      "end_s": 1500,
+      "flows": [
+        {
+          "origin": "norte",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "norte",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "sul",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "sul",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "nascente",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "poente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "nascente",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "poente",
+          "destination": "norte",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "sul",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "nascente",
+          "veh_per_hour": 90
+        },
+        {
+          "origin": "poente",
+          "destination": "local",
+          "veh_per_hour": 30
+        },
+        {
+          "origin": "local",
+          "destination": "norte",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "sul",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "nascente",
+          "veh_per_hour": 24
+        },
+        {
+          "origin": "local",
+          "destination": "poente",
+          "veh_per_hour": 24
+        }
+      ]
+    }
+  ],
+  "pedestrians": {
+    "per_hour": 120
+  }
+}

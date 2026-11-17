@@ -172,24 +172,54 @@ def first_event(path: Path) -> dict:
     return event
 
 
+#: Metres of a map that the page draws as one unit, the gap between two
+#: intersections of the grid.
+MAP_UNIT_M = 100.0
+
+
 def network_data(scenario: Scenario, network: RoadNetwork) -> dict:
-    """Describe the grid for the page.
+    """Describe the road network for the page.
 
     Args:
         scenario: Scenario of the runs.
         network: Its road network.
 
     Returns:
-        Size, link capacity, links as ``[id, source, target, axis]`` and the
-        event zone.
+        For the grid: its size, link capacity, links as ``[id, source, target,
+        axis]`` and the event zone. For a map: also where each node is drawn,
+        in units of ``MAP_UNIT_M``, the area the intersections cover, and each
+        link's capacity and free-flow time.
     """
+    if not network.is_map:
+        return {
+            "rows": scenario.grid.rows,
+            "cols": scenario.grid.cols,
+            "capacity": scenario.grid.capacity,
+            "free_flow_s": scenario.grid.free_flow_s,
+            "links": [
+                [link.id, link.source, link.target, link.axis]
+                for link in network.links.values()
+            ],
+            "zone": sorted(scenario.event_zone),
+        }
+    positions = {
+        node: [round(x / MAP_UNIT_M, 3), round(y / MAP_UNIT_M, 3)]
+        for node, (x, y) in network.positions.items()
+    }
+    xs = [positions[node][0] for node in network.intersections]
+    ys = [positions[node][1] for node in network.intersections]
     return {
-        "rows": scenario.grid.rows,
-        "cols": scenario.grid.cols,
-        "capacity": scenario.grid.capacity,
-        "free_flow_s": scenario.grid.free_flow_s,
+        "map": scenario.grid.name,
+        "source": scenario.grid.source,
+        # Cars are drawn at the size a queue of one lane gives them on a link
+        # of one unit, as on the grid.
+        "capacity": round(0.66 * MAP_UNIT_M / scenario.grid.vehicle_space_m),
+        "positions": positions,
+        "intersections": list(network.intersections),
+        "crossings": sorted(network.crossings),
+        "extent": [min(xs), min(ys), max(xs), max(ys)],
         "links": [
-            [link.id, link.source, link.target, link.axis]
+            [link.id, link.source, link.target, link.axis, link.capacity, link.free_flow_s]
             for link in network.links.values()
         ],
         "zone": sorted(scenario.event_zone),
@@ -301,7 +331,10 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
 
     Returns:
         The run, ready to be written as JSON. Frames hold one value per link,
-        in the order of ``network_data``.
+        in the order of ``network_data``. On a map with pedestrian crossings
+        they also hold ``waiting``, the pedestrians waiting at all crossings
+        (counted by the snapshot, so also those still waiting at the end), and
+        ``crossed``, those who have crossed so far.
     """
     link_index = {link_id: index for index, link_id in enumerate(network.links)}
     sensor_links = {
@@ -335,6 +368,9 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     lost: dict[int, int] = defaultdict(int)
     reported_units: list[tuple[int, str]] = []
     incidents_by_link: dict[str, dict] = {}
+    # Each pedestrian as [arrived, crossed, crossing]; only maps with pedestrians have them.
+    pedestrians: list[list] = []
+    crossed = 0
     finished = 0
     delay_sum = 0.0
     measured = 0
@@ -430,6 +466,9 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
             frames["active"].append(event["active"])
             frames["finished"].append(finished)
             frames["delay"].append(round(delay_sum / measured, 1) if measured else None)
+            if "pedestrians" in event:  # only maps with crossings; the snapshot counts all who wait
+                frames.setdefault("waiting", []).append(sum(event["pedestrians"].values()))
+                frames.setdefault("crossed", []).append(crossed)
         elif kind == "vehicle_finished":
             finished += 1
             if event["vehicle"] in vehicles:
@@ -439,6 +478,9 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                 delay_sum += event["delay_s"]
         elif kind == "phase_changed":
             run["phases"][event["node"]].append([t, event["phase"]])
+        elif kind == "pedestrians_crossed":
+            pedestrians += [[t - wait, t, event["node"]] for wait in event["waits_s"]]
+            crossed += len(event["waits_s"])
         elif kind == "incident_started":
             incident = {
                 "link": event["link"],
@@ -576,6 +618,8 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     }
     run["phases"] = dict(run["phases"])
     run["emergencies"] = list(run["emergencies"].values())
+    if pedestrians:
+        run["pedestrians"] = sorted(pedestrians)
     return run
 
 
