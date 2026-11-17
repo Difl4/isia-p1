@@ -331,7 +331,10 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
 
     Returns:
         The run, ready to be written as JSON. Frames hold one value per link,
-        in the order of ``network_data``.
+        in the order of ``network_data``. On a map with pedestrian crossings
+        they also hold ``waiting``, the pedestrians waiting at all crossings
+        (counted by the snapshot, so also those still waiting at the end), and
+        ``crossed``, those who have crossed so far.
     """
     link_index = {link_id: index for index, link_id in enumerate(network.links)}
     sensor_links = {
@@ -367,6 +370,7 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     incidents_by_link: dict[str, dict] = {}
     # Each pedestrian as [arrived, crossed, crossing]; only maps with pedestrians have them.
     pedestrians: list[list] = []
+    crossed = 0
     finished = 0
     delay_sum = 0.0
     measured = 0
@@ -462,6 +466,9 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
             frames["active"].append(event["active"])
             frames["finished"].append(finished)
             frames["delay"].append(round(delay_sum / measured, 1) if measured else None)
+            if "pedestrians" in event:  # only maps with crossings; the snapshot counts all who wait
+                frames.setdefault("waiting", []).append(sum(event["pedestrians"].values()))
+                frames.setdefault("crossed", []).append(crossed)
         elif kind == "vehicle_finished":
             finished += 1
             if event["vehicle"] in vehicles:
@@ -473,6 +480,7 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
             run["phases"][event["node"]].append([t, event["phase"]])
         elif kind == "pedestrians_crossed":
             pedestrians += [[t - wait, t, event["node"]] for wait in event["waits_s"]]
+            crossed += len(event["waits_s"])
         elif kind == "incident_started":
             incident = {
                 "link": event["link"],

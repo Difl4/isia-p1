@@ -494,7 +494,9 @@ const DATA = /*__REPLAY_DATA__*/null;
     `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; ${N.map ? `mapa ${N.map}` : `grelha ${N.rows}×${N.cols}`}; ${fmt(DURATION)} simulados.`;
   const mapsEl = document.getElementById("maps");
   mapsEl.style.setProperty("--runs", RUNS.length);
-  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
+  const anyWalkers = RUNS.some(r => r.frames.waiting);  // maps with crossings: the snapshots count who waits
+  const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"],
+    ...(anyWalkers ? [["waiting", "Peões à espera"], ["crossed", "Peões atravessaram"]] : [])];
   RUNS.forEach(run => {
     const el = document.createElement("section");
     el.className = "card run";
@@ -1282,6 +1284,10 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (d != null && o != null && d < o * 0.97) scoreEl.textContent = `${num((1 - d / o) * 100)}% menos atraso`;
     }
     run.statEls.msgs.textContent = run.msgRate.length ? num(run.msgRate[Math.min(b, run.msgRate.length - 1)] || 0) : "0";
+    if (anyWalkers) {
+      run.statEls.waiting.textContent = f.waiting ? num(f.waiting[fr.i]) : "—";
+      run.statEls.crossed.textContent = f.crossed ? num(f.crossed[fr.i]) : "—";
+    }
   }
 
   // ---------- chart ----------
@@ -1291,6 +1297,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     delay: { label: "Atraso médio (s)", series: run => run.frames.t.map((x, i) => [x, run.frames.delay[i]]).filter(p => p[1] != null) },
     msgs: { label: "Mensagens/s", series: run => run.msgRate.map((v, i) => [i * run.messages.bucket_s, v]) },
   };
+  if (anyWalkers) CHARTS.waiting = { label: "Peões à espera", series: run => run.frames.waiting ? run.frames.t.map((x, i) => [x, run.frames.waiting[i]]) : [] };
   let chartKey = "queue";
   const tabsEl = document.getElementById("chartTabs");
   Object.entries(CHARTS).forEach(([key, def]) => {

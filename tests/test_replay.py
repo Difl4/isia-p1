@@ -229,3 +229,32 @@ def test_page_embeds_the_data_safely(baseline_run):
 )
 def test_policies_get_readable_names(policy, label):
     assert policy_label(policy) == label
+
+
+def test_pedestrians_waiting_and_crossed_follow_the_snapshots(tmp_path):
+    network = RoadNetwork(INCIDENT.grid)
+    log = write_log(
+        tmp_path / "events.jsonl",
+        [
+            {"t": 0, "type": "run_started", "scenario": "incident", "policy": "fixed_plan_tuned", "seed": 1},
+            {"t": 0, "type": "snapshot", "queues": {}, "occupancy": {}, "backlog": 0, "active": 0, "pedestrians": {}},
+            {"t": 3, "type": "pedestrians_crossed", "node": "X1", "waits_s": [2, 1]},
+            {"t": 5, "type": "snapshot", "queues": {}, "occupancy": {}, "backlog": 0, "active": 0,
+             "pedestrians": {"X1": 1, "X2": 3}},
+            {"t": 8, "type": "pedestrians_crossed", "node": "X2", "waits_s": [6, 5, 4]},
+            {"t": 10, "type": "snapshot", "queues": {}, "occupancy": {}, "backlog": 0, "active": 0,
+             "pedestrians": {"X1": 2}},
+            {"t": 10, "type": "run_ended", "spawned": 0, "finished": 0, "active": 0},
+        ],
+    )
+
+    frames = extract_run(log, INCIDENT, network)["frames"]
+
+    # The snapshots count everyone waiting, also those still waiting when the run ends.
+    assert frames["waiting"] == [0, 4, 2]
+    assert frames["crossed"] == [0, 2, 5]
+
+
+def test_a_run_without_crossings_has_no_pedestrian_frames(baseline_run):
+    frames = build_replay([baseline_run])["runs"][0]["frames"]
+    assert "waiting" not in frames and "crossed" not in frames

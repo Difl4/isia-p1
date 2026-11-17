@@ -209,7 +209,7 @@ A roda do rato aproxima, arrastar move o mapa e clicar num agente seleciona-o. O
 - **Agente:** o estado do agente selecionado e as mensagens que trocou.
 - **Conversa:** uma conversa FIPA (Contract Net, pedido de corredor, subscrição) como diagrama de sequência.
 
-Por baixo do mapa há um gráfico ao longo da corrida: fila total, veículos na rede, atraso médio e mensagens por segundo. A barra de espaço pausa, as setas andam 30 s (1 s com Shift) e as velocidades de 0,25× e 0,5× deixam seguir as mensagens.
+Por baixo do mapa há um gráfico ao longo da corrida: fila total, veículos na rede, atraso médio e mensagens por segundo. Num mapa com passadeiras, a página mostra também os peões à espera em todas as passadeiras e os que já atravessaram, e o gráfico ganha os peões à espera. A barra de espaço pausa, as setas andam 30 s (1 s com Shift) e as velocidades de 0,25× e 0,5× deixam seguir as mensagens.
 
 Tudo vem do registo de eventos, como as métricas:
 
