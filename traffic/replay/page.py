@@ -216,6 +216,7 @@ def network_data(scenario: Scenario, network: RoadNetwork) -> dict:
         "capacity": round(0.66 * MAP_UNIT_M / scenario.grid.vehicle_space_m),
         "positions": positions,
         "intersections": list(network.intersections),
+        "crossings": sorted(network.crossings),
         "extent": [min(xs), min(ys), max(xs), max(ys)],
         "links": [
             [link.id, link.source, link.target, link.axis, link.capacity, link.free_flow_s]
@@ -364,6 +365,8 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     lost: dict[int, int] = defaultdict(int)
     reported_units: list[tuple[int, str]] = []
     incidents_by_link: dict[str, dict] = {}
+    # Each pedestrian as [arrived, crossed, crossing]; only maps with pedestrians have them.
+    pedestrians: list[list] = []
     finished = 0
     delay_sum = 0.0
     measured = 0
@@ -468,6 +471,8 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
                 delay_sum += event["delay_s"]
         elif kind == "phase_changed":
             run["phases"][event["node"]].append([t, event["phase"]])
+        elif kind == "pedestrians_crossed":
+            pedestrians += [[t - wait, t, event["node"]] for wait in event["waits_s"]]
         elif kind == "incident_started":
             incident = {
                 "link": event["link"],
@@ -605,6 +610,8 @@ def extract_run(path: Path, scenario: Scenario, network: RoadNetwork) -> dict:
     }
     run["phases"] = dict(run["phases"])
     run["emergencies"] = list(run["emergencies"].values())
+    if pedestrians:
+        run["pedestrians"] = sorted(pedestrians)
     return run
 
 
