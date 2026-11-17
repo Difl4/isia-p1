@@ -92,6 +92,17 @@ as mensagens entre agentes, o incidente e o reboque, as ambulâncias com os
 seus corredores verdes. Abre numa visita guiada que conta a corrida passo a
 passo.
 
+Para ver todos os cenários de uma vez (cerca de 17 minutos):
+
+    python -m traffic.experiments.demo
+
+Em cada cenário corre a semente 1 do plano fixo afinado e do sistema
+multiagente (resultados em results/demo/, cerca de 1 GB) e escreve
+demo/<cenário>.html com as duas lado a lado. No incident_stress, o sistema
+leva o gestor de incidentes BDI. Pode também dar só alguns cenários
+(python -m traffic.experiments.demo scenarios/event.json) e, se o comando
+for interrompido, retoma onde parou.
+
 
 6. CENÁRIOS E POLÍTICAS
 -----------------------
@@ -207,7 +218,7 @@ docs/desenho.md, na secção "Avaliação".
     agents/           agentes SPADE: controlador, sensor, veículo ligado,
                       unidade de resposta, veículo de emergência e o gestor
                       de incidentes (BDI, planos em incident_manager.asl)
-    experiments/      correr os cenários (run_baseline, run_agents) e
+    experiments/      correr os cenários (run_baseline, run_agents, demo) e
                       refazer as tabelas do desenho (python -m traffic.experiments)
     replay/           página que reproduz uma corrida (python -m traffic.replay)
   scenarios/          definição dos cenários

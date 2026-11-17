@@ -192,6 +192,15 @@ python -m traffic.replay results/experiments/incident/fixed_tuned/seed_1 results
 
 Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e no mesmo relógio. Para comparar, usa a mesma semente nas duas. A página não precisa de servidor nem de internet: abre-se diretamente no browser e os dados vão dentro dela (cerca de 0,5 MB por corrida).
 
+Para ver todos os cenários de uma vez:
+
+```bash
+python -m traffic.experiments.demo                          # os dez cenários, cerca de 17 min
+python -m traffic.experiments.demo scenarios/event.json     # só os cenários dados
+```
+
+Em cada cenário corre a semente 1 do plano fixo afinado (`run_baseline`) e do sistema multiagente (`run_agents --policy system`; no `incident_stress`, `system:bdi --compliance 0`, para mostrar o gestor BDI) e escreve `demo/<cenário>.html` com as duas lado a lado. Os resultados vão para `results/demo/` (cerca de 1 GB, quase tudo registos de eventos), à parte dos outros comandos. Não repete as corridas cujos resultados já lá estão, por isso retoma onde parou.
+
 No mapa aparecem:
 
 - cada veículo, na sua via, a circular ou no seu lugar da fila (os ligados a azul, os que mudaram de rota a ciano);
@@ -269,6 +278,7 @@ traffic/                 código do sistema
   experiments/           correr os cenários e avaliar
     run_baseline.py      corre as políticas de referência num cenário
     run_agents.py        corre um cenário com agentes
+    demo.py              corre cada cenário com uma semente e escreve a sua página do visualizador
     tune_fixed_plan.py   procura a melhor divisão do verde
     tune_max_pressure.py procura a melhor margem e o melhor vermelho máximo
     tables.py            corre as experiências do documento e escreve as tabelas (`python -m traffic.experiments`)
