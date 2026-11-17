@@ -202,7 +202,6 @@ const DATA = /*__REPLAY_DATA__*/null;
   const RUN_COLORS = ["--run-a", "--run-b"];
   const SPEEDS = [0.25, 0.5, 1, 5, 10, 30, 60];
   const DURATION = S.duration_s;
-  const FF = N.free_flow_s;
   const FADE_S = 2.5;            // seconds a delivered message stays drawn
   const HOTLINE_POS = [-0.82, -0.82];
 
@@ -307,11 +306,13 @@ const DATA = /*__REPLAY_DATA__*/null;
   };
 
   // ---------- geometry ----------
-  const links = N.links.map(([id, source, target, axis], index) => ({ id, source, target, axis, index }));
+  // Each link carries its own capacity and free-flow time; on the grid they are all the same.
+  const links = N.links.map(([id, source, target, axis, cap, ff], index) => ({ id, source, target, axis, index, cap: cap ?? N.capacity, ff: ff ?? N.free_flow_s }));
   const linkById = Object.fromEntries(links.map(l => [l.id, l]));
   const inLinks = {}, outLinks = {};
   links.forEach(l => { (inLinks[l.target] ||= []).push(l); (outLinks[l.source] ||= []).push(l); });
   const nodePos = node => {
+    if (N.positions) return N.positions[node] || [0, 0];
     let m = node.match(/^I_(\d+)_(\d+)$/);
     if (m) return [+m[2], +m[1]];
     m = node.match(/^T_(north|south|west|east)_(\d+)$/);
@@ -321,8 +322,11 @@ const DATA = /*__REPLAY_DATA__*/null;
   };
   const isTerminal = node => node.startsWith("T_");
   const sensorLinkByName = Object.fromEntries(links.map(l => [`sens_${l.source}_${l.target}`.toLowerCase(), l.id]));
-  const intersections = [];
-  for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) intersections.push(`I_${r}_${c}`);
+  const intersections = N.intersections ? [...N.intersections] : [];
+  if (!N.intersections) for (let r = 0; r < N.rows; r++) for (let c = 0; c < N.cols; c++) intersections.push(`I_${r}_${c}`);
+  // The view frames the intersections; terminals sit in the margin around them.
+  const EXTENT = N.extent || [0, 0, N.cols - 1, N.rows - 1];
+  const HOME = { cx: (EXTENT[0] + EXTENT[2]) / 2, cy: (EXTENT[1] + EXTENT[3]) / 2 };
 
   // ---------- per-run data ----------
   RUNS.forEach((run, k) => {
@@ -475,7 +479,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   document.getElementById("title").textContent = SCENARIO_TITLES[S.name] || S.name;
   document.title = `${SCENARIO_TITLES[S.name] || S.name} · reprodução`;
   document.getElementById("subtitle").textContent =
-    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; grelha ${N.rows}×${N.cols}; ${fmt(DURATION)} simulados.`;
+    `Semente ${[...new Set(RUNS.map(r => r.seed))].join(", ")}; ${N.map ? `mapa ${N.map}` : `grelha ${N.rows}×${N.cols}`}; ${fmt(DURATION)} simulados.`;
   const mapsEl = document.getElementById("maps");
   mapsEl.style.setProperty("--runs", RUNS.length);
   const STAT_DEFS = [["active", "Na rede"], ["queue", "Em fila"], ["finished", "Chegaram"], ["delay", "Atraso médio"], ["msgs", "Mensagens/s"]];
@@ -502,7 +506,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     ["sensors", "Sensores", true, "Os sensores de via, ao lado de cada linha de paragem"],
     ["names", "Nomes", true, "Nomes dos cruzamentos e dos agentes"],
   ];
-  const view = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const view = { scale: 1, cx: HOME.cx, cy: HOME.cy };
   const toolbar = document.getElementById("toolbar");
   const tourBtn = document.createElement("button");
   tourBtn.textContent = "▶ Visita guiada"; tourBtn.className = "primary"; tourBtn.style.display = "none";
@@ -519,7 +523,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     toolbar.appendChild(b);
   });
   toolbar.insertAdjacentHTML("beforeend", '<span class="sep"></span>');
-  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); }]]
+  [["−", () => zoomBy(1 / 1.4)], ["+", () => zoomBy(1.4)], ["Ver tudo", () => { follow = null; view.scale = 1; view.cx = HOME.cx; view.cy = HOME.cy; drawAll(true); }]]
     .forEach(([label, fn]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; toolbar.appendChild(b); });
   toolbar.insertAdjacentHTML("beforeend", '<span class="hint">roda do rato: aproximar · arrastar: mover · clicar num agente: ver o que faz</span>');
   const zoomBy = (f, gx = view.cx, gy = view.cy) => {
@@ -641,8 +645,8 @@ const DATA = /*__REPLAY_DATA__*/null;
       if (time < v.start || time >= v.finish) continue;
       const k = lastAtOrBefore(v.times, time);
       if (k < 0) continue;
-      const link = v.links[k], t0 = v.times[k], arrive = t0 + FF;
-      if (time < arrive || isTerminal(link.target)) moving.push({ v, link, t0, frac: clamp((time - t0) / FF, 0, 1) });
+      const link = v.links[k], t0 = v.times[k], arrive = t0 + link.ff;
+      if (time < arrive || isTerminal(link.target)) moving.push({ v, link, t0, frac: clamp((time - t0) / link.ff, 0, 1) });
       else {
         let q = queues.get(link.index);
         if (!q) queues.set(link.index, q = []);
@@ -658,7 +662,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     const c = run.canvas, rect = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const W = rect.width, H = rect.height;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-    const span = Math.max(N.cols, N.rows) - 1 + 2 * 0.95;
+    const span = Math.max(EXTENT[2] - EXTENT[0], EXTENT[3] - EXTENT[1]) + 2 * 0.95;
     const u0 = Math.min(W, H) / span, u = u0 * view.scale;
     const P = ([x, y]) => [W / 2 + (x - view.cx) * u, H / 2 + (y - view.cy) * u];
     const G = (px, py) => [view.cx + (px - W / 2) / u, view.cy + (py - H / 2) / u];
@@ -712,13 +716,13 @@ const DATA = /*__REPLAY_DATA__*/null;
     for (const l of links) {
       const g = l._g;
       const occ = linkValue(run, "occupancy", l.index, fr), q = linkValue(run, "queue", l.index, fr);
-      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / N.capacity);
+      ctx.strokeStyle = occ < 0.5 ? palette.road : occColor(occ / l.cap);
       ctx.globalAlpha = showVehicles ? 0.55 : 1;
       ctx.lineWidth = width;
       ctx.beginPath(); ctx.moveTo(g.ax, g.ay); ctx.lineTo(g.bx, g.by); ctx.stroke();
       ctx.globalAlpha = 1;
       if (!showVehicles && q >= 0.5) {
-        const ql = Math.min(1, q / N.capacity) * g.len;
+        const ql = Math.min(1, q / l.cap) * g.len;
         ctx.strokeStyle = "rgba(20,20,30,0.55)"; ctx.lineWidth = width * 0.42;
         ctx.beginPath(); ctx.moveTo(g.bx, g.by); ctx.lineTo(g.bx - g.ux * ql, g.by - g.uy * ql); ctx.stroke();
       }
@@ -756,14 +760,14 @@ const DATA = /*__REPLAY_DATA__*/null;
         run.hits.push({ x, y, r: Math.max(r * 1.6, 5), sel: { kind: "vehicle", id: v.id }, label: () => vehicleLabel(run, v) });
       };
       queues.forEach((q, idx) => {
-        const g = links[idx]._g, spacing = g.len / N.capacity;
+        const g = links[idx]._g, spacing = g.len / links[idx].cap;
         q.forEach((s, rank) => {
           const d = Math.min(g.len, (rank + 0.5) * spacing);
           drawCar(s.v, g.bx - g.ux * d, g.by - g.uy * d, true);
         });
       });
       for (const s of moving) {
-        const g = s.link._g, spacing = g.len / N.capacity;
+        const g = s.link._g, spacing = g.len / s.link.cap;
         const queued = (queues.get(s.link.index) || []).length;
         const maxD = Math.max(0, g.len - (queued + 0.5) * spacing);
         const d = Math.min(s.frac * g.len, maxD);
@@ -936,7 +940,7 @@ const DATA = /*__REPLAY_DATA__*/null;
         if (!v) return null;
         // Not drawn: before entering or after finishing, place it at the end it is closest to.
         const k = clamp(lastAtOrBefore(v.times, t), 0, v.links.length - 1);
-        const l = v.links[k], g = l._g, f = clamp((t - v.times[k]) / FF, 0, 1);
+        const l = v.links[k], g = l._g, f = clamp((t - v.times[k]) / l.ff, 0, 1);
         return t < v.start ? [g.ax, g.ay] : t >= v.finish ? [g.bx, g.by] : [lerp(g.ax, g.bx, f), lerp(g.ay, g.by, f)];
       }
       case "unit": { const { pos } = unitAt(run, a.unit, t); return pos ? geo.P(pos) : null; }
@@ -1169,7 +1173,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       follow = null;
       zoomBy(Math.exp(-ev.deltaY * 0.0015), gx, gy);
     }, { passive: false });
-    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = (N.cols - 1) / 2; view.cy = (N.rows - 1) / 2; drawAll(true); });
+    c.addEventListener("dblclick", () => { follow = null; view.scale = 1; view.cx = HOME.cx; view.cy = HOME.cy; drawAll(true); });
   }
   function hover(run, mx, my) {
     if (!run.geo) return;
@@ -1187,7 +1191,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       }
       if (best) {
         const fr = frameAt(run, t);
-        text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${N.capacity})`;
+        text = `${arrow(best.id)} · ${num(linkValue(run, "occupancy", best.index, fr))} veículos, ${num(linkValue(run, "queue", best.index, fr))} em fila (capacidade ${best.cap})`;
       }
     }
     run.tip.style.display = text ? "block" : "none";
@@ -1466,10 +1470,10 @@ const DATA = /*__REPLAY_DATA__*/null;
     v.links.forEach((l, i) => {
       const t0 = v.times[i], next = i + 1 < v.times.length ? v.times[i + 1] : v.finish;
       const end = Math.min(next, t);
-      if (end > t0 + FF) waited += end - (t0 + FF);
+      if (end > t0 + l.ff) waited += end - (t0 + l.ff);
     });
     if (onNet && k >= 0) {
-      const l = v.links[k], arrive = v.times[k] + FF;
+      const l = v.links[k], arrive = v.times[k] + l.ff;
       if (t < arrive || isTerminal(l.target)) state = `a circular em ${arrow(l.id)}`;
       else {
         const q = run.lastQueues ? run.lastQueues.get(l.index) || [] : [];
@@ -1615,7 +1619,7 @@ const DATA = /*__REPLAY_DATA__*/null;
 
   // ---------- legend ----------
   const legend = [
-    ['<i class="ramp"></i>', `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
+    ['<i class="ramp"></i>', N.map ? "Cor da via: ocupação, de vazia a cheia" : `Cor da via: ocupação, de vazia a cheia (${N.capacity} veículos)`],
     anyVehicles && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--car)"></i>', "Veículo sem agente, a circular ou na fila"],
     anyVehicles && ['<i style="width:11px;height:11px;border-radius:50%;background:var(--vehicle)"></i>', "Veículo ligado (agente)"],
     anyVehicles && N.zone.length && ['<i style="width:9px;height:9px;border-radius:50%;background:var(--event-car)"></i>', "Veículo que vai para o evento"],
@@ -1666,7 +1670,7 @@ const DATA = /*__REPLAY_DATA__*/null;
   const REF = RUNS.find(r => r !== SYS) || null;
   const sideOf = run => RUNS.length < 2 ? "" : run.k === 0 ? "à esquerda" : "à direita";
   const linkMid = id => { const l = linkById[id], a = nodePos(l.source), b = nodePos(l.target); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-  const ALL = { scale: 1, cx: (N.cols - 1) / 2, cy: (N.rows - 1) / 2 };
+  const ALL = { scale: 1, cx: HOME.cx, cy: HOME.cy };
   const ctrlOf = node => ({ kind: "agent", name: `ctrl_${node.toLowerCase()}` });
 
   function buildTour() {
@@ -1790,7 +1794,7 @@ const DATA = /*__REPLAY_DATA__*/null;
       } else if (follow.kind === "vehicle") {
         const v = run.vehById.get(follow.id);
         if (v && t >= v.start && t < v.finish) {
-          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / FF, 0, 1);
+          const k = Math.max(0, lastAtOrBefore(v.times, t)), l = v.links[k], f = clamp((t - v.times[k]) / l.ff, 0, 1);
           const a = nodePos(l.source), b = nodePos(l.target);
           return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)];
         }

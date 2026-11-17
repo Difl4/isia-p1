@@ -507,6 +507,10 @@ class World:
         if phase is None:
             return
         served = [link for link in self.network.in_links[node] if link.axis == phase]
+        if not served:
+            # On a map, a junction can have no approach in one phase group: that
+            # phase only lets pedestrians cross.
+            return
         # Rotating the order stops one approach always claiming free space first.
         offset = self.time % len(served)
         for link in served[offset:] + served[:offset]:

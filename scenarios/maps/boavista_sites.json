@@ -1,0 +1,549 @@
+{
+ "name": "boavista",
+ "bounds": [
+  41.15,
+  -8.6445,
+  41.16,
+  -8.625
+ ],
+ "checked": false,
+ "sites": [
+  {
+   "id": "B01",
+   "kind": "button",
+   "osm_kind": "button",
+   "names": [
+    "Avenida da Boavista"
+   ],
+   "lat": 41.159239,
+   "lon": -8.637053,
+   "signals": [
+    12335957161,
+    12336208010,
+    12336208013,
+    12336208014,
+    12336214016,
+    12336214018,
+    12336223615,
+    12336223616
+   ]
+  },
+  {
+   "id": "B02",
+   "kind": "button",
+   "osm_kind": "button",
+   "names": [
+    "Avenida da França",
+    "Praça de Mouzinho de Alburquerque"
+   ],
+   "lat": 41.158993,
+   "lon": -8.628908,
+   "signals": [
+    2460613854,
+    4332432968,
+    4332432969
+   ]
+  },
+  {
+   "id": "B03",
+   "kind": "button",
+   "osm_kind": "button",
+   "names": [
+    "Rua do Arquitecto Marques da Silva",
+    "Rua do Campo Alegre"
+   ],
+   "lat": 41.152621,
+   "lon": -8.630627,
+   "signals": [
+    4751036635,
+    4751036637,
+    4751057923,
+    12147905017,
+    12147905020,
+    12147905023
+   ]
+  },
+  {
+   "id": "B04",
+   "kind": "junction",
+   "osm_kind": "button",
+   "names": [
+    "Rua Dom Pedro V",
+    "Rua da Piedade",
+    "Rua da Rainha Dona Estefânia",
+    "Rua de Vilar",
+    "Rua do Bom Sucesso"
+   ],
+   "lat": 41.151406,
+   "lon": -8.62902,
+   "signals": [
+    285945657,
+    297880624,
+    478863256,
+    3092699105,
+    3391599145,
+    12147905037,
+    12147905040,
+    12147905043,
+    12147905046
+   ]
+  },
+  {
+   "id": "B05",
+   "kind": "button",
+   "osm_kind": "button",
+   "names": [
+    "Rua de Entre Campos"
+   ],
+   "lat": 41.151381,
+   "lon": -8.640487,
+   "signals": [
+    11001570040
+   ]
+  },
+  {
+   "id": "B06",
+   "kind": "button",
+   "osm_kind": "button",
+   "names": [
+    "Rua de Júlio Dinis"
+   ],
+   "lat": 41.150658,
+   "lon": -8.625914,
+   "signals": [
+    128677722
+   ]
+  },
+  {
+   "id": "J01",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Rua de António Cardoso"
+   ],
+   "lat": 41.159839,
+   "lon": -8.640717,
+   "signals": [
+    111798983,
+    9026838527,
+    9026838528,
+    9026838530,
+    12377586268,
+    12396326899,
+    12514870351,
+    12514870352,
+    12514870353
+   ]
+  },
+  {
+   "id": "J02",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Rua de Belos Ares"
+   ],
+   "lat": 41.159468,
+   "lon": -8.638251,
+   "signals": [
+    9028882797,
+    9028882798,
+    9028882799,
+    9028882800,
+    9028882801,
+    9037852791,
+    12377586270,
+    12377586271,
+    12514870349
+   ]
+  },
+  {
+   "id": "J03",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Rua Guerra Junqueiro",
+    "Rua João de Deus"
+   ],
+   "lat": 41.159017,
+   "lon": -8.635798,
+   "signals": [
+    2453054042,
+    8267894283,
+    8267894284,
+    8267894285,
+    9029306310,
+    9029306311,
+    12377587517,
+    12377587518,
+    12514870345,
+    12514870346,
+    12514870347,
+    12514870348
+   ]
+  },
+  {
+   "id": "J04",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Praça de Mouzinho de Alburquerque",
+    "Rua de Cinco de Outubro"
+   ],
+   "lat": 41.158833,
+   "lon": -8.629824,
+   "signals": [
+    2196607370,
+    4332432967,
+    12105996445,
+    12514870308
+   ]
+  },
+  {
+   "id": "J05",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Rua 15 de Novembro",
+    "Rua de Agramonte"
+   ],
+   "lat": 41.15854,
+   "lon": -8.633114,
+   "signals": [
+    5284452746,
+    5284452752,
+    8267907710,
+    8267907711,
+    8267907712,
+    9032808515,
+    9032880319,
+    12377599803,
+    12514870339,
+    12514870340,
+    12514870341,
+    12514870342,
+    12514870343
+   ]
+  },
+  {
+   "id": "J06",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Praça de Mouzinho de Alburquerque",
+    "Rua de Nossa Senhora de Fátima"
+   ],
+   "lat": 41.158384,
+   "lon": -8.627908,
+   "signals": [
+    2460613852,
+    10832286465,
+    10832286466,
+    12106041017,
+    12106041018
+   ]
+  },
+  {
+   "id": "J07",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Praça de Mouzinho de Alburquerque"
+   ],
+   "lat": 41.158212,
+   "lon": -8.630448,
+   "signals": [
+    6628663162,
+    6628663163,
+    9033242025,
+    9033242029,
+    12336214019,
+    12336214020,
+    12377592427,
+    12377592428,
+    12514870306
+   ]
+  },
+  {
+   "id": "J08",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Avenida da Boavista",
+    "Praça de Mouzinho de Alburquerque"
+   ],
+   "lat": 41.157701,
+   "lon": -8.627809,
+   "signals": [
+    2460613844,
+    2460613849,
+    4463858994,
+    12514870316,
+    12514870319
+   ]
+  },
+  {
+   "id": "J09",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Praça de Mouzinho de Alburquerque",
+    "Rua da Meditação",
+    "Rua de Caldas Xavier"
+   ],
+   "lat": 41.157086,
+   "lon": -8.629859,
+   "signals": [
+    2104723877,
+    10832286460,
+    10832286461,
+    12104678401,
+    2460613847,
+    2505165678,
+    12104678403,
+    12104678408
+   ]
+  },
+  {
+   "id": "J10",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Praça de Mouzinho de Alburquerque",
+    "Rua de Júlio Dinis"
+   ],
+   "lat": 41.156954,
+   "lon": -8.628631,
+   "signals": [
+    112675714,
+    2505165681,
+    12514870313,
+    12514870314
+   ]
+  },
+  {
+   "id": "J11",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Rua de Ruben A.",
+    "Rua do Campo Alegre"
+   ],
+   "lat": 41.154516,
+   "lon": -8.643857,
+   "signals": [
+    1788786446,
+    8640058377,
+    12148059580,
+    12148059581
+   ]
+  },
+  {
+   "id": "J12",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Rua de Júlio Dinis",
+    "Rua de Rodrigues Lobo",
+    "Rua de São Paulo",
+    "Rua do Padre Cruz"
+   ],
+   "lat": 41.154439,
+   "lon": -8.626821,
+   "signals": [
+    1788786456,
+    10838683813,
+    3897689948,
+    3897689949,
+    10838683809,
+    10838683810,
+    10838683811,
+    12106043858,
+    12106043859,
+    12106043860,
+    12106055201,
+    12106055202,
+    12106055203,
+    12106055204
+   ]
+  },
+  {
+   "id": "J13",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Rua do Campo Alegre",
+    "Via Panorâmica"
+   ],
+   "lat": 41.152774,
+   "lon": -8.637492,
+   "signals": [
+    8640058346,
+    8640058355,
+    10892368778,
+    12148059594,
+    12148059595
+   ]
+  },
+  {
+   "id": "J14",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Rua de Gonçalo Sampaio",
+    "Rua do Campo Alegre",
+    "Via Panorâmica"
+   ],
+   "lat": 41.152676,
+   "lon": -8.632392,
+   "signals": [
+    1418798462,
+    1418798465,
+    1418798471,
+    1784648699,
+    3092543634,
+    3092543642,
+    3092543645,
+    4751128685,
+    4751181551,
+    9223668114,
+    12147902758,
+    12147902759,
+    12147902764,
+    12147902765,
+    12147902798
+   ]
+  },
+  {
+   "id": "J15",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Rua do Bom Sucesso",
+    "Rua do Campo Alegre"
+   ],
+   "lat": 41.152457,
+   "lon": -8.628713,
+   "signals": [
+    3534385697,
+    4751036638,
+    4751036639,
+    4751036640,
+    12147905028,
+    12147905034
+   ]
+  },
+  {
+   "id": "J16",
+   "kind": "junction",
+   "osm_kind": "junction",
+   "names": [
+    "Praça da Galiza",
+    "Rua da Piedade",
+    "Rua de Júlio Dinis"
+   ],
+   "lat": 41.152424,
+   "lon": -8.626188,
+   "signals": [
+    2100595280,
+    3391599152,
+    3391599151,
+    3391599153,
+    4751350306,
+    4751405793
+   ]
+  },
+  {
+   "id": "P01",
+   "kind": "button",
+   "osm_kind": "crossing",
+   "names": [
+    "Avenida da Boavista"
+   ],
+   "lat": 41.159967,
+   "lon": -8.641441,
+   "signals": [
+    5284452790,
+    9025065560,
+    12514870360
+   ]
+  },
+  {
+   "id": "P02",
+   "kind": "button",
+   "osm_kind": "crossing",
+   "names": [
+    "Rua de António Bessa Leite"
+   ],
+   "lat": 41.159957,
+   "lon": -8.642178,
+   "signals": [
+    9025059609,
+    12514870359
+   ]
+  },
+  {
+   "id": "P03",
+   "kind": "button",
+   "osm_kind": "crossing",
+   "names": [
+    "Rua de Cinco de Outubro"
+   ],
+   "lat": 41.159593,
+   "lon": -8.630556,
+   "signals": [
+    12085975046
+   ]
+  },
+  {
+   "id": "P04",
+   "kind": "button",
+   "osm_kind": "crossing",
+   "names": [
+    "Avenida da Boavista"
+   ],
+   "lat": 41.157193,
+   "lon": -8.625048,
+   "signals": [
+    10832286457
+   ]
+  },
+  {
+   "id": "P05",
+   "kind": "junction",
+   "osm_kind": "crossing",
+   "names": [
+    "Rua de António Cardoso",
+    "Rua do Campo Alegre"
+   ],
+   "lat": 41.154133,
+   "lon": -8.642454,
+   "signals": [
+    8640058368,
+    8640058373,
+    8640058374,
+    12148059582,
+    12148059586
+   ]
+  },
+  {
+   "id": "P06",
+   "kind": "button",
+   "osm_kind": "crossing",
+   "names": [
+    "Rua do Campo Alegre"
+   ],
+   "lat": 41.153068,
+   "lon": -8.638568,
+   "signals": [
+    8640058354,
+    12148059593
+   ]
+  }
+ ],
+ "note": "Cenário ideal: todas as passadeiras com semáforo têm botão que funciona. osm_kind guarda o que o OpenStreetMap diz, para uma variante em que só esses funcionam."
+}

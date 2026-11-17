@@ -172,24 +172,53 @@ def first_event(path: Path) -> dict:
     return event
 
 
+#: Metres of a map that the page draws as one unit, the gap between two
+#: intersections of the grid.
+MAP_UNIT_M = 100.0
+
+
 def network_data(scenario: Scenario, network: RoadNetwork) -> dict:
-    """Describe the grid for the page.
+    """Describe the road network for the page.
 
     Args:
         scenario: Scenario of the runs.
         network: Its road network.
 
     Returns:
-        Size, link capacity, links as ``[id, source, target, axis]`` and the
-        event zone.
+        For the grid: its size, link capacity, links as ``[id, source, target,
+        axis]`` and the event zone. For a map: also where each node is drawn,
+        in units of ``MAP_UNIT_M``, the area the intersections cover, and each
+        link's capacity and free-flow time.
     """
+    if not network.is_map:
+        return {
+            "rows": scenario.grid.rows,
+            "cols": scenario.grid.cols,
+            "capacity": scenario.grid.capacity,
+            "free_flow_s": scenario.grid.free_flow_s,
+            "links": [
+                [link.id, link.source, link.target, link.axis]
+                for link in network.links.values()
+            ],
+            "zone": sorted(scenario.event_zone),
+        }
+    positions = {
+        node: [round(x / MAP_UNIT_M, 3), round(y / MAP_UNIT_M, 3)]
+        for node, (x, y) in network.positions.items()
+    }
+    xs = [positions[node][0] for node in network.intersections]
+    ys = [positions[node][1] for node in network.intersections]
     return {
-        "rows": scenario.grid.rows,
-        "cols": scenario.grid.cols,
-        "capacity": scenario.grid.capacity,
-        "free_flow_s": scenario.grid.free_flow_s,
+        "map": scenario.grid.name,
+        "source": scenario.grid.source,
+        # Cars are drawn at the size a queue of one lane gives them on a link
+        # of one unit, as on the grid.
+        "capacity": round(0.66 * MAP_UNIT_M / scenario.grid.vehicle_space_m),
+        "positions": positions,
+        "intersections": list(network.intersections),
+        "extent": [min(xs), min(ys), max(xs), max(ys)],
         "links": [
-            [link.id, link.source, link.target, link.axis]
+            [link.id, link.source, link.target, link.axis, link.capacity, link.free_flow_s]
             for link in network.links.values()
         ],
         "zone": sorted(scenario.event_zone),

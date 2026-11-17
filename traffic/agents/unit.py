@@ -181,7 +181,8 @@ class UnitLogic:
             options = sorted(
                 (link for link in network.out_links[node]
                  if not network.is_terminal(link.target)
-                 and network.hops(link.target, target) == network.hops(node, target) - 1),
+                 and network.travel_s(link.target, target) + link.free_flow_s
+                 == network.travel_s(node, target)),
                 key=lambda link: link.id,
             )
             step = options[0]

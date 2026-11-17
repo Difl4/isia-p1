@@ -1,17 +1,30 @@
 """Road network as a directed graph of signalised intersections and terminals.
 
-Intersections form a rectangular grid. Each road on the edge of the grid ends in
-a terminal, where vehicles enter and leave the network.
+The network is either a rectangular grid (``GridConfig``) or a map of real
+streets read from a file (``MapConfig``). In both, each road that leaves the
+area ends in a terminal, where vehicles enter and leave the network, and
+terminals are grouped into gates: the four sides of a grid, or named entries
+such as ``boavista_west`` on a map.
+
+Every intersection has two phase groups, labelled ``NS`` and ``EW``. On the
+grid they are the two directions of travel. On a map each approach is given to
+one of them, for example the traffic on a ring against the avenue entering it.
 """
 
+import heapq
+import json
+import math
 import random
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 Axis = Literal["NS", "EW"]
+AXES: tuple[Axis, ...] = ("NS", "EW")
 Side = Literal["north", "south", "east", "west"]
 SIDES: tuple[Side, ...] = ("north", "south", "east", "west")
+TERMINAL_PREFIX = "T_"
 
 
 @dataclass(frozen=True)
@@ -41,6 +54,132 @@ class GridConfig:
 
 
 @dataclass(frozen=True)
+class MapNode:
+    """A node of a map: a signalised intersection or a terminal.
+
+    Attributes:
+        id: Unique identifier. Terminals start with ``T_``.
+        x: Metres east of the map's origin.
+        y: Metres south of the map's origin, as on a screen.
+        name: Streets that meet there, for people to read.
+    """
+
+    id: str
+    x: float
+    y: float
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class MapLink:
+    """A directed road between two nodes of a map.
+
+    Attributes:
+        source: Upstream node.
+        target: Downstream node.
+        axis: Phase group of the target intersection that serves the link.
+            Links into a terminal have no signal, but still need a group.
+        length_m: Length of the road, in metres.
+        lanes: Lanes in this direction.
+        speed_kmh: Speed of free-flowing traffic.
+        name: Street the link is on.
+    """
+
+    source: str
+    target: str
+    axis: Axis
+    length_m: float
+    lanes: int = 1
+    speed_kmh: float = 50.0
+    name: str = ""
+
+    def __post_init__(self) -> None:
+        """Reject values that have no physical meaning."""
+        if self.axis not in AXES:
+            raise ValueError(f"Unknown phase group {self.axis!r} on {self.source}>{self.target}")
+        if self.length_m <= 0 or self.lanes < 1 or self.speed_kmh <= 0:
+            raise ValueError(f"Link {self.source}>{self.target} needs a positive length, lanes and speed")
+
+
+@dataclass(frozen=True)
+class MapConfig:
+    """A network of real streets: its nodes, links and named gates.
+
+    The links are single queues, as on the grid. A road with more lanes holds
+    and discharges more vehicles, in proportion.
+
+    Attributes:
+        name: Short name of the area.
+        nodes: Intersections and terminals.
+        links: Directed roads between them.
+        gates: Named groups of terminals, which the demand uses as origins and
+            destinations, as the sides of a grid.
+        vehicle_space_m: Road length each queued vehicle takes up.
+        saturation_veh_s_per_lane: Vehicles per second a lane discharges on
+            green (0.5 is 1800 vehicles per hour).
+        source: Where the map came from, for people to read.
+    """
+
+    name: str
+    nodes: tuple[MapNode, ...]
+    links: tuple[MapLink, ...]
+    gates: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    vehicle_space_m: float = 7.5
+    saturation_veh_s_per_lane: float = 0.5
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        """Reject links and gates that refer to nodes the map does not have."""
+        ids = [node.id for node in self.nodes]
+        if len(set(ids)) < len(ids):
+            raise ValueError("Map nodes need unique identifiers")
+        known = set(ids)
+        pairs = [(link.source, link.target) for link in self.links]
+        if len(set(pairs)) < len(pairs):
+            raise ValueError("Two links of the map join the same two nodes in the same direction")
+        for link in self.links:
+            if link.source not in known or link.target not in known:
+                raise ValueError(f"Link {link.source}>{link.target} uses an unknown node")
+            if link.source.startswith(TERMINAL_PREFIX) and link.target.startswith(TERMINAL_PREFIX):
+                raise ValueError(f"Link {link.source}>{link.target} joins two terminals")
+        for gate, terminals in self.gates.items():
+            if gate in SIDES:
+                raise ValueError(f"Gate {gate!r} would be mistaken for a side of the grid")
+            for terminal in terminals:
+                if terminal not in known or not terminal.startswith(TERMINAL_PREFIX):
+                    raise ValueError(f"Gate {gate!r} names {terminal!r}, which is not a terminal")
+        if self.vehicle_space_m <= 0 or self.saturation_veh_s_per_lane <= 0:
+            raise ValueError("Vehicle space and saturation flow must be positive")
+
+    @classmethod
+    def from_file(cls, path: Path) -> "MapConfig":
+        """Read a map from a JSON file.
+
+        Args:
+            path: The file, with ``name``, ``nodes``, ``links`` and ``gates``.
+
+        Returns:
+            The map.
+
+        Raises:
+            ValueError: If a field is missing, unknown or inconsistent.
+        """
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            return cls(
+                name=data["name"],
+                nodes=tuple(MapNode(**node) for node in data["nodes"]),
+                links=tuple(MapLink(**link) for link in data["links"]),
+                gates={gate: tuple(terminals) for gate, terminals in data.get("gates", {}).items()},
+                vehicle_space_m=data.get("vehicle_space_m", 7.5),
+                saturation_veh_s_per_lane=data.get("saturation_veh_s_per_lane", 0.5),
+                source=data.get("source", ""),
+            )
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"Invalid map {path}: {exc}") from exc
+
+
+@dataclass(frozen=True)
 class Link:
     """A directed, single-lane road segment.
 
@@ -64,7 +203,7 @@ class Link:
 
 
 class RoadNetwork:
-    """Grid road network with its topology queries.
+    """Road network with its topology queries, built from a grid or a map.
 
     Attributes:
         config: Parameters the network was built from.
@@ -72,26 +211,46 @@ class RoadNetwork:
         links: Every link, by identifier.
         in_links: Links entering each node.
         out_links: Links leaving each node.
+        positions: Where each node is drawn: grid columns and rows, or metres
+            on a map, with ``y`` growing southwards.
     """
 
-    def __init__(self, config: GridConfig) -> None:
-        """Build the grid.
+    def __init__(self, config: "GridConfig | MapConfig") -> None:
+        """Build the network.
 
         Args:
-            config: Size of the grid and link parameters.
+            config: Size of the grid and link parameters, or a map.
         """
         self.config = config
-        self.intersections: tuple[str, ...] = tuple(
-            self._intersection(row, col)
-            for row in range(config.rows)
-            for col in range(config.cols)
-        )
         self.links: dict[str, Link] = {}
         self.in_links: dict[str, list[Link]] = {}
         self.out_links: dict[str, list[Link]] = {}
-        self._terminals: dict[Side, tuple[str, ...]] = {}
+        self.positions: dict[str, tuple[float, float]] = {}
+        self._terminals: dict[str, tuple[str, ...]] = {}
         self._distances: dict[str, dict[str, int]] = {}
-        self._build()
+        self._times: dict[str, dict[str, int]] = {}
+        if isinstance(config, MapConfig):
+            self.intersections: tuple[str, ...] = tuple(
+                node.id for node in config.nodes if not self.is_terminal(node.id)
+            )
+            self._build_map(config)
+        else:
+            self.intersections = tuple(
+                self._intersection(row, col)
+                for row in range(config.rows)
+                for col in range(config.cols)
+            )
+            self._build()
+
+    @property
+    def is_map(self) -> bool:
+        """Whether the network is a map of real streets rather than a grid."""
+        return isinstance(self.config, MapConfig)
+
+    @property
+    def gates(self) -> tuple[str, ...]:
+        """Names of the groups of terminals: the sides of a grid, or a map's gates."""
+        return tuple(self._terminals)
 
     @staticmethod
     def _intersection(row: int, col: int) -> str:
@@ -102,29 +261,35 @@ class RoadNetwork:
         for row in range(config.rows):
             for col in range(config.cols):
                 here = self._intersection(row, col)
+                self.positions[here] = (col, row)
                 if col + 1 < config.cols:
                     self._add_road(here, self._intersection(row, col + 1), "EW")
                 if row + 1 < config.rows:
                     self._add_road(here, self._intersection(row + 1, col), "NS")
 
         self._add_terminals(
-            "north", config.cols, lambda i: self._intersection(0, i), "NS"
+            "north", config.cols, lambda i: self._intersection(0, i), "NS",
+            lambda i: (i, -1),
         )
         self._add_terminals(
-            "south", config.cols, lambda i: self._intersection(config.rows - 1, i), "NS"
+            "south", config.cols, lambda i: self._intersection(config.rows - 1, i), "NS",
+            lambda i: (i, config.rows),
         )
         self._add_terminals(
-            "west", config.rows, lambda i: self._intersection(i, 0), "EW"
+            "west", config.rows, lambda i: self._intersection(i, 0), "EW",
+            lambda i: (-1, i),
         )
         self._add_terminals(
-            "east", config.rows, lambda i: self._intersection(i, config.cols - 1), "EW"
+            "east", config.rows, lambda i: self._intersection(i, config.cols - 1), "EW",
+            lambda i: (config.cols, i),
         )
 
-    def _add_terminals(self, side: Side, count: int, neighbour, axis: Axis) -> None:
+    def _add_terminals(self, side: Side, count: int, neighbour, axis: Axis, position) -> None:
         terminals = []
         for index in range(count):
             terminal = f"T_{side}_{index}"
             terminals.append(terminal)
+            self.positions[terminal] = position(index)
             self._add_road(terminal, neighbour(index), axis)
         self._terminals[side] = tuple(terminals)
 
@@ -142,24 +307,50 @@ class RoadNetwork:
             capacity=self.config.capacity,
             saturation_veh_s=self.config.saturation_veh_s,
         )
-        self.links[link.id] = link
-        self.out_links.setdefault(source, []).append(link)
-        self.in_links.setdefault(target, []).append(link)
+        self._register(link)
 
-    def terminals(self, side: Side) -> tuple[str, ...]:
-        """Return the terminals on one side of the grid.
+    def _register(self, link: Link) -> None:
+        self.links[link.id] = link
+        self.out_links.setdefault(link.source, []).append(link)
+        self.in_links.setdefault(link.target, []).append(link)
+
+    def _build_map(self, config: "MapConfig") -> None:
+        for node in config.nodes:
+            self.positions[node.id] = (node.x, node.y)
+            self.in_links.setdefault(node.id, [])
+            self.out_links.setdefault(node.id, [])
+        for road in config.links:
+            speed_m_s = road.speed_kmh / 3.6
+            self._register(
+                Link(
+                    id=f"{road.source}>{road.target}",
+                    source=road.source,
+                    target=road.target,
+                    axis=road.axis,
+                    free_flow_s=max(1, round(road.length_m / speed_m_s)),
+                    capacity=max(1, math.floor(road.length_m * road.lanes / config.vehicle_space_m)),
+                    saturation_veh_s=road.lanes * config.saturation_veh_s_per_lane,
+                )
+            )
+        for node in self.intersections:
+            if not self.in_links[node] or not self.out_links[node]:
+                raise ValueError(f"Intersection {node} needs links in and out")
+        self._terminals = dict(config.gates)
+
+    def terminals(self, side: str) -> tuple[str, ...]:
+        """Return the terminals of a gate: one side of the grid, or a named gate of a map.
 
         Args:
-            side: Side of the grid.
+            side: Side of the grid, or name of a gate.
 
         Returns:
-            Terminal identifiers, in order along that side.
+            Terminal identifiers, in order along that side or as the map lists them.
         """
         return self._terminals[side]
 
     def is_terminal(self, node: str) -> bool:
         """Return whether a node is a terminal rather than an intersection."""
-        return node.startswith("T_")
+        return node.startswith(TERMINAL_PREFIX)
 
     def _distances_to(self, destination: str) -> dict[str, int]:
         if destination not in self._distances:
@@ -174,17 +365,73 @@ class RoadNetwork:
             self._distances[destination] = distances
         return self._distances[destination]
 
+    def _times_to(
+        self,
+        destination: str,
+        avoid: frozenset[str] = frozenset(),
+        origin: str | None = None,
+    ) -> dict[str, int]:
+        """Free-flow seconds from every node that can reach a destination.
+
+        Args:
+            destination: Node to reach.
+            avoid: Links that may not be used.
+            origin: If given, routes may not pass through any terminal but
+                this one: leaving the network and coming back is not a route.
+
+        Returns:
+            Seconds to the destination, by node.
+        """
+        times = {destination: 0}
+        pending = [(0, destination)]
+        while pending:
+            time, node = heapq.heappop(pending)
+            if time > times[node]:
+                continue
+            for link in self.in_links.get(node, []):
+                if link.id in avoid:
+                    continue
+                if origin is not None and self.is_terminal(link.source) and link.source != origin:
+                    continue
+                arrival = time + link.free_flow_s
+                if arrival < times.get(link.source, math.inf):
+                    times[link.source] = arrival
+                    heapq.heappush(pending, (arrival, link.source))
+        return times
+
+    def _cached_times_to(self, destination: str) -> dict[str, int]:
+        if destination not in self._times:
+            self._times[destination] = self._times_to(destination)
+        return self._times[destination]
+
     def hops(self, origin: str, destination: str) -> int:
-        """Return the number of links on a shortest route between two nodes."""
+        """Return the number of links on a route with the fewest links between two nodes."""
         return self._distances_to(destination)[origin]
+
+    def travel_s(self, origin: str, destination: str) -> int:
+        """Return the free-flow seconds of a fastest route between two nodes.
+
+        On the grid every link takes as long, so this is the number of links
+        times the time of one.
+        """
+        return self._cached_times_to(destination)[origin]
+
+    def can_reach(self, origin: str, destination: str) -> bool:
+        """Return whether some route leads from one node to another.
+
+        On the grid every node reaches every other. On a map one-way streets
+        can leave a terminal with no way to some others.
+        """
+        return origin in self._cached_times_to(destination)
 
     def route(
         self, origin: str, destination: str, rng: random.Random
     ) -> tuple[str, ...]:
-        """Draw a shortest route between two nodes.
+        """Draw a fastest route between two nodes.
 
-        All links have the same length, so the shortest route is the one with the
-        fewest links. Ties are broken at random at each node.
+        The route is the one with the shortest free-flow time. On the grid all
+        links take as long, so it is the one with the fewest links. Ties are
+        broken at random at each node.
 
         Args:
             origin: Node where the route starts.
@@ -194,19 +441,7 @@ class RoadNetwork:
         Returns:
             Identifiers of the links to traverse, in order.
         """
-        distances = self._distances_to(destination)
-        route = []
-        node = origin
-        while node != destination:
-            options = [
-                link
-                for link in self.out_links[node]
-                if distances[link.target] == distances[node] - 1
-            ]
-            link = rng.choice(options)
-            route.append(link.id)
-            node = link.target
-        return tuple(route)
+        return self._follow(origin, destination, self._cached_times_to(destination), frozenset(), rng)
 
     def route_avoiding(
         self,
@@ -215,7 +450,7 @@ class RoadNetwork:
         avoid: frozenset[str],
         rng: random.Random,
     ) -> tuple[str, ...] | None:
-        """Draw a shortest route between two nodes that avoids some links.
+        """Draw a fastest route between two nodes that avoids some links.
 
         Args:
             origin: Node where the route starts.
@@ -227,18 +462,19 @@ class RoadNetwork:
             Identifiers of the links to traverse, or None if every route to the
             destination uses an avoided link.
         """
-        distances = {destination: 0}
-        pending = deque([destination])
-        while pending:
-            node = pending.popleft()
-            for link in self.in_links.get(node, []):
-                # Leaving the network at a terminal and coming back is not a route.
-                through_terminal = self.is_terminal(link.source) and link.source != origin
-                if link.id not in avoid and link.source not in distances and not through_terminal:
-                    distances[link.source] = distances[node] + 1
-                    pending.append(link.source)
-        if origin not in distances:
+        times = self._times_to(destination, avoid, origin)
+        if origin not in times:
             return None
+        return self._follow(origin, destination, times, avoid, rng)
+
+    def _follow(
+        self,
+        origin: str,
+        destination: str,
+        times: dict[str, int],
+        avoid: frozenset[str],
+        rng: random.Random,
+    ) -> tuple[str, ...]:
         route = []
         node = origin
         while node != destination:
@@ -246,7 +482,7 @@ class RoadNetwork:
                 link
                 for link in self.out_links[node]
                 if link.id not in avoid
-                and distances.get(link.target) == distances[node] - 1
+                and times.get(link.target, math.inf) + link.free_flow_s == times[node]
             ]
             link = rng.choice(options)
             route.append(link.id)

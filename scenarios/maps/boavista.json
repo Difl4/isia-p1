@@ -1,0 +1,1044 @@
+{
+ "name": "boavista",
+ "source": "© OpenStreetMap contributors, ODbL 1.0",
+ "nodes": [
+  {
+   "id": "B04",
+   "x": 1297.5,
+   "y": 956.7,
+   "name": "Rua Dom Pedro V × Rua da Piedade × Rua da Rainha Dona Estefânia × Rua de Vilar × Rua do Bom Sucesso"
+  },
+  {
+   "id": "J01",
+   "x": 317.1,
+   "y": 17.9,
+   "name": "Avenida da Boavista × Rua de António Cardoso"
+  },
+  {
+   "id": "J02",
+   "x": 523.8,
+   "y": 59.2,
+   "name": "Avenida da Boavista × Rua de Belos Ares"
+  },
+  {
+   "id": "J03",
+   "x": 729.3,
+   "y": 109.5,
+   "name": "Avenida da Boavista × Rua Guerra Junqueiro × Rua João de Deus"
+  },
+  {
+   "id": "J04",
+   "x": 1230.1,
+   "y": 129.9,
+   "name": "Praça de Mouzinho de Alburquerque × Rua de Cinco de Outubro"
+  },
+  {
+   "id": "J05",
+   "x": 954.3,
+   "y": 162.5,
+   "name": "Avenida da Boavista × Rua 15 de Novembro × Rua de Agramonte"
+  },
+  {
+   "id": "J06",
+   "x": 1390.7,
+   "y": 179.9,
+   "name": "Praça de Mouzinho de Alburquerque × Rua de Nossa Senhora de Fátima"
+  },
+  {
+   "id": "J07",
+   "x": 1177.8,
+   "y": 199.0,
+   "name": "Avenida da Boavista × Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "id": "J08",
+   "x": 1399.0,
+   "y": 255.9,
+   "name": "Avenida da Boavista × Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "id": "J09",
+   "x": 1227.1,
+   "y": 324.4,
+   "name": "Praça de Mouzinho de Alburquerque × Rua da Meditação × Rua de Caldas Xavier"
+  },
+  {
+   "id": "J10",
+   "x": 1330.1,
+   "y": 339.1,
+   "name": "Praça de Mouzinho de Alburquerque × Rua de Júlio Dinis"
+  },
+  {
+   "id": "J11",
+   "x": 53.9,
+   "y": 610.5,
+   "name": "Rua de Ruben A. × Rua do Campo Alegre"
+  },
+  {
+   "id": "J12",
+   "x": 1481.8,
+   "y": 619.0,
+   "name": "Rua de Júlio Dinis × Rua de Rodrigues Lobo × Rua de São Paulo × Rua do Padre Cruz"
+  },
+  {
+   "id": "J13",
+   "x": 587.4,
+   "y": 804.4,
+   "name": "Rua do Campo Alegre × Via Panorâmica"
+  },
+  {
+   "id": "J14",
+   "x": 1014.9,
+   "y": 815.3,
+   "name": "Rua de Gonçalo Sampaio × Rua do Campo Alegre × Via Panorâmica"
+  },
+  {
+   "id": "J15",
+   "x": 1323.2,
+   "y": 839.7,
+   "name": "Rua do Bom Sucesso × Rua do Campo Alegre"
+  },
+  {
+   "id": "J16",
+   "x": 1534.8,
+   "y": 843.4,
+   "name": "Praça da Galiza × Rua da Piedade × Rua de Júlio Dinis"
+  },
+  {
+   "id": "P05",
+   "x": 171.5,
+   "y": 653.1,
+   "name": "Rua de António Cardoso × Rua do Campo Alegre"
+  },
+  {
+   "id": "T_dom_pedro_v",
+   "x": 1190.6,
+   "y": 1124.0,
+   "name": "Rua Dom Pedro V"
+  },
+  {
+   "id": "T_vilar",
+   "x": 1407.0,
+   "y": 1119.2,
+   "name": "Rua de Vilar"
+  },
+  {
+   "id": "T_rainha_dona_estefania",
+   "x": 1098.1,
+   "y": 881.2,
+   "name": "Rua da Rainha Dona Estefânia"
+  },
+  {
+   "id": "T_boavista",
+   "x": 204.6,
+   "y": -2.3,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "id": "T_belos_ares",
+   "x": 563.6,
+   "y": -63.3,
+   "name": "Rua de Belos Ares"
+  },
+  {
+   "id": "T_guerra_junqueiro",
+   "x": 480.3,
+   "y": 766.3,
+   "name": "Rua Guerra Junqueiro"
+  },
+  {
+   "id": "T_joao_deus",
+   "x": 704.8,
+   "y": -15.1,
+   "name": "Rua João de Deus"
+  },
+  {
+   "id": "T_cinco_outubro",
+   "x": 1081.7,
+   "y": -98.7,
+   "name": "Rua de Cinco de Outubro"
+  },
+  {
+   "id": "T_15_novembro",
+   "x": 990.4,
+   "y": -59.5,
+   "name": "Rua 15 de Novembro"
+  },
+  {
+   "id": "T_agramonte",
+   "x": 1190.7,
+   "y": 538.0,
+   "name": "Rua de Agramonte"
+  },
+  {
+   "id": "T_nossa_senhora_fatima",
+   "x": 1650.5,
+   "y": 20.5,
+   "name": "Rua de Nossa Senhora de Fátima"
+  },
+  {
+   "id": "T_boavista_2",
+   "x": 1645.9,
+   "y": 305.9,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "id": "T_bom_sucesso",
+   "x": 1300.8,
+   "y": 541.3,
+   "name": "Praça do Bom Sucesso"
+  },
+  {
+   "id": "T_meditacao",
+   "x": 1092.4,
+   "y": 370.6,
+   "name": "Rua da Meditação"
+  },
+  {
+   "id": "T_ruben_a",
+   "x": 72.0,
+   "y": 368.1,
+   "name": "Rua de Ruben A."
+  },
+  {
+   "id": "T_campo_alegre",
+   "x": -82.9,
+   "y": 626.3,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "id": "T_sao_paulo",
+   "x": 1321.3,
+   "y": 611.3,
+   "name": "Rua de São Paulo"
+  },
+  {
+   "id": "T_rodrigues_lobo",
+   "x": 1416.9,
+   "y": 716.2,
+   "name": "Rua de Rodrigues Lobo"
+  },
+  {
+   "id": "T_saudade",
+   "x": 1644.0,
+   "y": 497.1,
+   "name": "Rua da Saudade"
+  },
+  {
+   "id": "T_padre_cruz",
+   "x": 1677.5,
+   "y": 760.1,
+   "name": "Rua do Padre Cruz"
+  },
+  {
+   "id": "T_panoramica",
+   "x": 593.0,
+   "y": 1117.6,
+   "name": "Via Panorâmica"
+  },
+  {
+   "id": "T_campo_alegre_2",
+   "x": 1101.6,
+   "y": 821.9,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "id": "T_goncalo_sampaio",
+   "x": 1030.9,
+   "y": 712.0,
+   "name": "Rua de Gonçalo Sampaio"
+  },
+  {
+   "id": "T_tunel_campo_alegre",
+   "x": 324.2,
+   "y": 958.0,
+   "name": "Túnel do Campo Alegre"
+  },
+  {
+   "id": "T_panoramica_2",
+   "x": 753.8,
+   "y": 1010.7,
+   "name": "Via Panorâmica"
+  },
+  {
+   "id": "T_bom_sucesso_2",
+   "x": 1318.5,
+   "y": 616.7,
+   "name": "Rua do Bom Sucesso"
+  },
+  {
+   "id": "T_julio_dinis",
+   "x": 1580.2,
+   "y": 1169.7,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "id": "T_piedade",
+   "x": 1671.5,
+   "y": 803.7,
+   "name": "Rua da Piedade"
+  }
+ ],
+ "links": [
+  {
+   "source": "B04",
+   "target": "J15",
+   "axis": "EW",
+   "length_m": 119.8,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua do Bom Sucesso"
+  },
+  {
+   "source": "B04",
+   "target": "J16",
+   "axis": "EW",
+   "length_m": 268.2,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua da Piedade"
+  },
+  {
+   "source": "B04",
+   "target": "T_dom_pedro_v",
+   "axis": "NS",
+   "length_m": 198.6,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua Dom Pedro V"
+  },
+  {
+   "source": "J01",
+   "target": "J02",
+   "axis": "NS",
+   "length_m": 211.9,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J01",
+   "target": "P05",
+   "axis": "EW",
+   "length_m": 654.8,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de António Cardoso"
+  },
+  {
+   "source": "J01",
+   "target": "T_boavista",
+   "axis": "NS",
+   "length_m": 67.7,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J02",
+   "target": "J01",
+   "axis": "NS",
+   "length_m": 211.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J02",
+   "target": "J03",
+   "axis": "NS",
+   "length_m": 213.2,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J03",
+   "target": "J02",
+   "axis": "NS",
+   "length_m": 212.4,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J03",
+   "target": "J05",
+   "axis": "NS",
+   "length_m": 231.2,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J03",
+   "target": "T_joao_deus",
+   "axis": "NS",
+   "length_m": 129.0,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua João de Deus"
+  },
+  {
+   "source": "J04",
+   "target": "J07",
+   "axis": "EW",
+   "length_m": 87.7,
+   "lanes": 3,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J05",
+   "target": "J03",
+   "axis": "NS",
+   "length_m": 232.4,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J05",
+   "target": "J07",
+   "axis": "NS",
+   "length_m": 229.0,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J05",
+   "target": "T_15_novembro",
+   "axis": "NS",
+   "length_m": 228.4,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua 15 de Novembro"
+  },
+  {
+   "source": "J05",
+   "target": "T_agramonte",
+   "axis": "NS",
+   "length_m": 450.5,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Agramonte"
+  },
+  {
+   "source": "J06",
+   "target": "J04",
+   "axis": "NS",
+   "length_m": 179.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J06",
+   "target": "T_nossa_senhora_fatima",
+   "axis": "NS",
+   "length_m": 306.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Nossa Senhora de Fátima"
+  },
+  {
+   "source": "J07",
+   "target": "J05",
+   "axis": "NS",
+   "length_m": 229.8,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J07",
+   "target": "J09",
+   "axis": "NS",
+   "length_m": 138.9,
+   "lanes": 3,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J08",
+   "target": "J06",
+   "axis": "NS",
+   "length_m": 79.1,
+   "lanes": 3,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J08",
+   "target": "T_boavista_2",
+   "axis": "NS",
+   "length_m": 253.6,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "J09",
+   "target": "J05",
+   "axis": "NS",
+   "length_m": 409.0,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua de Agramonte"
+  },
+  {
+   "source": "J09",
+   "target": "J10",
+   "axis": "NS",
+   "length_m": 104.7,
+   "lanes": 3,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J09",
+   "target": "J14",
+   "axis": "NS",
+   "length_m": 578.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Túnel do Campo Alegre"
+  },
+  {
+   "source": "J09",
+   "target": "T_bom_sucesso",
+   "axis": "NS",
+   "length_m": 301.3,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Praça do Bom Sucesso"
+  },
+  {
+   "source": "J09",
+   "target": "T_meditacao",
+   "axis": "NS",
+   "length_m": 158.6,
+   "lanes": 2,
+   "speed_kmh": 30.0,
+   "name": "Rua da Meditação"
+  },
+  {
+   "source": "J10",
+   "target": "J08",
+   "axis": "EW",
+   "length_m": 110.1,
+   "lanes": 3,
+   "speed_kmh": 50.0,
+   "name": "Praça de Mouzinho de Alburquerque"
+  },
+  {
+   "source": "J10",
+   "target": "J12",
+   "axis": "NS",
+   "length_m": 325.5,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "J11",
+   "target": "P05",
+   "axis": "NS",
+   "length_m": 126.0,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J11",
+   "target": "T_campo_alegre",
+   "axis": "NS",
+   "length_m": 137.7,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J11",
+   "target": "T_ruben_a",
+   "axis": "NS",
+   "length_m": 245.4,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Ruben A."
+  },
+  {
+   "source": "J12",
+   "target": "J10",
+   "axis": "EW",
+   "length_m": 325.5,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "J12",
+   "target": "J16",
+   "axis": "NS",
+   "length_m": 231.0,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "J12",
+   "target": "T_rodrigues_lobo",
+   "axis": "NS",
+   "length_m": 116.9,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua de Rodrigues Lobo"
+  },
+  {
+   "source": "J12",
+   "target": "T_saudade",
+   "axis": "NS",
+   "length_m": 259.3,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua da Saudade"
+  },
+  {
+   "source": "J13",
+   "target": "J14",
+   "axis": "EW",
+   "length_m": 435.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J13",
+   "target": "P05",
+   "axis": "NS",
+   "length_m": 444.3,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J13",
+   "target": "T_panoramica",
+   "axis": "NS",
+   "length_m": 330.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Via Panorâmica"
+  },
+  {
+   "source": "J14",
+   "target": "J13",
+   "axis": "NS",
+   "length_m": 436.1,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J14",
+   "target": "J15",
+   "axis": "NS",
+   "length_m": 311.6,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J14",
+   "target": "T_goncalo_sampaio",
+   "axis": "NS",
+   "length_m": 106.3,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Gonçalo Sampaio"
+  },
+  {
+   "source": "J14",
+   "target": "T_tunel_campo_alegre",
+   "axis": "NS",
+   "length_m": 785.2,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Túnel do Campo Alegre"
+  },
+  {
+   "source": "J15",
+   "target": "B04",
+   "axis": "NS",
+   "length_m": 119.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Bom Sucesso"
+  },
+  {
+   "source": "J15",
+   "target": "J14",
+   "axis": "EW",
+   "length_m": 309.4,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Túnel do Campo Alegre"
+  },
+  {
+   "source": "J15",
+   "target": "J16",
+   "axis": "EW",
+   "length_m": 214.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J15",
+   "target": "T_bom_sucesso_2",
+   "axis": "NS",
+   "length_m": 223.6,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua do Bom Sucesso"
+  },
+  {
+   "source": "J16",
+   "target": "J12",
+   "axis": "NS",
+   "length_m": 231.0,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "J16",
+   "target": "J15",
+   "axis": "NS",
+   "length_m": 214.3,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "J16",
+   "target": "T_julio_dinis",
+   "axis": "NS",
+   "length_m": 334.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "J16",
+   "target": "T_piedade",
+   "axis": "NS",
+   "length_m": 147.1,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua da Piedade"
+  },
+  {
+   "source": "P05",
+   "target": "J11",
+   "axis": "NS",
+   "length_m": 126.0,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "P05",
+   "target": "J13",
+   "axis": "NS",
+   "length_m": 444.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "T_belos_ares",
+   "target": "J02",
+   "axis": "EW",
+   "length_m": 128.9,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua de Belos Ares"
+  },
+  {
+   "source": "T_boavista",
+   "target": "J01",
+   "axis": "NS",
+   "length_m": 114.9,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "T_boavista_2",
+   "target": "J08",
+   "axis": "NS",
+   "length_m": 253.5,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Avenida da Boavista"
+  },
+  {
+   "source": "T_campo_alegre",
+   "target": "J11",
+   "axis": "NS",
+   "length_m": 137.7,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "T_campo_alegre_2",
+   "target": "J14",
+   "axis": "EW",
+   "length_m": 89.4,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua do Campo Alegre"
+  },
+  {
+   "source": "T_cinco_outubro",
+   "target": "J04",
+   "axis": "EW",
+   "length_m": 274.1,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de Cinco de Outubro"
+  },
+  {
+   "source": "T_dom_pedro_v",
+   "target": "B04",
+   "axis": "NS",
+   "length_m": 198.6,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua Dom Pedro V"
+  },
+  {
+   "source": "T_guerra_junqueiro",
+   "target": "J03",
+   "axis": "EW",
+   "length_m": 702.6,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua Guerra Junqueiro"
+  },
+  {
+   "source": "T_julio_dinis",
+   "target": "J16",
+   "axis": "NS",
+   "length_m": 334.3,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Rua de Júlio Dinis"
+  },
+  {
+   "source": "T_nossa_senhora_fatima",
+   "target": "J06",
+   "axis": "EW",
+   "length_m": 306.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Rua de Nossa Senhora de Fátima"
+  },
+  {
+   "source": "T_padre_cruz",
+   "target": "J12",
+   "axis": "NS",
+   "length_m": 242.8,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua do Padre Cruz"
+  },
+  {
+   "source": "T_panoramica",
+   "target": "J13",
+   "axis": "EW",
+   "length_m": 330.8,
+   "lanes": 1,
+   "speed_kmh": 50.0,
+   "name": "Via Panorâmica"
+  },
+  {
+   "source": "T_panoramica_2",
+   "target": "J14",
+   "axis": "NS",
+   "length_m": 378.6,
+   "lanes": 2,
+   "speed_kmh": 50.0,
+   "name": "Via Panorâmica"
+  },
+  {
+   "source": "T_rainha_dona_estefania",
+   "target": "B04",
+   "axis": "EW",
+   "length_m": 228.7,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua da Rainha Dona Estefânia"
+  },
+  {
+   "source": "T_rodrigues_lobo",
+   "target": "J12",
+   "axis": "EW",
+   "length_m": 116.9,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua de Rodrigues Lobo"
+  },
+  {
+   "source": "T_sao_paulo",
+   "target": "J12",
+   "axis": "EW",
+   "length_m": 166.5,
+   "lanes": 2,
+   "speed_kmh": 30.0,
+   "name": "Rua de São Paulo"
+  },
+  {
+   "source": "T_vilar",
+   "target": "B04",
+   "axis": "EW",
+   "length_m": 204.9,
+   "lanes": 1,
+   "speed_kmh": 30.0,
+   "name": "Rua de Vilar"
+  }
+ ],
+ "gates": {
+  "local": [
+   "T_15_novembro",
+   "T_belos_ares",
+   "T_bom_sucesso_2",
+   "T_joao_deus",
+   "T_meditacao",
+   "T_padre_cruz",
+   "T_piedade",
+   "T_rainha_dona_estefania",
+   "T_rodrigues_lobo",
+   "T_ruben_a",
+   "T_sao_paulo",
+   "T_saudade",
+   "T_vilar"
+  ],
+  "nascente": [
+   "T_agramonte",
+   "T_boavista_2",
+   "T_bom_sucesso",
+   "T_campo_alegre_2",
+   "T_goncalo_sampaio",
+   "T_julio_dinis",
+   "T_nossa_senhora_fatima"
+  ],
+  "norte": [
+   "T_cinco_outubro"
+  ],
+  "poente": [
+   "T_boavista",
+   "T_campo_alegre",
+   "T_guerra_junqueiro",
+   "T_tunel_campo_alegre"
+  ],
+  "sul": [
+   "T_dom_pedro_v",
+   "T_panoramica",
+   "T_panoramica_2"
+  ]
+ },
+ "crossings": [
+  {
+   "id": "B01",
+   "kind": "button",
+   "x": 624.2,
+   "y": 84.7,
+   "name": "Avenida da Boavista",
+   "link": "J03>J02",
+   "at_m": 68.9
+  },
+  {
+   "id": "B02",
+   "kind": "button",
+   "x": 1306.8,
+   "y": 112.2,
+   "name": "Avenida da França × Praça de Mouzinho de Alburquerque",
+   "link": "J06>J04",
+   "at_m": 82.3
+  },
+  {
+   "id": "B03",
+   "kind": "button",
+   "x": 1162.7,
+   "y": 821.4,
+   "name": "Rua do Arquitecto Marques da Silva × Rua do Campo Alegre",
+   "link": "J14>J15",
+   "at_m": 116.0
+  },
+  {
+   "id": "B05",
+   "kind": "button",
+   "x": 336.4,
+   "y": 959.5,
+   "name": "Rua de Entre Campos",
+   "link": "J14>T_tunel_campo_alegre",
+   "at_m": 739.7
+  },
+  {
+   "id": "B06",
+   "kind": "button",
+   "x": 1557.8,
+   "y": 1039.9,
+   "name": "Rua de Júlio Dinis",
+   "link": "T_julio_dinis>J16",
+   "at_m": 131.7
+  },
+  {
+   "id": "P01",
+   "kind": "button",
+   "x": 256.4,
+   "y": 3.7,
+   "name": "Avenida da Boavista",
+   "link": "J01>T_boavista",
+   "at_m": 32.8
+  },
+  {
+   "id": "P02",
+   "kind": "button",
+   "x": 194.6,
+   "y": 4.8,
+   "name": "Rua de António Bessa Leite"
+  },
+  {
+   "id": "P03",
+   "kind": "button",
+   "x": 1168.8,
+   "y": 45.3,
+   "name": "Rua de Cinco de Outubro",
+   "link": "T_cinco_outubro>J04",
+   "at_m": 168.2
+  },
+  {
+   "id": "P04",
+   "kind": "button",
+   "x": 1630.4,
+   "y": 312.5,
+   "name": "Avenida da Boavista",
+   "link": "J08>T_boavista_2",
+   "at_m": 234.4
+  },
+  {
+   "id": "P06",
+   "kind": "button",
+   "x": 497.2,
+   "y": 771.7,
+   "name": "Rua do Campo Alegre",
+   "link": "J13>P05",
+   "at_m": 77.5
+  }
+ ]
+}

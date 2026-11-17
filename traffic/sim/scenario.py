@@ -17,7 +17,7 @@ from traffic.sim.demand import (
     flow_destinations,
 )
 from traffic.sim.failures import FALLBACK_PLAN, ControllerFailure
-from traffic.sim.network import GridConfig, RoadNetwork
+from traffic.sim.network import GridConfig, MapConfig, RoadNetwork
 from traffic.sim.world import Incident, SignalConfig
 
 
@@ -31,7 +31,9 @@ class Scenario:
         duration_s: Simulated seconds in a run.
         warmup_s: Initial seconds excluded from the metrics.
         snapshot_every_s: Seconds between snapshots of queue lengths.
-        grid: Size of the network and link parameters.
+        grid: The road network: a grid, with its size and link parameters, or a
+            map of real streets (``road_map`` in the file, which names a map file
+            next to the scenario).
         signals: Safety limits of the signals.
         fixed_plans: Reference signal plans, by name.
         demand: Travel demand over time.
@@ -53,7 +55,7 @@ class Scenario:
     duration_s: int
     warmup_s: int
     snapshot_every_s: int
-    grid: GridConfig
+    grid: GridConfig | MapConfig
     signals: SignalConfig
     fixed_plans: dict[str, FixedPlan]
     demand: tuple[DemandWindow, ...]
@@ -124,6 +126,14 @@ def _emergency_config(data: dict) -> EmergencyConfig:
     return EmergencyConfig(**{**data, "vehicles": vehicles})
 
 
+def _road_network(path: Path, data: dict) -> GridConfig | MapConfig:
+    if ("grid" in data) == ("road_map" in data):
+        raise KeyError("a scenario needs either 'grid' or 'road_map'")
+    if "road_map" in data:
+        return MapConfig.from_file(Path(path).parent / data["road_map"])
+    return GridConfig(**data["grid"])
+
+
 def load_scenario(path: Path) -> Scenario:
     """Read and validate a scenario file.
 
@@ -144,7 +154,7 @@ def load_scenario(path: Path) -> Scenario:
             duration_s=data["duration_s"],
             warmup_s=data["warmup_s"],
             snapshot_every_s=data["snapshot_every_s"],
-            grid=GridConfig(**data["grid"]),
+            grid=_road_network(path, data),
             signals=SignalConfig(**data["signals"]),
             fixed_plans={
                 name: FixedPlan(**plan) for name, plan in data["fixed_plans"].items()
