@@ -38,7 +38,7 @@ As sete primeiras linhas são as que o enunciado deixa ao grupo. As restantes re
 | Separar os efeitos no evento | Dois ficheiros: `event`, só com o pico, e `event_stress`, com o mesmo pico, 5% de mensagens perdidas e um controlador avariado | Com tudo junto, não se perceberia o que causa o quê. É a mesma separação de `incident` e `incident_stress`. |
 | Controlador avariado | O agente sai da corrida; o equipamento local do semáforo segue o plano afinado e, no fim da avaria, arranca um controlador novo sem memória | É o que os semáforos reais fazem quando perdem a coordenação. Deixar o sinal parado na última fase mediria um modelo que nenhuma cidade usa. As referências seguem o mesmo plano no mesmo cruzamento durante o mesmo tempo, para todas as políticas enfrentarem a mesma avaria. |
 | Cruzamento que avaria | `I_2_3`, à entrada oeste do cruzamento do evento, entre 700 e 1300 s | Avariar o próprio cruzamento do evento (`I_2_4`) baixava o atraso, mesmo com informação perfeita, porque aí o plano afinado escoa melhor do que o max-pressure (ver "Resultados do cenário do evento"). O teste deixaria de medir a robustez. |
-| Veículos ligados no evento | 30% das viagens | Com 10%, as sugestões não se distinguiam da variação entre sementes no cenário de incidente (−3,9 ± 6,0 s), e comparar adesões mediria pouco. |
+| Veículos ligados no evento | 30% das viagens | Com 10%, as sugestões quase não se distinguiam da variação entre sementes no cenário de incidente (−2,5 ± 2,4 s), e comparar adesões mediria pouco. |
 | Zona do evento | Os seis cruzamentos à volta de `T_east_2` (`I_1_3`, `I_1_4`, `I_2_3`, `I_2_4`, `I_3_3`, `I_3_4`) | Separa o trânsito de fundo que passa por onde o evento enche as vias do que passa longe. Cada veículo conta pela rota com que partiu, por isso um desvio não o muda de lado, e a comparação entre políticas é feita com os mesmos veículos. |
 
 ## Análise
@@ -930,15 +930,15 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Agentes, leituras de 1 em 1 s | 70,2 ± 4,1 | 77,2 | 378 100 | 183,0 | +0,2 ± 1,5 | Informação perfeita, 1 s de atraso |
 | Agentes, leituras de 2 em 2 s | 68,2 ± 3,5 | 73,2 | 273 200 | 132,2 | −2,0 ± 1,6 | Agentes, leituras de 1 em 1 s |
 | Agentes, leituras de 5 em 5 s | 70,8 ± 2,4 | 76,2 | 210 200 | 101,7 | +0,6 ± 2,2 | Agentes, leituras de 1 em 1 s |
-| Agentes, ruído de 1 veículo | 70,3 ± 2,8 | 76,8 | 378 100 | 183,0 | +0,0 ± 2,1 | Agentes, leituras de 1 em 1 s |
-| Agentes, ruído de 2 veículos | 72,6 ± 3,4 | 80,8 | 378 100 | 183,0 | +2,3 ± 1,0 | Agentes, leituras de 1 em 1 s |
+| Agentes, ruído de 1 veículo | 70,1 ± 3,0 | 76,6 | 378 100 | 183,0 | −0,2 ± 1,6 | Agentes, leituras de 1 em 1 s |
+| Agentes, ruído de 2 veículos | 73,0 ± 3,1 | 81,6 | 378 100 | 183,0 | +2,8 ± 1,2 | Agentes, leituras de 1 em 1 s |
 
 O que daqui se tira:
 
 - **Sem ruído, o custo dos agentes é a latência.** Os agentes ficam a +0,2 ± 1,5 s da regra com informação perfeita e 1 s de atraso, que é o atraso que as leituras levam a chegar. Os agentes aplicam a regra como deve ser, e a diferença para a informação perfeita está toda no tempo que a informação leva.
 - **O período das leituras quase não pesa no atraso, e pesa muito nas mensagens.** Ler de 5 em 5 s em vez de 1 em 1 s muda o atraso em +0,6 ± 2,2 s e corta 44% das mensagens. As 168 000 mensagens de `NeighbourState` por corrida não dependem deste período.
 - **O período de 2 s ganha ao de 1 s (−2,0 ± 1,6 s), mas é um artefacto do modelo.** O mesmo acontece com informação perfeita: dados com 2 s de atraso dão 68,1 s, e com 1 s dão 70,0 s. A causa provável é o escoamento de 0,5 veículos/s, que faz as filas mudarem ao ritmo de um veículo a cada 2 s. Uma leitura com 1 s de atraso apanha esse ritmo desfasado. Por isso não o apresentamos como vantagem de ler menos vezes, e mantivemos 1 s por omissão.
-- **A média das leituras tira quase todo o custo do ruído.** Na versão anterior do controlador, que pesava só a última leitura, o ruído de 1 veículo dava 73,3 s e o de 2 veículos 80,8 s. Com a média das últimas 3 leituras, dão 70,3 s e 72,6 s: o ruído de 1 veículo deixa de se distinguir de zero (+0,0 ± 2,1 s) e o de 2 custa +2,3 ± 1,0 s.
+- **A média das leituras tira quase todo o custo do ruído.** Na versão anterior do controlador, que pesava só a última leitura, o ruído de 1 veículo dava 73,3 s e o de 2 veículos 80,8 s. Com a média das últimas 3 leituras, dão 70,1 s e 73,0 s: o ruído de 1 veículo deixa de se distinguir de zero (−0,2 ± 1,6 s) e o de 2 custa +2,8 ± 1,2 s.
 - **O custo do ruído estava na pressão, não no vermelho máximo.** Uma entrada vazia lê mais de zero em 31% das leituras com ruído de 1 veículo, e por isso suspeitámos que o vermelho máximo disparasse a favor de fases vazias. Medimos sem agentes, com o mesmo ruído: saber a espera verdadeira de cada fase dá o mesmo atraso (72,2 s contra 72,0 s com ruído de 1, e 81,1 s contra 81,1 s com ruído de 2). O que custava era comparar pressões que diferem por poucos veículos com leituras que erram por um ou dois, e é isso que a média corrige.
 
 A hora de ponta não tem ruído nos sensores (`sensors.noise_sd` = 0), para isolar o efeito da adaptação. O ruído entra nos cenários de incidente e do evento.
@@ -992,9 +992,9 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Plano afinado, resposta convencional | 356,4 ± 26,3 | 1 147,8 | — | 880,0 | — | 0,0 |  |  |
 | Max-pressure, informação perfeita, resposta convencional | 280,0 ± 19,1 | 1 058,8 | — | 880,0 | — | 0,0 | −76,4 ± 29,4 | Plano afinado, resposta convencional |
 | Max-pressure, agentes, resposta convencional | 285,9 ± 19,6 | 1 055,2 | — | 880,0 | — | 0,0 | +5,9 ± 3,8 | Max-pressure, informação perfeita, resposta convencional |
-| Sistema (`system`) | 99,3 ± 32,7 | 503,8 | 126,6 | 406,6 | 1,2 | 0,0 | −186,6 ± 41,1 | Max-pressure, agentes, resposta convencional |
-| Só fontes independentes (`system:strict`) | 122,7 ± 88,2 | 555,6 | 176,8 | 461,8 | 0,0 | 0,0 | +23,5 ± 69,2 | Sistema (`system`) |
-| Sem verificação (`system:noverify`) | 82,7 ± 11,1 | 430,0 | 30,8 | 320,8 | 13,4 | 0,0 | −16,6 ± 32,7 | Sistema (`system`) |
+| Sistema (`system`) | 97,9 ± 37,9 | 495,2 | 119,8 | 389,8 | 1,0 | 0,0 | −188,0 ± 45,8 | Max-pressure, agentes, resposta convencional |
+| Só fontes independentes (`system:strict`) | 86,1 ± 7,5 | 449,8 | 76,2 | 361,2 | 0,0 | 0,0 | −11,8 ± 39,8 | Sistema (`system`) |
+| Sem verificação (`system:noverify`) | 82,4 ± 10,1 | 422,0 | 52,0 | 312,0 | 15,0 | 0,0 | −15,4 ± 37,8 | Sistema (`system`) |
 
 **Cenário exigente** (`incident_stress`): o mesmo, com um só reboque e quatro sensores avariados, cada um com um falso alarme a cada 240 s, em média. As referências não mudam, porque a unidade mais próxima do incidente já era o `tow_1`. A última linha junta as sugestões de rota.
 
@@ -1007,18 +1007,18 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Plano afinado, resposta convencional | 356,4 ± 26,3 | 1 147,8 | — | 880,0 | — | 0,0 |  |  |
 | Max-pressure, informação perfeita, resposta convencional | 280,0 ± 19,1 | 1 058,8 | — | 880,0 | — | 0,0 | −76,4 ± 29,4 | Plano afinado, resposta convencional |
 | Max-pressure, agentes, resposta convencional | 285,9 ± 19,6 | 1 055,2 | — | 880,0 | — | 0,0 | +5,9 ± 3,8 | Max-pressure, informação perfeita, resposta convencional |
-| Sistema (`system`) | 105,5 ± 40,7 | 516,2 | 124,8 | 415,2 | 4,0 | 0,0 | −180,4 ± 49,2 | Max-pressure, agentes, resposta convencional |
-| Só fontes independentes (`system:strict`) | 86,1 ± 7,5 | 449,8 | 76,2 | 361,2 | 0,0 | 0,0 | −19,4 ± 43,2 | Sistema (`system`) |
-| Sem verificação (`system:noverify`) | 153,5 ± 63,8 | 714,2 | 56,2 | — | 48,4 | 631,2 | +47,9 ± 112,9 | Sistema (`system`) |
-| Sistema, adesão total | 89,1 ± 18,9 | 461,6 | 58,4 | 369,2 | 3,6 | 0,0 | −16,4 ± 58,4 | Sistema (`system`) |
+| Sistema (`system`) | 108,4 ± 35,6 | 538,8 | 124,6 | 435,4 | 3,6 | 0,0 | −177,5 ± 46,4 | Max-pressure, agentes, resposta convencional |
+| Só fontes independentes (`system:strict`) | 86,1 ± 7,5 | 449,8 | 76,2 | 361,2 | 0,0 | 0,0 | −22,3 ± 39,8 | Sistema (`system`) |
+| Sem verificação (`system:noverify`) | 153,5 ± 63,8 | 714,2 | 56,2 | — | 48,4 | 631,2 | +45,1 ± 92,2 | Sistema (`system`) |
+| Sistema, adesão total | 89,1 ± 18,9 | 461,6 | 58,4 | 369,2 | 3,6 | 0,0 | −19,3 ± 39,4 | Sistema (`system`) |
 
 O que daqui se tira:
 
-- **O sistema corta o atraso em cerca de 65%** em relação aos mesmos agentes de sinais com a resposta convencional: −186,6 ± 41,1 s no `incident` e −180,4 ± 49,2 s no `incident_stress`. Em todas as sementes dos dois cenários, deteta o incidente muito antes da chamada dos 600 s.
-- **A semente 2 decide as médias.** Nela, nenhum dos veículos ligados fica preso na via bloqueada, e sobra o sensor, que é uma só fonte. No `incident`, a regra da paragem persistente confirma com o segundo relato do sensor, aos 338 s, e o atraso dessa semente fica em 157 s. Sem a regra (`system:strict`), a confirmação espera pela chamada telefónica, aos 601 s, e o atraso sobe para 280 s. Nas outras quatro sementes, as duas variantes ficam entre 77 e 94 s. Sem as chamadas, a semente 2 do `system:strict` nunca teria sido confirmada.
-- **A regra da persistência protege contra o pior caso, não melhora a média.** No `incident_stress`, a mesma semente 2 correu ao contrário: com `system:strict`, uma pequena mudança nos sinais levou um veículo ligado à via, e a confirmação veio cedo (96 s de atraso contra 177 s). Entre as duas variantes, a diferença emparelhada não se distingue de zero em nenhum dos cenários (+23,5 ± 69,2 s e −19,4 ± 43,2 s). Se algum veículo ligado chega à via é quase um acaso, e a regra é o que impede que a falta dele leve a deteção até à chamada.
-- **A regra custa cerca de um falso alarme por sensor avariado:** 1,2 por corrida com um sensor avariado e 4,0 com quatro. Cada falso alarme desfeito corta a reputação do sensor para metade e põe-na abaixo de 0,5. A partir daí, esse sensor deixa de confirmar sozinho.
-- **Sem verificação, o resultado depende de quantas unidades há para gastar.** Com dois reboques e um sensor avariado, os 13,4 falsos alarmes por corrida custam pouco, e a deteção mais rápida (31 s) dá o melhor atraso (82,7 s, −16,6 ± 32,7 s em relação ao `system`). Com um só reboque e quatro sensores avariados, há 48 falsos alarmes por corrida. O único reboque passa o tempo a ir a sítios onde não há nada, e o incidente real espera por ele. Em três das cinco sementes ficam 919 a 1176 veículos por terminar, e em duas delas o incidente nem chega a ser resolvido até ao fim da corrida, por isso a tabela não mostra o tempo de via bloqueada. A verificação é o que deixa o sistema funcionar bem nos dois cenários.
+- **O sistema corta o atraso em cerca de 65%** em relação aos mesmos agentes de sinais com a resposta convencional: −188,0 ± 45,8 s no `incident` e −177,5 ± 46,4 s no `incident_stress`. Em todas as sementes dos dois cenários, deteta o incidente muito antes da chamada dos 600 s.
+- **A semente 2 decide as médias.** Nela, com o `system`, nenhum dos veículos ligados fica preso na via bloqueada, e sobra o sensor, que é uma só fonte. A regra da paragem persistente confirma com o segundo relato do sensor, aos 330 s, e o atraso dessa semente fica em 165 s no `incident` e 161 s no `incident_stress`. Nas outras sementes, o `system` fica entre 72 e 92 s, com uma exceção: na semente 4 do `incident_stress`, o único reboque estava a caminho de um falso alarme quando o incidente real foi confirmado, e o atraso subiu para 128 s (ver "Resultados do gestor de incidentes").
+- **A regra da persistência é um seguro contra o pior caso, não um ganho na média.** Com `system:strict`, a semente 2 correu ao contrário: sem as confirmações dos falsos alarmes, os sinais mudaram um pouco, um veículo ligado chegou à via, e a confirmação veio aos 90 s (96 s de atraso). Entre as duas variantes, a diferença emparelhada não se distingue de zero em nenhum dos cenários (−11,8 ± 39,8 s e −22,3 ± 39,8 s). Se algum veículo ligado chega à via é quase um acaso. Numa série anterior de corridas, com outro ruído nos sensores, aconteceu o contrário na mesma semente: com `system:strict`, nenhum veículo chegou, a confirmação esperou pela chamada telefónica, aos 601 s, e o atraso subiu para 280 s, contra 157 s com a regra. Sem as chamadas, esse incidente nunca teria sido confirmado. É esse o caso que a regra cobre.
+- **A regra custa cerca de um falso alarme por sensor avariado:** 1,0 por corrida com um sensor avariado e 3,6 com quatro. Cada falso alarme desfeito corta a reputação do sensor para metade e põe-na abaixo de 0,5. A partir daí, esse sensor deixa de confirmar sozinho.
+- **Sem verificação, o resultado depende de quantas unidades há para gastar.** Com dois reboques e um sensor avariado, os 15,0 falsos alarmes por corrida custam pouco, e a deteção mais rápida (52 s) dá o melhor atraso (82,4 s, −15,4 ± 37,8 s em relação ao `system`). Com um só reboque e quatro sensores avariados, há 48 falsos alarmes por corrida. O único reboque passa o tempo a ir a sítios onde não há nada, e o incidente real espera por ele. Em três das cinco sementes ficam 919 a 1176 veículos por terminar, e em duas delas o incidente nem chega a ser resolvido até ao fim da corrida, por isso a tabela não mostra o tempo de via bloqueada. A verificação é o que deixa o sistema funcionar bem nos dois cenários.
 - **Os sinais por agentes ficam a 2% do limite com informação perfeita** (+5,9 ± 3,8 s), como na hora de ponta.
 
 ### Resultados dos veículos de emergência
@@ -1035,17 +1035,17 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Max-pressure, informação perfeita, resposta convencional | 41,0 | 64,2 | 1,3 | 280,0 ± 19,1 | — | — | — |  |  |
 | Max-pressure, agentes, resposta convencional | 41,3 | 66,0 | 1,4 | 285,9 ± 19,6 | — | — | — |  |  |
 | Sistema sem corredor (`system:nocorridor`) | 45,1 | 74,6 | 1,4 | 96,9 ± 35,6 | 117,2 | — | — |  |  |
-| Sistema com corredor (`system`) | 0,0 | 0,0 | 0,0 | 99,3 ± 32,7 | 126,6 | 38,0 | 0,0 | +2,4 ± 7,6 | Sistema sem corredor (`system:nocorridor`) |
-| Exigente, sem corredor | 41,8 | 57,2 | 1,2 | 88,3 ± 18,4 | 93,4 | — | — |  |  |
-| Exigente, com corredor | 0,0 | 0,0 | 0,0 | 105,5 ± 40,7 | 124,8 | 38,0 | 0,0 | +17,3 ± 29,9 | Exigente, sem corredor |
+| Sistema com corredor (`system`) | 0,0 | 0,0 | 0,0 | 97,9 ± 37,9 | 119,8 | 38,0 | 0,0 | +1,0 ± 4,4 | Sistema sem corredor (`system:nocorridor`) |
+| Exigente, sem corredor | 39,2 | 65,2 | 1,2 | 107,2 ± 33,7 | 129,6 | — | — |  |  |
+| Exigente, com corredor | 0,0 | 0,0 | 0,0 | 108,4 ± 35,6 | 124,6 | 38,0 | 0,0 | +1,2 ± 5,4 | Exigente, sem corredor |
 
 O plano fixo não tem desvio entre sementes porque os sinais não dependem do trânsito, e a ambulância não depende dele.
 
 O que daqui se tira:
 
-- **O corredor tira todo o atraso às ambulâncias.** Em todas as sementes, cada ambulância pediu um corredor por cruzamento (38 pedidos), todos foram concedidos e concluídos, sem falhas, e nenhuma atravessou um vermelho. Sem corredor, perdem 41 a 45 s por viagem, à espera em vermelhos. O ganho depende da hipótese dos 15 s: se uma ambulância esperasse mais em cada vermelho, o corredor valeria mais.
+- **O corredor tira todo o atraso às ambulâncias.** Em todas as sementes, cada ambulância pediu um corredor por cruzamento (38 pedidos), todos foram concedidos e concluídos, sem falhas, e nenhuma atravessou um vermelho. Sem corredor, perdem 39 a 45 s por viagem, à espera em vermelhos. O ganho depende da hipótese dos 15 s: se uma ambulância esperasse mais em cada vermelho, o corredor valeria mais.
 - **O controlo adaptativo, sozinho, quase não ajuda as ambulâncias.** Passar do plano afinado ao max-pressure tira 3 a 4 s por viagem. A prioridade tem de ser pedida: o max-pressure olha para as filas, e uma ambulância é um veículo entre muitos.
-- **O custo para os outros veículos não se distingue da variação entre sementes:** +2,4 ± 7,6 s no `incident` e +17,3 ± 29,9 s no `incident_stress`. As diferenças por semente vêm da deteção do incidente, não do corredor: os sinais mudam um pouco, o trânsito muda com eles, e isso decide se algum veículo ligado chega à via bloqueada. O cenário `emergencies`, com ambulâncias e sem incidentes, mede o custo do corredor sem esta interferência: os outros veículos esperam 57,9 ± 0,9 s sem corredor e 58,1 ± 0,8 s com ele (tabela `emergencies_auction`).
+- **O custo para os outros veículos não se distingue da variação entre sementes:** +1,0 ± 4,4 s no `incident` e +1,2 ± 5,4 s no `incident_stress`. As diferenças por semente vêm da deteção do incidente, não do corredor: os sinais mudam um pouco, o trânsito muda com eles, e isso decide se algum veículo ligado chega à via bloqueada. O cenário `emergencies`, com ambulâncias e sem incidentes, mede o custo do corredor sem esta interferência: os outros veículos esperam 57,9 ± 0,9 s sem corredor e 58,1 ± 0,8 s com ele (tabela `emergencies_auction`).
 - **Os pedidos em conflito não aparecem neste cenário.** Com as ambulâncias a 300 s umas das outras, nunca duas pediram o mesmo cruzamento em eixos cruzados ao mesmo tempo. O cenário `emergencies` existe para isso (ver "Resultados do leilão de prioridade").
 
 ### Resultados do leilão de prioridade
@@ -1085,20 +1085,20 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 
 | Configuração | Atraso médio (s) | Veículos desviados | Vias a mais por desvio | Deteção (s) | Tempo de viagem p95 (s) | Mensagens por veículo | Diferença emparelhada (IC 95%) | Em relação a |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| 10% ligados, sem adesão | 99,3 ± 32,7 | — | — | 126,6 | 503,8 | 225,8 |  |  |
-| 10% ligados, adesão total | 95,4 ± 36,1 | 13,2 | 0,9 | 120,4 | 482,0 | 225,8 | −3,9 ± 6,0 | 10% ligados, sem adesão |
-| 30% ligados, sem adesão | 76,0 ± 5,9 | — | — | 16,2 | 395,4 | 227,1 |  |  |
-| 30% ligados, adesão total | 69,1 ± 3,6 | 23,0 | 1,2 | 21,0 | 358,4 | 227,1 | −6,9 ± 9,4 | 30% ligados, sem adesão |
-| 100% ligados, sem adesão | 73,9 ± 5,6 | — | — | 15,8 | 384,0 | 231,8 |  |  |
-| 100% ligados, adesão total | 63,1 ± 1,5 | 71,8 | 1,0 | 15,6 | 337,2 | 231,8 | −10,8 ± 6,1 | 100% ligados, sem adesão |
+| 10% ligados, sem adesão | 97,9 ± 37,9 | — | — | 119,8 | 495,2 | 225,8 |  |  |
+| 10% ligados, adesão total | 95,4 ± 36,1 | 13,2 | 0,9 | 120,4 | 482,0 | 225,8 | −2,5 ± 2,4 | 10% ligados, sem adesão |
+| 30% ligados, sem adesão | 75,7 ± 5,0 | — | — | 19,2 | 394,8 | 227,1 |  |  |
+| 30% ligados, adesão total | 70,1 ± 3,9 | 22,8 | 1,1 | 20,0 | 361,8 | 227,1 | −5,6 ± 2,2 | 30% ligados, sem adesão |
+| 100% ligados, sem adesão | 76,0 ± 5,3 | — | — | 14,0 | 394,0 | 231,8 |  |  |
+| 100% ligados, adesão total | 63,1 ± 1,5 | 71,8 | 1,0 | 15,6 | 337,2 | 231,8 | −12,9 ± 6,5 | 100% ligados, sem adesão |
 
 O cenário principal fica com 10% de veículos ligados e adesão total. No `incident_stress`, a adesão total dá 89,1 ± 18,9 s (tabela `incident_stress_verification`). As ambulâncias continuam sem atraso em todas as configurações.
 
 O que daqui se tira:
 
-- **Mais veículos ligados ajudam de duas maneiras, e dá para as separar.** Sem adesão, passar de 10% a 100% só acelera a deteção (de 127 para 16 s), e o atraso desce de 99,3 para 73,9 s. Com adesão total, o desvio tira mais 10,8 ± 6,1 s, até 63,1 s. A deteção quase não muda com a adesão, porque os veículos só se desviam depois de o incidente ser confirmado.
-- **Com 10% de veículos ligados, as sugestões não se distinguem da variação entre sementes** (−3,9 ± 6,0 s). Desviam-se cerca de 13 veículos por corrida. A sugestão só chega a quem avisa o controlador de que se aproxima, e o ganho cresce com a fração de veículos ligados.
-- **Poucos desvios chegam para muito.** Com 100% de veículos ligados, só 72 veículos por corrida mudam de rota, com 1 via a mais em média, e o atraso de todos desce 15%. A sugestão vai só para quem ia usar a via bloqueada ou cheia, e cada veículo que não entra na fila tira uma espera aos que vêm atrás. Na grelha, muitos desvios não custam nada, porque há rotas igualmente curtas.
+- **Mais veículos ligados ajudam de duas maneiras, e dá para as separar.** Sem adesão, passar de 10% a 100% só acelera a deteção (de 120 para 14 s), e o atraso desce de 97,9 para 76,0 s. Com adesão total, o desvio tira mais 12,9 ± 6,5 s, até 63,1 s. A deteção quase não muda com a adesão, porque os veículos só se desviam depois de o incidente ser confirmado.
+- **Com 10% de veículos ligados, as sugestões ganham pouco** (−2,5 ± 2,4 s, no limite do que se distingue da variação entre sementes). Desviam-se cerca de 13 veículos por corrida. A sugestão só chega a quem avisa o controlador de que se aproxima, e o ganho cresce com a fração de veículos ligados.
+- **Poucos desvios chegam para muito.** Com 100% de veículos ligados, só 72 veículos por corrida mudam de rota, com 1 via a mais em média, e o atraso de todos desce 17%. A sugestão vai só para quem ia usar a via bloqueada ou cheia, e cada veículo que não entra na fila tira uma espera aos que vêm atrás. Na grelha, muitos desvios não custam nada, porque há rotas igualmente curtas.
 - **Com todos os condutores a seguir as sugestões, o sistema chega perto do limite.** Os 63,1 s comparam com os 54,5 s do max-pressure com informação perfeita no mesmo cenário sem incidente.
 - **O custo em mensagens é pequeno.** Com 10% de veículos ligados há 225,8 mensagens por veículo, e com 100% há 231,8, avisos de aproximação e sugestões incluídos. Quase todas continuam a ser leituras dos sensores e estados dos vizinhos. A adesão não muda o número de mensagens.
 - **Não há sinal de oscilações.** A adesão total dá o resultado mais estável entre sementes (desvio de 1,5 s com 100% de veículos ligados). O cenário do evento, com um pico para um só destino, põe isto à prova, e também lá não aparecem.
@@ -1138,7 +1138,7 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Incidente, com o gestor (`system:bdi`) | 97,6 ± 34,7 | 493,2 | 395,8 | 1,0 | 0,2 | 0,8 | 0,0 | 6,4 | 0,0 | −0,3 ± 4,2 | Incidente, sistema (`system`) |
 | Exigente, sistema (`system`) | 108,4 ± 35,6 | 538,8 | 435,4 | 3,6 | 3,6 | — | — | — | 0,0 |  |  |
 | Exigente, com o gestor (`system:bdi`) | 96,5 ± 28,0 | 488,4 | 391,4 | 3,6 | 0,0 | 3,6 | 0,2 | 12,2 | 0,0 | −11,9 ± 28,2 | Exigente, sistema (`system`) |
-| Com perdas, sistema (`system`) | 96,5 ± 34,3 | 490,2 | 402,2 | 1,2 | — | — | — | — | 0,0 |  |  |
+| Com perdas, sistema (`system`) | 96,5 ± 34,3 | 490,2 | 402,2 | 1,2 | 1,2 | — | — | — | 0,0 |  |  |
 | Com perdas, com o gestor (`system:bdi`) | 107,5 ± 36,9 | 544,4 | 415,0 | 1,0 | 0,2 | 1,0 | 0,0 | 8,0 | 0,0 | +11,0 ± 20,3 | Com perdas, sistema (`system`) |
 
 O que daqui se tira:
@@ -1163,9 +1163,9 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Plano afinado (NS 22 s, EW 32 s) | 107,4 ± 7,5 | 113,6 | 101,2 | 110,9 | 397,0 | 38,8 | — |  |  |
 | Max-pressure, informação perfeita | 93,1 ± 9,8 | 126,4 | 94,3 | 50,2 | 413,0 | 24,9 | — | −14,2 ± 3,0 | Plano afinado (NS 22 s, EW 32 s) |
 | Max-pressure, agentes | 94,4 ± 11,6 | 126,8 | 95,9 | 52,1 | 414,6 | 33,9 | — | +1,3 ± 4,5 | Max-pressure, informação perfeita |
-| Sistema, sem adesão | 92,8 ± 10,2 | 124,6 | 93,1 | 53,4 | 411,2 | 2,7 | — | −14,6 ± 5,9 | Plano afinado (NS 22 s, EW 32 s) |
-| Sistema, adesão de 30% | 91,5 ± 9,1 | 124,1 | 91,1 | 52,2 | 408,6 | 2,7 | 11,6 | −1,3 ± 1,5 | Sistema, sem adesão |
-| Sistema, adesão total | 86,4 ± 6,7 | 118,6 | 83,9 | 51,4 | 393,8 | 2,7 | 35,4 | −6,4 ± 4,6 | Sistema, sem adesão |
+| Sistema, sem adesão | 92,0 ± 9,5 | 123,2 | 92,4 | 53,1 | 407,8 | 1,6 | — | −15,4 ± 5,0 | Plano afinado (NS 22 s, EW 32 s) |
+| Sistema, adesão de 30% | 91,2 ± 9,0 | 123,9 | 90,4 | 52,6 | 405,6 | 1,6 | 11,8 | −0,8 ± 1,6 | Sistema, sem adesão |
+| Sistema, adesão total | 87,1 ± 7,4 | 119,8 | 84,4 | 51,9 | 396,4 | 1,6 | 35,6 | −4,9 ± 2,8 | Sistema, sem adesão |
 
 Tabela `event_tuned_vs_system`, com a diferença emparelhada no trânsito do evento:
 
@@ -1175,19 +1175,19 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_event_s`, semente a semente.
 |---|---:|---:|---:|---:|---|
 | Plano afinado (NS 22 s, EW 32 s) | 113,6 ± 16,2 | 101,2 | 110,9 |  |  |
 | Max-pressure, informação perfeita | 126,4 ± 17,4 | 94,3 | 50,2 | +12,8 ± 3,6 | Plano afinado (NS 22 s, EW 32 s) |
-| Sistema, adesão total | 118,6 ± 13,6 | 83,9 | 51,4 | +5,0 ± 8,0 | Plano afinado (NS 22 s, EW 32 s) |
+| Sistema, adesão total | 119,8 ± 14,9 | 84,4 | 51,9 | +6,2 ± 8,2 | Plano afinado (NS 22 s, EW 32 s) |
 
-Com adesão de 30% mudam de rota 11,6 veículos por corrida, e com adesão total 35,4. Nenhuma corrida ficou bloqueada.
+Com adesão de 30% mudam de rota 11,8 veículos por corrida, e com adesão total 35,6. Nenhuma corrida ficou bloqueada.
 
 O que daqui se tira:
 
-- **Contra um plano afinado para o evento, o ganho é menor do que na hora de ponta.** O max-pressure com informação perfeita baixa o atraso médio em 13% (−14,2 ± 3,0 s), e o sistema com adesão total em 20% (de 107,4 para 86,4 s). Numa primeira versão deste cenário, a referência era o plano afinado da hora de ponta (NS 18 s, EW 36 s), que dá 121,6 s e fazia o ganho parecer de 23%.
+- **Contra um plano afinado para o evento, o ganho é menor do que na hora de ponta.** O max-pressure com informação perfeita baixa o atraso médio em 13% (−14,2 ± 3,0 s), e o sistema com adesão total em 19% (de 107,4 para 87,1 s). Numa primeira versão deste cenário, a referência era o plano afinado da hora de ponta (NS 18 s, EW 36 s), que dá 121,6 s e fazia o ganho parecer de 23%.
 - **O ganho está longe do evento.** O trânsito de fundo fora da zona passa de 111 s com o plano afinado para cerca de 51 s com o max-pressure. O plano fixo dá a mesma fatia do ciclo em toda a grelha, quer haja carros quer não.
-- **Perto do evento, o plano afinado aguenta-se, e ganha ao max-pressure.** O trânsito do evento espera 113,6 s com o plano afinado e 126,4 s com o max-pressure com informação perfeita (+12,8 ± 3,6 s). O sistema com adesão total fica em 118,6 s, e a diferença para o plano afinado não se distingue de zero (+5,0 ± 8,0 s). As sugestões recuperam a maior parte do que o max-pressure perde ali.
+- **Perto do evento, o plano afinado aguenta-se, e ganha ao max-pressure.** O trânsito do evento espera 113,6 s com o plano afinado e 126,4 s com o max-pressure com informação perfeita (+12,8 ± 3,6 s). O sistema com adesão total fica em 119,8 s, e a diferença para o plano afinado não se distingue de zero (+6,2 ± 8,2 s). As sugestões recuperam a maior parte do que o max-pressure perde ali.
 - **No cruzamento do evento, o max-pressure perde capacidade.** Durante o pico, `I_2_4` está saturado nas duas fases, e a regra muda de fase quase sempre ao fim do verde mínimo. Cada mudança custa 3 s de vermelho geral, e um plano com verdes longos perde menos tempo nisso. Experimentámos dar à regra um verde mínimo próprio, mais longo: com 20 s, o evento melhora, mas a hora de ponta piora muito (de 67 para 92 s). A correção teria de depender da fila, e fica por fazer. Por esta razão, a avaria do `event_stress` é a de `I_2_3` e não a de `I_2_4`.
 - **A descentralização quase não custa.** Os agentes max-pressure ficam a +1,3 ± 4,5 s da informação perfeita, apesar do ruído de 1 veículo nos sensores.
-- **As sugestões aliviam a zona sem empurrar o problema para os vizinhos.** Da adesão nula à total, o atraso médio desce 6,4 ± 4,6 s. O trânsito de fundo na zona é o que mais ganha (de 93,1 para 83,9 s), e o do evento também desce (de 124,6 para 118,6 s). Fora da zona nada muda (de 53,4 para 51,4 s): os desvios não sobrecarregam os corredores vizinhos a ponto de se notar.
-- **As ambulâncias continuam sem atraso que se note.** Com corredores, esperam em média 2,7 s; sem eles, 25 a 34 s com o max-pressure e 33 a 39 s com os planos fixos.
+- **As sugestões aliviam a zona sem empurrar o problema para os vizinhos.** Da adesão nula à total, o atraso médio desce 4,9 ± 2,8 s. O trânsito de fundo na zona é o que mais ganha (de 92,4 para 84,4 s), e o do evento também desce (de 123,2 para 119,8 s). Fora da zona quase nada muda (de 53,1 para 51,9 s): os desvios não sobrecarregam os corredores vizinhos a ponto de se notar.
+- **As ambulâncias continuam sem atraso que se note.** Com corredores, esperam em média 1,6 s; sem eles, 25 a 34 s com o max-pressure e 33 a 39 s com os planos fixos.
 
 ### Resultados do evento com perdas e avaria
 
@@ -1203,19 +1203,19 @@ Sementes 1 a 5. Diferença emparelhada: `mean_delay_s`, semente a semente.
 | Plano afinado | 107,4 ± 7,5 | — | 38,8 | 45,0 | — | 0 |  |  |
 | Max-pressure, informação perfeita | 90,5 ± 11,1 | — | 23,3 | 41,6 | — | 0 | −16,9 ± 4,7 | Plano afinado |
 | Max-pressure, agentes | 91,8 ± 9,9 | — | 31,7 | 52,0 | — | 18 869 | +1,3 ± 4,0 | Max-pressure, informação perfeita |
-| Sistema, sem adesão | 92,9 ± 10,6 | — | 5,0 | 11,4 | 17,0 | 19 025 |  |  |
-| Sistema, adesão total | 92,8 ± 10,9 | 8,8 | 5,0 | 11,4 | 17,0 | 19 026 | −0,1 ± 1,0 | Sistema, sem adesão |
-| Só as perdas, adesão total | 87,2 ± 8,5 | 33,0 | 1,8 | 7,2 | 19,0 | 19 152 | −5,6 ± 3,4 | Sistema, adesão total |
-| Só a avaria, adesão total | 89,5 ± 10,3 | 8,0 | 3,5 | 9,2 | 17,0 | 0 | −3,3 ± 2,9 | Sistema, adesão total |
+| Sistema, sem adesão | 92,5 ± 12,0 | — | 4,0 | 9,4 | 18,0 | 19 025 |  |  |
+| Sistema, adesão total | 91,6 ± 11,5 | 7,8 | 4,0 | 9,4 | 18,0 | 19 026 | −0,9 ± 0,8 | Sistema, sem adesão |
+| Só as perdas, adesão total | 88,4 ± 9,0 | 34,2 | 1,2 | 5,0 | 20,0 | 19 153 | −3,2 ± 3,3 | Sistema, adesão total |
+| Só a avaria, adesão total | 89,8 ± 10,1 | 8,0 | 2,8 | 8,2 | 18,0 | 0 | −1,8 ± 4,7 | Sistema, adesão total |
 
 O plano afinado dá exatamente o mesmo que no `event`, como deve: durante a avaria, o cruzamento segue esse mesmo plano. Com o plano igual, a avaria pesa mais (de 134,6 para 144,1 s): durante ela, `I_2_3` segue um ciclo diferente do dos vizinhos.
 
 O que daqui se tira:
 
 - **O controlo dos sinais aguenta a avaria e as perdas.** Os agentes max-pressure ficam a +1,3 ± 4,0 s da informação perfeita, como no `event`. As leituras periódicas cobrem as perdas, porque a seguinte chega 1 s depois e a anterior ainda vale 3 s. Durante a avaria, os vizinhos deixam `I_2_3` fora da pressão. No regresso, o controlador novo volta a subscrever os quatro sensores, e cada um mantém uma só sequência de leituras.
-- **O que se perde são as sugestões.** No `event_stress`, a adesão total já não ganha nada à adesão nula (−0,1 ± 1,0 s), e os desvios caem de 35 para 9 por corrida. A avaria desliga o cruzamento cujas sugestões mudavam rotas: durante 10 minutos do pico, os veículos que avisam `I_2_3` de que se aproximam não recebem resposta.
-- **A avaria custa mais do que as perdas.** Só com as perdas, o atraso é de 87,2 s, perto dos 86,4 s do `event`, e mudam de rota 33 veículos. Só com a avaria, o atraso é de 89,5 s e mudam de rota 8. Juntas, dão 92,8 s.
-- **As ambulâncias continuam a passar.** Duas ambulâncias pedem corredor a `I_2_3` durante a avaria. Cada uma repete o pedido duas vezes, na mesma conversa, e depois atravessa como sem corredor. Mesmo assim, o atraso médio fica em 5 s e o máximo abaixo de 12 s. Nenhum corredor concedido falhou.
+- **O que se perde são as sugestões.** No `event_stress`, a adesão total quase não ganha à adesão nula (−0,9 ± 0,8 s), e os desvios caem de 36 para 8 por corrida. A avaria desliga o cruzamento cujas sugestões mudavam rotas: durante 10 minutos do pico, os veículos que avisam `I_2_3` de que se aproximam não recebem resposta.
+- **A avaria custa mais do que as perdas.** Só com as perdas, o atraso é de 88,4 s, perto dos 87,1 s do `event`, e mudam de rota 34 veículos. Só com a avaria, o atraso é de 89,8 s e mudam de rota 8. Juntas, dão 91,6 s.
+- **As ambulâncias continuam a passar.** Duas ambulâncias pedem corredor a `I_2_3` durante a avaria. Cada uma repete o pedido duas vezes, na mesma conversa, e depois atravessa como sem corredor. Mesmo assim, o atraso médio fica em 4 s e o máximo abaixo de 10 s. Nenhum corredor concedido falhou.
 - **Ninguém assume os papéis do controlador avariado.** Os vizinhos de `I_2_3` não podem dar as sugestões por ele: sabiam das filas das suas vias pelo `NeighbourState`, que pára com a avaria. Para isso, um vizinho teria de subscrever ele próprio os sensores de `I_2_3`. Fica como melhoria, tal como a verificação de incidentes nas vias de um cruzamento avariado.
 
 ### Limitações conhecidas do modelo
