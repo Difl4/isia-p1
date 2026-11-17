@@ -800,7 +800,24 @@ const DATA = /*__REPLAY_DATA__*/null;
       ctx.strokeStyle = failedNow.has(node) ? palette.failed : palette["node-edge"];
       ctx.lineWidth = 1;
       ctx.setLineDash(failedNow.has(node) ? [3, 3] : []);
-      roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      const road = CROSSINGS.has(node) && (inLinks[node] || [])[0];
+      if (road && road._g) {
+        // A crossing in the middle of a street: the road goes on through it,
+        // with zebra stripes across both directions instead of a junction box.
+        const g = road._g, ax = g.ux, ay = g.uy, px = -ay, py = ax;
+        const half = Math.hypot(g.nx, g.ny) + width * 0.9, reach = box * 0.62;
+        ctx.strokeStyle = palette.road; ctx.lineWidth = half * 2; ctx.lineCap = "butt";
+        ctx.beginPath(); ctx.moveTo(x - ax * reach, y - ay * reach); ctx.lineTo(x + ax * reach, y + ay * reach); ctx.stroke();
+        const stripes = 5, step = (half * 2) / stripes;
+        ctx.strokeStyle = palette.ink; ctx.globalAlpha = 0.7; ctx.lineWidth = step * 0.55;
+        for (let i = 0; i < stripes; i++) {
+          const off = -half + step * (i + 0.5), cx = x + px * off, cy = y + py * off;
+          ctx.beginPath(); ctx.moveTo(cx - ax * box * 0.22, cy - ay * box * 0.22); ctx.lineTo(cx + ax * box * 0.22, cy + ay * box * 0.22); ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.lineCap = "round";
+      } else {
+        roundRect(ctx, x - box / 2, y - box / 2, box, box, u * 0.05); ctx.fill(); ctx.stroke();
+      }
       ctx.setLineDash([]);
       if (corridorNow.has(node)) {
         ctx.strokeStyle = palette.corridor; ctx.lineWidth = Math.max(2, u * 0.035);
