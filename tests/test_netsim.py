@@ -170,3 +170,23 @@ def test_sent_event_keeps_the_content_of_occasional_messages_only():
 def test_invalid_network_settings_are_rejected(settings):
     with pytest.raises(ValueError):
         NetworkConfig(**settings)
+
+
+def test_an_isolated_agent_leaves_the_losses_of_the_others_unchanged():
+    def losses(with_extra):
+        events = []
+        net = network(NetworkConfig(loss=0.3), seed=5, events=events)
+        net.attach(FakeAgent("b@localhost", [FakeBehaviour()]))
+        net.attach(FakeAgent("m@localhost", [FakeBehaviour()]))
+        net.isolate("m@localhost", random.Random(99))
+        for number in range(100):
+            net.post(message("b@localhost", number), ("a", 0, 2 * number))
+            if with_extra:
+                net.post(message("m@localhost", number), ("a", 0, 2 * number + 1))
+        net.flush(0)
+        return [
+            event["lost"] for event in events
+            if event["type"] == "message_sent" and event["to"] == "b@localhost"
+        ]
+
+    assert losses(with_extra=True) == losses(with_extra=False)

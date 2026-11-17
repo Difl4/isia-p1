@@ -6,6 +6,11 @@ delay (jitter) and loss. Both are drawn from a seeded generator, in an order tha
 does not depend on how the event loop schedules the agents, so a run with the
 same seed delivers, delays and loses exactly the same messages.
 
+An agent can be given a generator of its own (:meth:`SimulatedNetwork.isolate`),
+for the messages it sends and receives. Its messages then draw nothing from the
+shared generator, so adding that agent to a run leaves the jitter and loss of
+every other message as they were, and the two runs compare seed by seed.
+
 This module does not import SPADE. It works with anything that looks like a SPADE
 agent: an object with a ``jid`` and a list of ``behaviours``, each with ``match``
 and a ``queue``.
@@ -84,6 +89,7 @@ class SimulatedNetwork:
         self._agents: dict[str, Any] = {}
         self._outbox: list[tuple[OrderKey, "Message"]] = []
         self._in_transit: list[tuple[int, int, OrderKey, "Message"]] = []
+        self._isolated: dict[str, random.Random] = {}
 
     def attach(self, agent: Any) -> None:
         """Make an agent reachable at its JID."""
@@ -92,6 +98,15 @@ class SimulatedNetwork:
     def detach(self, jid: str) -> None:
         """Make an agent unreachable, for example because it has failed."""
         self._agents.pop(str(jid), None)
+
+    def isolate(self, jid: str, rng: random.Random) -> None:
+        """Draw the jitter and loss of an agent's messages from its own generator.
+
+        Args:
+            jid: The agent, whose messages sent and received use ``rng``.
+            rng: Its generator, seeded from the run's seed.
+        """
+        self._isolated[str(jid)] = rng
 
     @property
     def in_transit(self) -> int:
@@ -117,10 +132,15 @@ class SimulatedNetwork:
         """
         self._outbox.sort(key=lambda item: item[0])
         for order, message in self._outbox:
-            lost = self.config.loss > 0 and self._rng.random() < self.config.loss
+            rng = (
+                self._isolated.get(str(message.sender))
+                or self._isolated.get(str(message.to))
+                or self._rng
+            )
+            lost = self.config.loss > 0 and rng.random() < self.config.loss
             delay_s = self.config.latency_s
             if self.config.jitter_s:
-                delay_s += self._rng.randint(0, self.config.jitter_s)
+                delay_s += rng.randint(0, self.config.jitter_s)
             deliver_at = None if lost else now + delay_s
             self._emit(now, "message_sent", message, lost=lost, deliver_at=deliver_at)
             if not lost:

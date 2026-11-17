@@ -10,6 +10,12 @@ At most one unit is awarded each incident at any time (rule R7). The contract
 is reopened only if the unit reports a failure, or if it has not reported back
 by a deadline, in which case it is first told to cancel. Each round of calls is a
 conversation of its own.
+
+The city's incident manager may ask the controller to release the unit of a
+contract, so that it can serve another incident first, or to call at once
+instead of waiting for the next round (``traffic.agents.incident_manager``).
+The controller keeps the incident: a released contract waits, and calls the
+units again later.
 """
 
 from collections.abc import Mapping
@@ -70,6 +76,21 @@ class Outcome:
     real: bool
 
 
+@dataclass(frozen=True)
+class ContractState:
+    """Where one contract stands, for the incident manager.
+
+    Attributes:
+        status: ``bidding``, ``awarded`` or ``waiting``.
+        unit: JID of the unit awarded, if any.
+        arrive_at: Second at which that unit should reach the incident.
+    """
+
+    status: str
+    unit: str | None = None
+    arrive_at: int | None = None
+
+
 @dataclass
 class _Contract:
     incident_id: str
@@ -81,6 +102,9 @@ class _Contract:
     awarded: str | None = None
     deadline: int = 0
     retry_at: int = 0
+    # Unit withdrawn on the manager's request. If the cancellation is lost, it
+    # still reports how the task ended, and that report counts.
+    released: str | None = None
 
 
 class ContractManager:
@@ -109,6 +133,90 @@ class ContractManager:
         contract = self._contracts.get(incident_id)
         return contract.awarded if contract and contract.status == "awarded" else None
 
+    def states(self) -> dict[str, ContractState]:
+        """Where each open contract stands, by incident."""
+        return {
+            incident_id: ContractState(
+                contract.status,
+                contract.awarded if contract.status == "awarded" else None,
+                self._arrival(contract) if contract.status == "awarded" else None,
+            )
+            for incident_id, contract in self._contracts.items()
+        }
+
+    def _arrival(self, contract: _Contract) -> int:
+        return contract.deadline - self.config.task_timeout_s
+
+    def release(
+        self, incident_id: str, now: int, hold_s: int, min_lead_s: int
+    ) -> tuple[list[Outgoing], str | None]:
+        """Withdraw the unit of a contract, to call the units again later.
+
+        A unit that will reach the incident within ``min_lead_s`` keeps its task,
+        since it may already be at work.
+
+        Args:
+            incident_id: The incident.
+            now: Current simulated second.
+            hold_s: Seconds to wait before calling again.
+            min_lead_s: Least time the unit must still be from the incident.
+
+        Returns:
+            The cancellation to send, and None; or no messages and the reason
+            the unit cannot be released.
+        """
+        contract = self._contracts.get(incident_id)
+        if contract is None:
+            return [], "no open contract"
+        if contract.status != "awarded":
+            return [], f"no unit awarded ({contract.status})"
+        if self._arrival(contract) - now < min_lead_s:
+            return [], "the unit is about to arrive"
+        cancel = TaskCancel(sim_time=now, incident_id=incident_id)
+        message = Outgoing(contract.awarded, cancel, contract.thread)
+        contract.released = contract.awarded
+        contract.status = "waiting"
+        contract.awarded = None
+        contract.retry_at = now + hold_s
+        return [message], None
+
+    def withdraw(self, incident_id: str, now: int) -> list[Outgoing] | None:
+        """Close a contract for good, telling its unit to cancel if it has one.
+
+        Args:
+            incident_id: The incident.
+            now: Current simulated second.
+
+        Returns:
+            The cancellation to send, if a unit was awarded, or None if there
+            is no open contract for the incident.
+        """
+        contract = self._contracts.pop(incident_id, None)
+        if contract is None:
+            return None
+        if contract.status != "awarded":
+            return []
+        cancel = TaskCancel(sim_time=now, incident_id=incident_id)
+        return [Outgoing(contract.awarded, cancel, contract.thread)]
+
+    def call_now(self, incident_id: str, now: int) -> tuple[list[Outgoing], str | None]:
+        """Call the units at once for a contract waiting for its next round.
+
+        Args:
+            incident_id: The incident.
+            now: Current simulated second.
+
+        Returns:
+            The calls for proposals, and None; or no messages and the reason
+            there is nothing to call for.
+        """
+        contract = self._contracts.get(incident_id)
+        if contract is None:
+            return [], "no open contract"
+        if contract.status != "waiting":
+            return [], f"not waiting ({contract.status})"
+        return self._call(contract, now), None
+
     def open(self, incident_id: str, link: str, now: int) -> list[Outgoing]:
         """Call for proposals for a newly confirmed incident.
 
@@ -132,6 +240,7 @@ class ContractManager:
         contract.reply_by = now + self.config.bid_window_s
         contract.proposals.clear()
         contract.awarded = None
+        contract.released = None
         call = CallForProposals(
             sim_time=now,
             reply_by=contract.reply_by,
@@ -174,7 +283,8 @@ class ContractManager:
             return [Outgoing(sender, rejection, contract.thread)], None
         if isinstance(payload, (ProposalDeclined, TaskCancelled)):
             return [], None
-        if sender != contract.awarded or contract.status != "awarded":
+        late_report = sender == contract.released and contract.status == "waiting"
+        if not late_report and (sender != contract.awarded or contract.status != "awarded"):
             return [], None
         if isinstance(payload, TaskDone):
             del self._contracts[contract.incident_id]

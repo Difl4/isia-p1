@@ -219,6 +219,21 @@ class Verifier:
             if not reports:
                 del self._reports[link]
 
+    def close(self, link: str) -> str | None:
+        """Close the incident on a link without judging its sources.
+
+        For an incident whose outcome nobody reported, such as one whose link
+        flows again after the unit arrived and its report was lost.
+
+        Args:
+            link: The link.
+
+        Returns:
+            The identifier of the incident closed, or None if none was open.
+        """
+        incident = self._open.pop(link, None)
+        return None if incident is None else incident.incident_id
+
     def resolve(self, link: str, real: bool) -> str | None:
         """Close the incident on a link once a unit has been there.
 

@@ -117,6 +117,9 @@ Políticas de traffic.experiments.run_agents (--policy):
   system:noverify     confirma um incidente logo no primeiro relato
   system:nocorridor   ambulâncias sem agente nem corredor
   system:fcfs         corredores sem leilão: o primeiro a pedir passa
+  system:bdi          o sistema completo com o gestor de incidentes da
+                      cidade, um agente BDI (AgentSpeak) que decide para
+                      onde vão primeiro os reboques e fecha os falsos alarmes
   maxpressure         só sensores e controladores max-pressure
   fixed:tuned         o plano fixo dentro de agentes (verificação)
 
@@ -134,6 +137,16 @@ Exemplo, o leilão de prioridade contra a regra de quem pede primeiro:
 
     python -m traffic.experiments.run_agents scenarios/emergencies.json --policy system --seeds 1
     python -m traffic.experiments.run_agents scenarios/emergencies.json --policy system:fcfs --seeds 1
+
+Exemplo, o gestor de incidentes BDI no cenário com um só reboque e quatro
+sensores avariados (cerca de 45 s cada):
+
+    python -m traffic.experiments.run_agents scenarios/incident_stress.json --policy system --compliance 0 --seeds 1
+    python -m traffic.experiments.run_agents scenarios/incident_stress.json --policy system:bdi --compliance 0 --seeds 1
+
+O registo de eventos da segunda corrida tem o raciocínio do gestor
+(eventos manager_reasoning e manager_request) e o que os controladores
+fizeram com os pedidos (eventos intervention).
 
 
 7. SE A PORTA 5222 ESTIVER OCUPADA
@@ -180,9 +193,11 @@ docs/desenho.md, na secção "Avaliação".
     policies/         referências sem agentes: plano fixo, max-pressure,
                       resposta convencional aos incidentes
     mas/              a base dos agentes: relógio comum, rede simulada,
-                      mensagens FIPA-ACL, vistas, arranque e verificação
+                      mensagens FIPA-ACL, vistas, arranque e verificação,
+                      e o interpretador de AgentSpeak no relógio simulado
     agents/           agentes SPADE: controlador, sensor, veículo ligado,
-                      unidade de resposta, veículo de emergência
+                      unidade de resposta, veículo de emergência e o gestor
+                      de incidentes (BDI, planos em incident_manager.asl)
     experiments/      correr os cenários (run_baseline, run_agents) e
                       refazer as tabelas do desenho (python -m traffic.experiments)
     replay/           página que reproduz uma corrida (python -m traffic.replay)

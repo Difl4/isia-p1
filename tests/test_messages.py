@@ -8,7 +8,10 @@ import slixmpp
 from spade.message import Message
 
 from traffic.mas.messages import (
+    CALL_NOW,
     CONTRACT_NET,
+    QUERY,
+    RELEASE,
     REQUEST,
     SUBSCRIBE,
     CallForProposals,
@@ -19,10 +22,19 @@ from traffic.mas.messages import (
     CorridorGranted,
     CorridorRefused,
     CorridorRequest,
+    CongestionAlert,
+    EmergencyRoute,
     IncidentConfirmed,
     IncidentReport,
+    IncidentStatus,
+    InterventionDone,
+    InterventionRefused,
+    InterventionRequest,
     NeighbourState,
     NotUnderstood,
+    ObservationRefused,
+    ObservationReport,
+    ObservationRequest,
     Proposal,
     ProposalAccepted,
     ProposalDeclined,
@@ -115,8 +127,33 @@ CONTRACT_CANCELLED = [
     TaskCancel(sim_time=20, incident_id="i1"),
     TaskCancelled(sim_time=21, incident_id="i1"),
 ]
+INTERVENTION_DONE = [
+    InterventionRequest(sim_time=1, incident_id="i1", action=RELEASE, hold_s=60),
+    InterventionDone(sim_time=2, incident_id="i1", action=RELEASE),
+]
+INTERVENTION_REFUSED = [
+    InterventionRequest(sim_time=1, incident_id="i1", action=CALL_NOW),
+    InterventionRefused(
+        sim_time=2, incident_id="i1", action=CALL_NOW, reason="already awarded"
+    ),
+]
+OBSERVATION_ANSWERED = [
+    ObservationRequest(sim_time=1, incident_id="i1", link="a>b"),
+    ObservationReport(
+        sim_time=2, incident_id="i1", link="a>b", queue=4.5, min_queue=3.0,
+        occupancy=12, capacity=40,
+    ),
+]
+OBSERVATION_REFUSED = [
+    ObservationRequest(sim_time=1, incident_id="i1", link="a>b"),
+    ObservationRefused(sim_time=2, incident_id="i1", reason="no fresh reading"),
+]
 CONVERSATIONS = {
-    REQUEST: [REQUEST_DONE, REQUEST_FAILED, REQUEST_REFUSED, REQUEST_CANCELLED],
+    REQUEST: [
+        REQUEST_DONE, REQUEST_FAILED, REQUEST_REFUSED, REQUEST_CANCELLED,
+        INTERVENTION_DONE, INTERVENTION_REFUSED,
+    ],
+    QUERY: [OBSERVATION_ANSWERED, OBSERVATION_REFUSED],
     SUBSCRIBE: [SUBSCRIPTION_CANCELLED, SUBSCRIPTION_FAILED, SUBSCRIPTION_REFUSED],
     CONTRACT_NET: [CONTRACT_DONE, CONTRACT_FAILED, CONTRACT_CANCELLED],
 }
@@ -127,6 +164,7 @@ CONVERSATIONS = {
     [
         (REQUEST, {"request", "refuse", "agree", "failure", "inform", "cancel"}),
         (SUBSCRIBE, {"subscribe", "refuse", "agree", "failure", "inform", "cancel"}),
+        (QUERY, {"query-ref", "inform", "refuse"}),
         (
             CONTRACT_NET,
             {
@@ -201,6 +239,12 @@ def test_conversation_ids_are_unique():
             sources=("s1", "v2"),
         ),
         RouteAdvice(sim_time=5, avoid_links=("a>b",), reason="incident"),
+        IncidentStatus(
+            sim_time=5, incident_id="i1", link="a>b", node="b", stage="awarded",
+            sources=("s1",), persistent=True, unit="tow_1", arrive_at=80,
+        ),
+        CongestionAlert(sim_time=5, node="b", links=("b>c",)),
+        EmergencyRoute(sim_time=5, vehicle="amb_1", links=("a>b", "b>c"), urgency=3),
     ],
 )
 def test_single_informs_carry_no_protocol(payload):
@@ -221,6 +265,11 @@ def test_metadata_follows_the_schema():
     assert message.get_metadata("language") == "json"
     assert message.get_metadata("schema") == "Proposal"
     assert message.get_metadata("reply-by") is None
+
+
+def test_an_intervention_must_be_one_the_controller_knows():
+    with pytest.raises(ValueError, match="intervention"):
+        InterventionRequest(sim_time=1, incident_id="i1", action="tow it myself")
 
 
 def test_call_for_proposals_needs_a_deadline():
