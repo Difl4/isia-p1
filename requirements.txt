@@ -12,3 +12,7 @@ greenlet==3.5.6
 # embebido; vêm com o SPADE, mas ficam fixadas por serem importadas.
 attrs==26.1.0
 loguru==0.7.3
+
+# O interpretador de AgentSpeak do SPADE-BDI, que traffic/mas/bdi.py corre no
+# relógio simulado para o gestor de incidentes; vem com o spade_bdi.
+agentspeak==0.2.2

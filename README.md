@@ -201,6 +201,8 @@ python -m traffic.experiments.demo scenarios/event.json     # só os cenários d
 
 Em cada cenário corre a semente 1 do plano fixo afinado (`run_baseline`) e do sistema multiagente (`run_agents --policy system`; no `incident_stress`, `system:bdi --compliance 0`, para mostrar o gestor BDI) e escreve `demo/<cenário>.html` com as duas lado a lado. Os resultados vão para `results/demo/` (cerca de 1 GB, quase tudo registos de eventos), à parte dos outros comandos. Não repete as corridas cujos resultados já lá estão, por isso retoma onde parou.
 
+O `run_agents` dá aos agentes nomes diferentes dos do `tables.py`, e os nomes entram nas sementes do ruído. Por isso a semente 1 destas páginas não é a corrida descrita em `docs/desenho.md` e nos slides (por exemplo, a cronologia da semente 1 do `incident`). Essa corrida vê-se com o comando de "Ver uma corrida", que usa as pastas de `results/experiments/`.
+
 No mapa aparecem:
 
 - cada veículo, na sua via, a circular ou no seu lugar da fila (os ligados a azul, os que mudaram de rota a ciano);
@@ -298,7 +300,7 @@ scenarios/               definição dos cenários de teste
   boavista_incidente.json  a Avenida da Boavista bloqueada à entrada da Rotunda, sensores com ruído e um avariado, seis ambulâncias
   boavista_peoes.json    a hora de ponta da Boavista com peões nas passadeiras com botão
   maps/                  a rede da Boavista, o download do OpenStreetMap e a lista dos semáforos
-docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx)
+docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx e, para a entrega, apresentacao.pdf)
 results/                 resultados das simulações (gerado, fora do git)
 demo/                    páginas de reprodução (geradas, fora do git)
 ```

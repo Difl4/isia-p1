@@ -103,6 +103,13 @@ leva o gestor de incidentes BDI. Pode também dar só alguns cenários
 (python -m traffic.experiments.demo scenarios/event.json) e, se o comando
 for interrompido, retoma onde parou.
 
+Estas corridas dão aos agentes nomes diferentes dos das tabelas, e os nomes
+entram nas sementes do ruído. Por isso a semente 1 destas páginas não é a
+corrida descrita em docs/desenho.md e nos slides. Depois de refazer as
+tabelas (ver a secção 8), essa corrida do cenário incident vê-se com:
+
+    python -m traffic.replay results/experiments/incident/fixed_tuned/seed_1 results/experiments/incident/agents_system/seed_1 -o demo/incident.html
+
 
 6. CENÁRIOS E POLÍTICAS
 -----------------------
@@ -125,6 +132,12 @@ Cenários (pasta scenarios/):
                          Rotunda, sensores com ruído, seis ambulâncias
   boavista_peoes.json    a hora de ponta da Boavista com peões que carregam
                          no botão das passadeiras
+
+A rede da Boavista (scenarios/maps/boavista.json) foi construída a partir de
+um download do OpenStreetMap e da lista dos semáforos verificados. Para a
+construir outra vez:
+
+    python -m traffic.sim.osm scenarios/maps/boavista_osm.json scenarios/maps/boavista_sites.json -o scenarios/maps/boavista.json
 
 Políticas de traffic.experiments.run_agents (--policy):
 
@@ -200,7 +213,17 @@ Cada corrida escreve em results/<cenário>/<política>/:
   summary.json            média e desvio padrão das métricas, entre sementes
 
 As tabelas de resultados, com 5 sementes por configuração, estão em
-docs/desenho.md, na secção "Avaliação".
+docs/desenho.md, na secção "Avaliação". Para as refazer:
+
+    python -m traffic.experiments list
+    python -m traffic.experiments run all
+    python -m traffic.experiments tables -o results/tabelas.md
+
+O primeiro comando mostra as tabelas e as configurações de cada uma. O
+segundo corre as que faltam (cerca de 2 h 30 min para todas; em vez de all,
+aceita os nomes das tabelas) e retoma onde parou se for interrompido. O
+terceiro escreve as tabelas em Markdown. As métricas ficam em
+results/experiments/<cenário>/<configuração>/seed_<n>/.
 
 
 9. ESTRUTURA
@@ -225,4 +248,17 @@ docs/desenho.md, na secção "Avaliação".
   scenarios/maps/     a rede da Boavista e os dados do OpenStreetMap
                       (© OpenStreetMap contributors, ODbL)
   docs/desenho.md     documentação do desenho e resultados
+  docs/apresentacao.pdf   slides da apresentação (apresentacao.pptx, o original)
   requirements.txt    bibliotecas e versões
+
+
+10. DOCUMENTAÇÃO DO CÓDIGO
+--------------------------
+
+O código tem docstrings no estilo Google. A documentação em HTML gera-se com
+o pdoc, que vem em requirements-dev.txt:
+
+    python -m pip install -r requirements-dev.txt
+    pdoc ./traffic -o docs/api
+
+Depois, abra docs/api/index.html no browser.
