@@ -201,6 +201,8 @@ python -m traffic.experiments.demo scenarios/event.json     # só os cenários d
 
 Em cada cenário corre a semente 1 do plano fixo afinado (`run_baseline`) e do sistema multiagente (`run_agents --policy system`; no `incident_stress`, `system:bdi --compliance 0`, para mostrar o gestor BDI) e escreve `demo/<cenário>.html` com as duas lado a lado. Os resultados vão para `results/demo/` (cerca de 1 GB, quase tudo registos de eventos), à parte dos outros comandos. Não repete as corridas cujos resultados já lá estão, por isso retoma onde parou.
 
+O `run_agents` dá aos agentes nomes diferentes dos do `tables.py`, e os nomes entram nas sementes do ruído. Por isso a semente 1 destas páginas não é a corrida descrita em `docs/desenho.md` e nos slides (por exemplo, a cronologia da semente 1 do `incident`). Essa corrida vê-se com o comando de "Ver uma corrida", que usa as pastas de `results/experiments/`.
+
 No mapa aparecem:
 
 - cada veículo, na sua via, a circular ou no seu lugar da fila (os ligados a azul, os que mudaram de rota a ciano);
