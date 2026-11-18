@@ -248,7 +248,7 @@ results/experiments/<cenário>/<configuração>/seed_<n>/.
   scenarios/maps/     a rede da Boavista e os dados do OpenStreetMap
                       (© OpenStreetMap contributors, ODbL)
   docs/desenho.md     documentação do desenho e resultados
-  docs/apresentacao.pptx  slides da apresentação
+  docs/apresentacao.pdf   slides da apresentação (apresentacao.pptx, o original)
   requirements.txt    bibliotecas e versões
 
 

@@ -300,7 +300,7 @@ scenarios/               definição dos cenários de teste
   boavista_incidente.json  a Avenida da Boavista bloqueada à entrada da Rotunda, sensores com ruído e um avariado, seis ambulâncias
   boavista_peoes.json    a hora de ponta da Boavista com peões nas passadeiras com botão
   maps/                  a rede da Boavista, o download do OpenStreetMap e a lista dos semáforos
-docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx)
+docs/                    documentação de desenho (desenho.md) e apresentação (apresentacao.pptx e, para a entrega, apresentacao.pdf)
 results/                 resultados das simulações (gerado, fora do git)
 demo/                    páginas de reprodução (geradas, fora do git)
 ```
