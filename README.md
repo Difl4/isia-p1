@@ -41,6 +41,8 @@ pytest
 
 O primeiro comando põe dois agentes a trocar uma mensagem FIPA-ACL e só termina com código 0 se ela chegar intacta. Nenhum dos dois precisa de `spade run`.
 
+O segundo corre os testes automáticos (394 à data da entrega), em 2 a 3,5 minutos. Quase todo esse tempo vai para meia dúzia de testes que correm cenários inteiros com agentes; a lógica dos protocolos testa-se em milissegundos. Para correr só um ficheiro ou um teste: `pytest tests/test_messages.py` ou `pytest tests/test_agents.py::test_cancel_ends_the_readings`.
+
 ## Correr as referências
 
 ```bash
