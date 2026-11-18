@@ -225,6 +225,17 @@ aceita os nomes das tabelas) e retoma onde parou se for interrompido. O
 terceiro escreve as tabelas em Markdown. As métricas ficam em
 results/experiments/<cenário>/<configuração>/seed_<n>/.
 
+As referências das tabelas vêm de duas varreduras, com as sementes 101 a
+110, que as experiências não usam:
+
+    python -m traffic.experiments.tune_fixed_plan scenarios/rush_hour.json
+    python -m traffic.experiments.tune_max_pressure scenarios/rush_hour.json
+
+A primeira procura a melhor divisão do verde do plano fixo, com o mesmo
+ciclo; o plano afinado de cada cenário saiu dela, com a procura desse
+cenário. A segunda procura a margem e o vermelho máximo do max-pressure
+(cerca de 3 minutos); os valores por omissão saíram dela.
+
 
 9. ESTRUTURA
 ------------
@@ -262,3 +273,27 @@ o pdoc, que vem em requirements-dev.txt:
     pdoc ./traffic -o docs/api
 
 Depois, abra docs/api/index.html no browser.
+
+
+11. TESTES
+----------
+
+Os testes automáticos (394 à data da entrega) estão em tests/ e usam o
+pytest, que vem em requirements-dev.txt:
+
+    python -m pip install -r requirements-dev.txt
+    pytest
+
+Demoram 2 a 3,5 minutos. Quase todo esse tempo vai para meia dúzia de
+testes que correm cenários inteiros com agentes SPADE, de 20 s a 1 min
+cada; a lógica dos protocolos testa-se em milissegundos, sem servidor XMPP.
+Para correr só um ficheiro ou um teste:
+
+    pytest tests/test_messages.py
+    pytest tests/test_agents.py::test_cancel_ends_the_readings
+
+Entre outras coisas, os testes verificam os protocolos FIPA de cada agente,
+os esquemas das mensagens, a rede simulada, o gestor de incidentes BDI e a
+reprodutibilidade: com a mesma semente, o plano fixo dentro de agentes dá,
+evento a evento, o mesmo registo que sem agentes. Os testes com agentes
+usam o servidor XMPP da porta 5222, como as experiências (ver a secção 7).
