@@ -23,6 +23,8 @@ python tests/lockstep_cases.py <caso>           # um caso de tests/test_lockstep
 python -m traffic.experiments list              # corre traffic/experiments/tables.py; tabelas de docs/desenho.md e as suas configurações
 python -m traffic.experiments run <tabela>|all  # corre o que falta, retoma onde parou (tudo: ~2,5 h)
 python -m traffic.experiments tables -o results/tabelas.md   # tabelas em Markdown, com diferenças emparelhadas
+python -m traffic.experiments.demo [scenarios/<cenário>.json ...]   # semente 1 de cada cenário e demo/<cenário>.html (todos: ~17 min)
+python -m traffic.sim.osm scenarios/maps/boavista_osm.json scenarios/maps/boavista_sites.json -o scenarios/maps/boavista.json   # reconstrói a rede da Boavista
 pdoc ./traffic -o docs/api
 ```
 
@@ -33,7 +35,7 @@ pdoc ./traffic -o docs/api
 - A suite completa demora entre 2 e 3,5 min. Quase todo o tempo vai para meia dúzia de testes que correm cenários inteiros com agentes (em `test_agents.py`, `test_incident_agents.py`, `test_emergency.py` e `test_route_advice.py`, de 20 s a 1 min cada). Não há marcador do pytest para os separar: para correr só a lógica, escolhe os ficheiros ou os testes pelo nome. A lógica dos protocolos testa-se em milissegundos.
 - Os testes com agentes reais correm em subprocessos (`run_python` em `tests/support.py`, que tem também `REPO_ROOT`, `SCENARIOS` e `RUSH_HOUR`; os testes importam-no com `from support import ...`), porque o `spade.run` só pode ser chamado uma vez por processo.
 - Não há CI: o GitLab da UP não tem runners que funcionem. Não acrescentes `.gitlab-ci.yml`. Os testes correm só localmente, antes de cada push.
-- O visualizador (`python -m traffic.replay <pasta seed_N> [<outra seed_N>] -o demo/<nome>.html`, com um `--label` por corrida para lhes dar nome) escreve uma página autónoma que reproduz uma ou duas corridas lado a lado, a partir do registo de eventos. O código está em `traffic/replay/page.py` e o modelo da página em `traffic/replay/template.html`. As páginas em `demo/` são geradas e ficam fora do git. Para as servir: `python -m http.server 8765 --directory demo`.
+- O visualizador (`python -m traffic.replay <pasta seed_N> [<outra seed_N>] -o demo/<nome>.html`, com um `--label` por corrida para lhes dar nome) escreve uma página autónoma que reproduz uma ou duas corridas lado a lado, a partir do registo de eventos. O código está em `traffic/replay/page.py` e o modelo da página em `traffic/replay/template.html`. As páginas em `demo/` são geradas e ficam fora do git. O `experiments.demo` faz o mesmo para cada cenário: corre o plano fixo afinado e o `system` (no `incident_stress`, `system:bdi --compliance 0`, definido em `SPECIAL` no `demo.py`), guarda os resultados em `results/demo/` (cerca de 1 GB), à parte dos outros comandos, e não repete as corridas que já lá estão. Para as servir: `python -m http.server 8765 --directory demo`.
 
 ## Arquitetura
 
@@ -43,7 +45,7 @@ O pacote `traffic/` divide-se por camadas:
 - `policies/`: as referências sem agentes (`fixed_plan.py`, `max_pressure.py`, `incidents.py` com a resposta convencional).
 - `mas/`: a base dos agentes (`lockstep`, `netsim`, `messages`, `views`, `runtime`, `bdi`, `smoke`).
 - `agents/`: os agentes SPADE.
-- `experiments/`: os scripts que correm e avaliam (`run_baseline`, `run_agents`, `tune_*`, `tables`).
+- `experiments/`: os scripts que correm e avaliam (`run_baseline`, `run_agents`, `tune_*`, `tables`, `demo`).
 - `replay/`: o visualizador.
 
 `sim`, `policies` e `mas` não importam `agents` nem `experiments`. Um módulo novo vai para a camada do seu papel, não para a raiz de `traffic/`. `python -m traffic.experiments` e `python -m traffic.replay` funcionam através do `__main__.py` de cada pacote, e o `tables.py` chama-se a si próprio assim (`run-config`) para correr cada configuração com agentes num processo à parte.
