@@ -231,6 +231,9 @@ const DATA = /*__REPLAY_DATA__*/null;
   const num = (v, d = 0) => v == null || Number.isNaN(v) ? "—" : v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d });
   const arrow = id => id.replace(">", " → ");
   const lerp = (a, b, f) => a + (b - a) * f;
+  // Where an emergency vehicle waiting at a red light is drawn: this fraction of
+  // the way from the last point it passed to the intersection.
+  const STOP_LINE = 0.85;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // Last index with key(arr[i]) <= t, or -1.
@@ -347,12 +350,14 @@ const DATA = /*__REPLAY_DATA__*/null;
     run.color = RUN_COLORS[k];
     run.phaseTimes = {};
     for (const [node, changes] of Object.entries(run.phases)) run.phaseTimes[node] = changes.map(c => c[0]);
-    // Emergency waypoints: [t, x, y]; a wait at a red light holds the vehicle at the stop line.
+    // Emergency waypoints: [t, x, y]. A wait at a red light holds the vehicle on
+    // its approach, short of the intersection, so that it is not drawn in the
+    // middle of it while another vehicle crosses; it enters only when it crosses.
     run.emergencies.forEach(e => {
       const pts = [[e.depart, ...nodePos(e.origin)]];
       for (const [t, node, waited] of e.crossings) {
-        const p = nodePos(node);
-        if (waited > 0) pts.push([t - waited, ...p]);
+        const p = nodePos(node), prev = pts[pts.length - 1];
+        if (waited > 0) pts.push([t - waited, lerp(prev[1], p[0], STOP_LINE), lerp(prev[2], p[1], STOP_LINE)]);
         pts.push([t, ...p]);
       }
       if (e.finish != null) pts.push([e.finish, ...nodePos(e.destination)]);
