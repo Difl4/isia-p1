@@ -41,7 +41,7 @@ DisconnectedException, veja a secção 7.
 1. REQUISITOS
 -------------
 
-- Python 3.10 a 3.13. O SPADE 4.1.4 não instala em Python 3.14.
+- Python 3.11 a 3.13. O SPADE 4.1.4 não instala em Python 3.14.
 - Linux ou macOS. No Windows deve funcionar, mas não foi testado.
 - Não é preciso instalar nem arrancar um servidor XMPP: o sistema arranca o
   seu (ver a secção 7 se a porta 5222 estiver ocupada).
