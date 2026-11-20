@@ -364,7 +364,7 @@ cenário. A segunda procura a margem e o vermelho máximo do max-pressure
   scenarios/maps/     a rede da Boavista e os dados do OpenStreetMap
                       (© OpenStreetMap contributors, ODbL)
   docs/desenho.md     documentação do desenho e resultados
-  docs/apresentacao.pdf   slides da apresentação (apresentacao.pptx, o original)
+  docs/slides_PL2_WG05.pdf   slides da apresentação
   requirements.txt    bibliotecas e versões
 
 
