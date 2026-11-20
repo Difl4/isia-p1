@@ -266,13 +266,12 @@ cenário. A segunda procura a margem e o vermelho máximo do max-pressure
 10. DOCUMENTAÇÃO DO CÓDIGO
 --------------------------
 
-O código tem docstrings no estilo Google. A documentação em HTML gera-se com
-o pdoc, que vem em requirements-dev.txt:
+O código tem docstrings no estilo Google. A documentação em HTML já vem em
+docs/api: abra docs/api/index.html no browser. Para a gerar de novo depois de
+mudar o código, use o pdoc, que vem em requirements-dev.txt:
 
     python -m pip install -r requirements-dev.txt
-    pdoc ./traffic -o docs/api
-
-Depois, abra docs/api/index.html no browser.
+    rm -rf docs/api && PYTHONHASHSEED=0 pdoc ./traffic -o docs/api
 
 
 11. TESTES

@@ -312,4 +312,4 @@ Nem `sim`, nem `policies`, nem `mas` importam os agentes. Os agentes chegam ao m
 ## Convenções
 
 - Código, nomes e docstrings em inglês, com docstrings no estilo Google.
-- A documentação da API gera-se com `pdoc ./traffic -o docs/api`.
+- A documentação da API está em `docs/api` (abra `docs/api/index.html`). Para a gerar de novo depois de mudar o código: `rm -rf docs/api && PYTHONHASHSEED=0 pdoc ./traffic -o docs/api`.
