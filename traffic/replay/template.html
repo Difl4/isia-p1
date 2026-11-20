@@ -231,6 +231,11 @@ const DATA = /*__REPLAY_DATA__*/null;
   const num = (v, d = 0) => v == null || Number.isNaN(v) ? "—" : v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d });
   const arrow = id => id.replace(">", " → ");
   const lerp = (a, b, f) => a + (b - a) * f;
+  // Where an emergency vehicle is drawn, as a fraction of the way from the
+  // intersection it last crossed to the next: a second after crossing it is at
+  // CROSSING, out of the intersection, and while it waits at a red light it is
+  // at STOP_LINE, far enough back to stay clear of a vehicle crossing it.
+  const CROSSING = 0.25, STOP_LINE = 0.7;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // Last index with key(arr[i]) <= t, or -1.
@@ -347,15 +352,35 @@ const DATA = /*__REPLAY_DATA__*/null;
     run.color = RUN_COLORS[k];
     run.phaseTimes = {};
     for (const [node, changes] of Object.entries(run.phases)) run.phaseTimes[node] = changes.map(c => c[0]);
-    // Emergency waypoints: [t, x, y]; a wait at a red light holds the vehicle at the stop line.
+    // Emergency waypoints: [t, x, y]. The world moves an emergency vehicle
+    // through an intersection in one second, so it is drawn in the middle of
+    // one only around the second it crosses: it leaves within a second, and a
+    // wait at a red light holds it on its approach, short of the intersection.
+    // Otherwise two vehicles crossing a few seconds apart overlap.
     run.emergencies.forEach(e => {
       const pts = [[e.depart, ...nodePos(e.origin)]];
+      let from = nodePos(e.origin), crossed = null;
+      const leg = (t, p, waited) => {
+        if (crossed != null) {
+          const exit = [lerp(from[0], p[0], CROSSING), lerp(from[1], p[1], CROSSING)];
+          pts.push([Math.min(crossed + 1, t - waited), ...exit]);
+        }
+        if (waited > 0) {
+          const stop = [lerp(from[0], p[0], STOP_LINE), lerp(from[1], p[1], STOP_LINE)];
+          pts.push([t - waited, ...stop], [t - 1, ...stop]);
+        }
+      };
       for (const [t, node, waited] of e.crossings) {
         const p = nodePos(node);
-        if (waited > 0) pts.push([t - waited, ...p]);
+        leg(t, p, waited);
         pts.push([t, ...p]);
+        from = p; crossed = t;
       }
-      if (e.finish != null) pts.push([e.finish, ...nodePos(e.destination)]);
+      if (e.finish != null) {
+        const p = nodePos(e.destination);
+        leg(e.finish, p, 0);
+        pts.push([e.finish, ...p]);
+      }
       e.points = pts;
     });
     run.emergencyById = Object.fromEntries(run.emergencies.map(e => [e.id, e]));
@@ -964,7 +989,7 @@ const DATA = /*__REPLAY_DATA__*/null;
     for (const e of run.emergencies) {
       const p = pointAt(e.points, t);
       if (!p) continue;
-      const [x, y] = geo.P(p), s = clamp(u * 0.1, 7, 15);
+      const [x, y] = geo.P(p), s = clamp(u * 0.08, 6, 15);
       ctx.fillStyle = palette.emergency;
       ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = palette.panel; ctx.lineWidth = 1.5; ctx.stroke();
