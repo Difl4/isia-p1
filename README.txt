@@ -23,7 +23,7 @@ docs/desenho.md.
 - Python 3.10 a 3.13. O SPADE 4.1.4 não instala em Python 3.14.
 - Linux ou macOS. No Windows deve funcionar, mas não foi testado.
 - Não é preciso instalar nem arrancar um servidor XMPP: o sistema arranca o
-  seu (ver a secção 7 se a porta 5222 estiver ocupada).
+  seu (ver a secção 8 se a porta 5222 estiver ocupada).
 
 
 2. INSTALAÇÃO
@@ -59,24 +59,27 @@ Dois agentes SPADE trocam uma mensagem FIPA-ACL. Termina com
 servidor XMPP estiverem a funcionar.
 
 
-4. CORRER UM CENÁRIO (cerca de 4 minutos)
------------------------------------------
+4. CORRER UM CENÁRIO (cerca de 1 minuto)
+---------------------------------------
 
 Cada cenário corre-se de duas formas, com as mesmas viagens em cada semente,
 para os resultados serem comparáveis.
 
 a) Referências, sem agentes: dois planos fixos de semáforos e o max-pressure
-   com informação perfeita, 5 sementes cada (20 a 50 segundos):
+   com informação perfeita, 5 sementes cada (5 a 10 segundos):
 
     python -m traffic.experiments.run_baseline scenarios/incident.json
 
-b) O sistema multiagente completo, com uma semente (cerca de 2,5 minutos):
+b) O sistema multiagente completo, com uma semente (cerca de 40 segundos):
 
     python -m traffic.experiments.run_agents scenarios/incident.json --policy system --seeds 1
 
 Cada comando escreve no fim um resumo das métricas principais (atraso médio,
 filas, tempo de deteção do incidente, atraso das ambulâncias, mensagens).
 Sem --seeds, run_agents corre 5 sementes, e demora cinco vezes mais.
+
+Os mesmos dois comandos servem para qualquer cenário: basta trocar o
+ficheiro por outro da secção 6, ou por um cenário novo (secção 7).
 
 
 5. VER UMA CORRIDA NO BROWSER
@@ -92,7 +95,7 @@ as mensagens entre agentes, o incidente e o reboque, as ambulâncias com os
 seus corredores verdes. Abre numa visita guiada que conta a corrida passo a
 passo.
 
-Para ver todos os cenários de uma vez (cerca de 17 minutos):
+Para ver todos os cenários de uma vez (cerca de 6 minutos):
 
     python -m traffic.experiments.demo
 
@@ -106,7 +109,7 @@ for interrompido, retoma onde parou.
 Estas corridas dão aos agentes nomes diferentes dos das tabelas, e os nomes
 entram nas sementes do ruído. Por isso a semente 1 destas páginas não é a
 corrida descrita em docs/desenho.md e nos slides. Depois de refazer as
-tabelas (ver a secção 8), essa corrida do cenário incident vê-se com:
+tabelas (ver a secção 9), essa corrida do cenário incident vê-se com:
 
     python -m traffic.replay results/experiments/incident/fixed_tuned/seed_1 results/experiments/incident/agents_system/seed_1 -o demo/incident.html
 
@@ -160,9 +163,33 @@ Opções úteis de traffic.experiments.run_agents:
   --compliance X      fração dos condutores que seguem as sugestões de rota
   --share X           fração de veículos ligados
 
-Tempo de uma corrida do sistema completo, num portátil recente: cerca de
-70 s na rush_hour, 130 a 150 s nos cenários incident e event, 170 s no
-emergencies.
+Duração simulada: 35 minutos nos cenários de hora de ponta e de evento,
+50 no emergencies e 55 nos de incidente, sempre com 5 minutos iniciais de
+aquecimento, que ficam fora das métricas.
+
+Tempo de uma corrida do sistema completo, com uma semente, num portátil
+recente (Apple M4): 10 a 25 s nos cenários da Boavista, 20 s na rush_hour e
+cerca de 40 s nos outros. As referências, com 5 sementes, levam 3 a 8 s por
+cenário.
+
+Para correr todos os cenários seguidos, as referências e o sistema completo
+com uma semente (cerca de 6 minutos e 1,4 GB em results/):
+
+Linux / macOS:
+
+    for s in scenarios/*.json; do
+        python -m traffic.experiments.run_baseline "$s"
+        python -m traffic.experiments.run_agents "$s" --policy system --seeds 1
+    done
+
+Windows (linha de comandos, não testado):
+
+    for %s in (scenarios\*.json) do (python -m traffic.experiments.run_baseline %s && python -m traffic.experiments.run_agents %s --policy system --seeds 1)
+
+Qualquer política da lista acima se corre em qualquer cenário. Por exemplo,
+o max-pressure sem os outros mecanismos na rede da Boavista:
+
+    python -m traffic.experiments.run_agents scenarios/boavista_incidente.json --policy maxpressure --seeds 1
 
 Exemplo, o leilão de prioridade contra a regra de quem pede primeiro:
 
@@ -180,7 +207,85 @@ O registo de eventos da segunda corrida tem o raciocínio do gestor
 fizeram com os pedidos (eventos intervention).
 
 
-7. SE A PORTA 5222 ESTIVER OCUPADA
+7. CRIAR UM CENÁRIO NOVO
+------------------------
+
+Um cenário é um ficheiro JSON em scenarios/. A forma mais simples de criar
+um é copiar o cenário mais parecido e mudar os valores:
+
+    cp scenarios/incident.json scenarios/meu_cenario.json          (Linux / macOS)
+    copy scenarios\incident.json scenarios\meu_cenario.json        (Windows)
+
+Mude o "name", que dá o nome à pasta dos resultados, e o que quiser testar.
+O ficheiro é validado quando é lido: um campo em falta, um nome que não
+existe na rede ou um valor incoerente (por exemplo, um incidente depois do
+fim da corrida) fazem o comando parar logo, com um erro que diz o que está
+mal.
+
+Campos obrigatórios:
+
+  name, description   nome curto e descrição
+  duration_s          segundos simulados
+  warmup_s            segundos iniciais que ficam fora das métricas
+  snapshot_every_s    intervalo entre registos das filas (10 nos cenários dados)
+  grid ou road_map    a rede: uma grelha, com "rows", "cols", "free_flow_s"
+                      (segundos para percorrer uma via), "capacity" (veículos
+                      por via) e "saturation_veh_s" (veículos por segundo em
+                      verde), ou um mapa ("road_map": "maps/boavista.json")
+  signals             "min_green_s" (verde mínimo) e "clearance_s" (amarelo
+                      e vermelho de segurança entre fases)
+  fixed_plans         planos fixos, com "ns_green_s" e "ew_green_s"; tem de
+                      haver um chamado "tuned", que os agentes seguem quando
+                      não têm leituras e os semáforos avariados também
+  demand              janelas de procura, com "start_s", "end_s" e "flows";
+                      cada fluxo tem "origin", "destination" e "veh_per_hour"
+                      (chegadas por hora em cada entrada da origem) e,
+                      opcionalmente, "group", para as métricas o mostrarem à
+                      parte
+
+Campos opcionais (sem eles, aquilo de que tratam não acontece):
+
+  incidents           bloqueios: "link", "start_s", "severity" (1 corta a via,
+                      0.5 corta metade do caudal) e "work_s" (tempo de
+                      trabalho do reboque no local); precisam de "units"
+  units               reboques: "name" e "depot" (o cruzamento de onde saem)
+  conventional_response  "report_after_s": nas referências, ao fim de quanto
+                      tempo alguém telefona a avisar do incidente
+  emergency_vehicles  "red_crossing_s" (quanto espera num vermelho quem não
+                      tem corredor) e "vehicles", com "name", "origin" e
+                      "destination" (terminais), "depart_s" e "urgency" (1 a 3)
+  sensors             "noise_sd" (erro das medições, em veículos) e "faulty",
+                      sensores avariados que dão falsos alarmes ("link",
+                      "false_report_every_s")
+  network             mensagens entre agentes: "latency_s", "jitter_s" e
+                      "loss" (fração perdida)
+  connected_vehicles  "share" (fração de veículos ligados), "compliance"
+                      (fração dos condutores que seguem as sugestões),
+                      "observe_s" e "max_detour_links"
+  controller_failures controladores avariados: "node", "start_s" e "end_s"
+  event_zone          cruzamentos cujo tráfego as métricas mostram à parte
+  pedestrians         "per_hour": peões por hora em cada passadeira (só num
+                      mapa)
+
+Nomes na grelha de 5x5: os cruzamentos são I_<linha>_<coluna> (de I_0_0 a
+I_4_4), os terminais das entradas e saídas são T_<lado>_<n> (por exemplo
+T_west_1), as vias são "<de>><para>" (por exemplo "I_2_1>I_2_2") e as portas
+da procura são north, south, east e west. Na Boavista, as portas são norte,
+sul, nascente, poente e local. Para ver os nomes de um cenário:
+
+    python -c "from pathlib import Path; from traffic.sim.scenario import load_scenario; from traffic.sim.network import RoadNetwork; n = RoadNetwork(load_scenario(Path('scenarios/incident.json')).grid); print('portas:', sorted(n.gates)); print('cruzamentos:', sorted(n.intersections)); print('vias:', sorted(n.links))"
+
+Se mudar a procura, o plano "tuned" do cenário original deixa de ser o
+melhor. Para o afinar de novo (cerca de 25 s):
+
+    python -m traffic.experiments.tune_fixed_plan scenarios/meu_cenario.json
+
+A primeira linha é a melhor divisão do verde: copie os seus valores de NS e
+EW para "ns_green_s" e "ew_green_s" do plano "tuned". Depois, corra o
+cenário com os comandos da secção 4.
+
+
+8. SE A PORTA 5222 ESTIVER OCUPADA
 ----------------------------------
 
 O sistema usa um servidor XMPP na porta 5222. Se já houver um a escutar (por
@@ -203,7 +308,7 @@ segunda usaria o servidor da primeira, que desaparece quando esta acaba. Para
 as correr em paralelo, dê a cada uma a sua porta com TRAFFIC_XMPP_PORT.
 
 
-8. RESULTADOS
+9. RESULTADOS
 -------------
 
 Cada corrida escreve em results/<cenário>/<política>/:
@@ -237,8 +342,8 @@ cenário. A segunda procura a margem e o vermelho máximo do max-pressure
 (cerca de 3 minutos); os valores por omissão saíram dela.
 
 
-9. ESTRUTURA
-------------
+10. ESTRUTURA
+-------------
 
   traffic/            código do sistema
     sim/              o ambiente: rede (grelha ou mapa real), procura, peões,
@@ -263,7 +368,7 @@ cenário. A segunda procura a margem e o vermelho máximo do max-pressure
   requirements.txt    bibliotecas e versões
 
 
-10. DOCUMENTAÇÃO DO CÓDIGO
+11. DOCUMENTAÇÃO DO CÓDIGO
 --------------------------
 
 O código tem docstrings no estilo Google. A documentação em HTML já vem em
@@ -272,27 +377,3 @@ mudar o código, use o pdoc, que vem em requirements-dev.txt:
 
     python -m pip install -r requirements-dev.txt
     rm -rf docs/api && PYTHONHASHSEED=0 pdoc ./traffic -o docs/api
-
-
-11. TESTES
-----------
-
-Os testes automáticos (394 à data da entrega) estão em tests/ e usam o
-pytest, que vem em requirements-dev.txt:
-
-    python -m pip install -r requirements-dev.txt
-    pytest
-
-Demoram 2 a 3,5 minutos. Quase todo esse tempo vai para meia dúzia de
-testes que correm cenários inteiros com agentes SPADE, de 20 s a 1 min
-cada; a lógica dos protocolos testa-se em milissegundos, sem servidor XMPP.
-Para correr só um ficheiro ou um teste:
-
-    pytest tests/test_messages.py
-    pytest tests/test_agents.py::test_cancel_ends_the_readings
-
-Entre outras coisas, os testes verificam os protocolos FIPA de cada agente,
-os esquemas das mensagens, a rede simulada, o gestor de incidentes BDI e a
-reprodutibilidade: com a mesma semente, o plano fixo dentro de agentes dá,
-evento a evento, o mesmo registo que sem agentes. Os testes com agentes
-usam o servidor XMPP da porta 5222, como as experiências (ver a secção 7).
