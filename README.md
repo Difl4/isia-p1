@@ -27,7 +27,7 @@ python -m pip install -r requirements-dev.txt
 
 No Windows, ativa o ambiente com `.venv\Scripts\Activate` e, depois de instalar, corre `python -m pip uninstall winloop`, como pede o guia do SPADE-BDI. Esta variante não foi testada.
 
-Instala sempre a partir de `requirements.txt`. Um simples `pip install spade` deixa de fora o `greenlet`, e `import spade` falha com `ImportError`.
+Instala sempre a partir de um destes ficheiros: o `requirements-dev.txt` inclui o `requirements.txt` e junta-lhe o `pytest` e o `pdoc`. Um simples `pip install spade` deixa de fora o `greenlet`, e `import spade` falha com `ImportError`.
 
 ## Verificar a instalação
 
@@ -168,6 +168,58 @@ O construtor (`traffic/sim/osm.py`) funde os nós de cada cruzamento num só, se
 
 **Peões.** Com `"pedestrians": {"per_hour": N}` no cenário, cada passadeira com semáforo passa a ser um nó: os carros dos dois sentidos estão na fase `NS`, e a fase `EW` é a dos peões. No cenário ideal, todas as passadeiras têm um botão que funciona (no Porto, quase todas têm botão, mas poucos funcionam; `boavista_sites.json` guarda o que o OpenStreetMap diz de cada uma em `osm_kind`). Os peões chegam ao acaso, com um gerador próprio, por isso os carros de uma corrida são os mesmos com e sem peões. Carregam no botão e atravessam todos ao mesmo tempo, em paralelo, quando a fase deles fica verde. O controlador da passadeira é o mesmo agente dos cruzamentos: o botão diz-lhe quantos peões esperam, e cada um soma 1 à pressão da fase dos peões (`MaxPressureConfig.pedestrian_weight`). O vermelho máximo de 60 s garante que ninguém espera muito mais do que isso, e um corredor verde de uma ambulância passa à frente dos peões. Nas referências, o plano fixo dá o verde aos peões em cada ciclo, haja ou não alguém (os botões avariados), e `fixed_plan_tuned_button` só lho dá quando alguém carrega, depois de 20 s de verde para os carros. As métricas dos peões são `pedestrians`, `mean_pedestrian_wait_s`, `p95_pedestrian_wait_s`, `max_pedestrian_wait_s` e `button_presses`.
 
+## Correr todos os cenários e criar outros
+
+Os cenários simulam 35 min (hora de ponta e evento), 50 min (`emergencies`) ou 55 min (incidentes), sempre com 5 min iniciais de aquecimento, que ficam fora das métricas. Num Apple M4, uma corrida do sistema completo com uma semente leva 10 a 25 s nos cenários da Boavista, cerca de 20 s na `rush_hour` e cerca de 40 s nos outros, e as referências, com cinco sementes, levam 3 a 8 s por cenário. Para correr todos os cenários seguidos (cerca de 6 min e 1,4 GB em `results/`):
+
+```bash
+for s in scenarios/*.json; do
+    python -m traffic.experiments.run_baseline "$s"
+    python -m traffic.experiments.run_agents "$s" --policy system --seeds 1
+done
+```
+
+Qualquer política corre em qualquer cenário. Um cenário novo faz-se copiando o mais parecido (`cp scenarios/incident.json scenarios/meu_cenario.json`) e mudando o `name`, que dá o nome à pasta dos resultados, e o que se quiser testar. O ficheiro é validado por `traffic/sim/scenario.py` quando é lido, e um campo em falta, um nome que não existe na rede ou um valor incoerente fazem o comando parar logo.
+
+Campos obrigatórios:
+
+| Campo | O que define |
+|---|---|
+| `name`, `description` | nome curto e descrição |
+| `duration_s`, `warmup_s` | segundos simulados e segundos iniciais fora das métricas |
+| `snapshot_every_s` | intervalo entre registos das filas (10 nos cenários dados) |
+| `grid` ou `road_map` | uma grelha (`rows`, `cols`, `free_flow_s`, `capacity`, `saturation_veh_s`) ou um mapa (`"road_map": "maps/boavista.json"`) |
+| `signals` | `min_green_s` e `clearance_s` |
+| `fixed_plans` | planos fixos (`ns_green_s`, `ew_green_s`); tem de haver um `tuned`, que os agentes seguem sem leituras e os semáforos avariados também |
+| `demand` | janelas (`start_s`, `end_s`, `flows`); cada fluxo tem `origin`, `destination`, `veh_per_hour` e, opcional, `group` |
+
+Campos opcionais (sem eles, aquilo de que tratam não acontece):
+
+| Campo | O que define |
+|---|---|
+| `incidents` | `link`, `start_s`, `severity` (1 corta a via, 0.5 metade do caudal) e `work_s`; precisam de `units` |
+| `units` | reboques: `name` e `depot` |
+| `conventional_response` | `report_after_s`: ao fim de quanto tempo alguém telefona, nas referências |
+| `emergency_vehicles` | `red_crossing_s` e `vehicles` (`name`, `origin`, `destination`, `depart_s`, `urgency` de 1 a 3) |
+| `sensors` | `noise_sd` e `faulty` (`link`, `false_report_every_s`) |
+| `network` | `latency_s`, `jitter_s` e `loss` das mensagens entre agentes |
+| `connected_vehicles` | `share`, `compliance`, `observe_s` e `max_detour_links` |
+| `controller_failures` | `node`, `start_s` e `end_s` |
+| `event_zone` | cruzamentos cujo tráfego as métricas mostram à parte |
+| `pedestrians` | `per_hour`, só num mapa |
+
+Na grelha, os cruzamentos são `I_<linha>_<coluna>`, os terminais `T_<lado>_<n>`, as vias `<de>><para>` e as portas da procura `north`, `south`, `east` e `west`. Na Boavista, as portas são `norte`, `sul`, `nascente`, `poente` e `local`. Para ver os nomes de um cenário:
+
+```bash
+python -c "from pathlib import Path; from traffic.sim.scenario import load_scenario; from traffic.sim.network import RoadNetwork; n = RoadNetwork(load_scenario(Path('scenarios/incident.json')).grid); print('portas:', sorted(n.gates)); print('cruzamentos:', sorted(n.intersections)); print('vias:', sorted(n.links))"
+```
+
+Se a procura mudar, afina de novo o plano `tuned` (cerca de 25 s) e copia a primeira linha, a melhor divisão do verde, para o plano:
+
+```bash
+python -m traffic.experiments.tune_fixed_plan scenarios/meu_cenario.json
+```
+
 ## Reproduzir as tabelas do documento de desenho
 
 ```bash
@@ -197,7 +249,7 @@ Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e n
 Para ver todos os cenários de uma vez:
 
 ```bash
-python -m traffic.experiments.demo                          # os dez cenários, cerca de 17 min
+python -m traffic.experiments.demo                          # os dez cenários, cerca de 6 min
 python -m traffic.experiments.demo scenarios/event.json     # só os cenários dados
 ```
 
@@ -303,6 +355,7 @@ scenarios/               definição dos cenários de teste
   boavista_peoes.json    a hora de ponta da Boavista com peões nas passadeiras com botão
   maps/                  a rede da Boavista, o download do OpenStreetMap e a lista dos semáforos
 docs/                    documentação de desenho (desenho.md) e apresentação em PDF (slides_PL2_WG05.pdf, exportada do Google Slides)
+  api/                   documentação da API, gerada pelo pdoc a partir das docstrings
 results/                 resultados das simulações (gerado, fora do git)
 demo/                    páginas de reprodução (geradas, fora do git)
 ```
