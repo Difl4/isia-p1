@@ -18,12 +18,17 @@ Onde está cada coisa:
                              resultados das experiências
   docs/slides_PL2_WG05.pdf   os slides da apresentação
   docs/api/index.html        a documentação do código (abrir no browser)
+  demo/                      os cenários já corridos, uma página por cenário,
+                             com o plano fixo e o sistema lado a lado (abrir
+                             no browser, sem instalar nada)
 
 
 COMEÇO RÁPIDO (cerca de 5 minutos)
 ----------------------------------
 
-Na pasta do projeto, em Linux ou macOS (Windows: secção 2):
+Para ver o sistema a funcionar sem instalar nada, abra demo/incident.html no
+browser. Para o correr, na pasta do projeto, em Linux ou macOS (Windows:
+secção 2):
 
     python3 -m venv .venv
     source .venv/bin/activate
@@ -293,6 +298,8 @@ results/experiments/<cenário>/<configuração>/seed_<n>/.
                       (© OpenStreetMap contributors, ODbL)
   docs/desenho.md     documentação do desenho e resultados
   docs/slides_PL2_WG05.pdf   slides da apresentação
+  docs/api/           documentação do código em HTML
+  demo/               os cenários já corridos (páginas HTML, secção 5)
   requirements.txt    bibliotecas e versões
 
 
@@ -301,9 +308,9 @@ results/experiments/<cenário>/<configuração>/seed_<n>/.
 
 O código tem docstrings no estilo Google. A documentação em HTML já vem em
 docs/api: abra docs/api/index.html no browser. Para a gerar de novo depois de
-mudar o código, use o pdoc, que vem em requirements-dev.txt:
+mudar o código, instale o pdoc e corra-o:
 
-    python -m pip install -r requirements-dev.txt
+    python -m pip install pdoc==16.0.0
     rm -rf docs/api && PYTHONHASHSEED=0 pdoc ./traffic -o docs/api
 
 

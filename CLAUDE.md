@@ -77,12 +77,14 @@ O ambiente é um simulador de tráfego (`sim/network.py`, `sim/world.py`, `sim/d
 
 ## Zip da entrega
 
-Regras (de `Presentation Instructions.pdf`): um zip com o código documentado, o `requirements.txt`, o `README.txt` e a apresentação em PDF (`docs/slides_PL2_WG05.pdf`). O zip leva o `docs/api` e não leva o `CLAUDE.md`. Para o fazer a partir da tag `entrega`, na raiz do repositório:
+Regras (de `Presentation Instructions.pdf`): um zip com o código documentado, o `requirements.txt`, o `README.txt` e a apresentação em PDF (`docs/slides_PL2_WG05.pdf`). O zip leva também o `docs/desenho.md`, o `docs/api` e as páginas de `demo/`, que não estão no git (o `README.txt` manda abri-las). Não leva o `CLAUDE.md`, o `README.md`, o `.gitignore`, os testes (`tests/`, `pytest.ini`) nem o `requirements-dev.txt`: o grupo decidiu não os entregar, e o `README.txt` não fala deles. As páginas de `demo/` têm de ter sido geradas (`python -m traffic.experiments.demo`) com o código da tag. Para o fazer a partir da tag `entrega`, na raiz do repositório:
 
 ```bash
 Z="$PWD/../isia-p1.zip"; rm -f "$Z"   # o zip -r acrescenta a um zip que já exista
-T=$(mktemp -d); git archive --prefix=isia-p1/ entrega | tar -x -C "$T"; rm "$T/isia-p1/CLAUDE.md"
+T=$(mktemp -d); git archive --prefix=isia-p1/ entrega | tar -x -C "$T"
+(cd "$T/isia-p1" && rm -r CLAUDE.md README.md .gitignore tests pytest.ini requirements-dev.txt)
+cp -r demo "$T/isia-p1/"
 (cd "$T" && zip -qr -X "$Z" isia-p1)
 ```
 
-Depois, descompacta-o noutra pasta, cria uma venv nova só com o `requirements.txt` (mais o `pytest`) e corre `pytest` lá dentro.
+Depois, descompacta-o noutra pasta, cria uma venv nova só com o `requirements.txt`, e corre o começo rápido do `README.txt` (o teste de fumo e o `traffic.experiments.demo` de um cenário) e um `run_baseline` e um `run_agents` de outro.
