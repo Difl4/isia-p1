@@ -1,6 +1,6 @@
 # Gestão Descentralizada de Tráfego Urbano
 
-Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados e unidades de incidente se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade dos veículos de emergência.
+Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que controladores de cruzamento, sensores, veículos ligados, reboques e ambulâncias se coordenam sem despachante central. O objetivo é reduzir o congestionamento, responder melhor a incidentes e manter a prioridade das ambulâncias.
 
 - **Entrega:** 19 e 20 de novembro de 2026.
 - **Apresentação:** 26 e 27 de novembro de 2026.
@@ -8,6 +8,7 @@ Assignment 1 de ISIA 2026/27, Tema A. Sistema multiagente em SPADE em que contro
   - Duarte Meneses dos Santos Sousa Gomes (up202409386)
   - José Paulo Pacheco de Sousa (up202405046)
   - Tiago Braga da Cruz Frada de Sousa (up202405406)
+- **Onde está cada coisa:** o desenho e os resultados em `docs/desenho.md`, os slides em `docs/slides_PL2_WG05.pdf` e a documentação do código em `docs/api/index.html`. O `README.txt` é a versão curta, com um começo rápido no topo.
 
 ## Instalação
 
@@ -197,7 +198,7 @@ Escreve uma página que reproduz as corridas dadas, uma ou duas, lado a lado e n
 Para ver todos os cenários de uma vez:
 
 ```bash
-python -m traffic.experiments.demo                          # os dez cenários, cerca de 17 min
+python -m traffic.experiments.demo                          # os dez cenários, 6 a 17 min, conforme a máquina
 python -m traffic.experiments.demo scenarios/event.json     # só os cenários dados
 ```
 
