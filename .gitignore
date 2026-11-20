@@ -12,7 +12,6 @@ spade_venv/
 server.db*
 
 # Ficheiros gerados
-docs/api/
 results/
 demo/
 

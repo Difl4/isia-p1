@@ -25,9 +25,10 @@ python -m traffic.experiments run <tabela>|all  # corre o que falta, retoma onde
 python -m traffic.experiments tables -o results/tabelas.md   # tabelas em Markdown, com diferenças emparelhadas
 python -m traffic.experiments.demo [scenarios/<cenário>.json ...]   # semente 1 de cada cenário e demo/<cenário>.html (todos: ~17 min)
 python -m traffic.sim.osm scenarios/maps/boavista_osm.json scenarios/maps/boavista_sites.json -o scenarios/maps/boavista.json   # reconstrói a rede da Boavista
-rm -rf docs/api && pdoc ./traffic -o docs/api   # docs/api está no .gitignore e só vai no zip; apagá-lo evita páginas de módulos antigos
+rm -rf docs/api && PYTHONHASHSEED=0 pdoc ./traffic -o docs/api   # docs/api vai no git e no zip; ver a nota abaixo
 ```
 
+- O `docs/api` é gerado mas vai no git, para quem faz o zip da entrega ter tudo. Depois de mudar docstrings ou assinaturas, gera-o de novo e junta-o ao mesmo commit. Apagá-lo antes evita páginas de módulos que já não existem. O `PYTHONHASHSEED=0` fixa a ordem dos `frozenset` nas páginas, que de outro modo mudam a cada geração. Mesmo assim, o `search.js` e o `traffic/mas/smoke.html` mudam sempre, porque o `smoke.py` cria identificadores aleatórios ao ser importado: se só esses dois mudarem, não os juntes ao commit (`git restore docs/api`).
 - Não há linter configurado (nem `ruff`, nem outro): não acrescentes um passo de lint.
 - Python 3.10–3.13 (testado com 3.13 no macOS). O SPADE 4.1.4 declara `Requires-Python: <=3.14`, que o `pip` recusa do 3.14.1 em diante.
 - Os dois `tune_*` usam as sementes 101–110, que as experiências não usam, e o `tune_fixed_plan` deixa de fora os incidentes. Se a dinâmica do `World` mudar, o plano `tuned` e os valores do `MaxPressureConfig` deixam de ser os melhores e é preciso voltar a afiná-los.
@@ -71,5 +72,17 @@ O ambiente é um simulador de tráfego (`sim/network.py`, `sim/world.py`, `sim/d
 
 - Código, nomes e docstrings em inglês, com docstrings no estilo Google. README, `docs/desenho.md`, mensagens de commit e nomes de ramos em português europeu (commits como "Acrescenta o cenário do evento…").
 - Trabalho novo vai num ramo próprio, que entra em `main` por merge request.
-- A versão entregue é a tag `entrega`. Uma mudança depois dela obriga a mover a tag e a refazer o zip (os passos estão no `CLAUDE.md` da pasta acima do repositório).
+- A versão entregue é a tag `entrega`. Uma mudança depois dela obriga a mover a tag e a refazer o zip (ver "Zip da entrega").
 - A apresentação segue as instruções da cadeira (`Presentation Instructions.pdf`, na pasta acima): no máximo 10 slides principais, por esta ordem (título, problema, 4 do trabalho: esboço do sistema, protocolos, arquiteturas e decisão, outros mecanismos; 3 de experiências; conclusões), no máximo 10 de reserva, e um guião de até 10 min nas notas do orador (`[1 min 10 s] …` em cada slide principal; o total vai na nota da conclusão). A entrega é um zip com o código, o `requirements.txt`, o `README.txt` e a apresentação em PDF: sempre que mudares o `docs/apresentacao.pptx`, exporta outra vez o `docs/apresentacao.pdf`.
+
+## Zip da entrega
+
+Regras (de `Presentation Instructions.pdf`): um zip com o código documentado, o `requirements.txt`, o `README.txt` e a apresentação em PDF (`docs/apresentacao.pdf`). O zip leva o `docs/api` e não leva o `CLAUDE.md`. Para o fazer a partir da tag `entrega`, na raiz do repositório:
+
+```bash
+Z="$PWD/../isia-p1.zip"; rm -f "$Z"   # o zip -r acrescenta a um zip que já exista
+T=$(mktemp -d); git archive --prefix=isia-p1/ entrega | tar -x -C "$T"; rm "$T/isia-p1/CLAUDE.md"
+(cd "$T" && zip -qr -X "$Z" isia-p1)
+```
+
+Depois, descompacta-o noutra pasta, cria uma venv nova só com o `requirements.txt` (mais o `pytest`) e corre `pytest` lá dentro.
